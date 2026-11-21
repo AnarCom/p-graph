@@ -11,7 +11,7 @@ import (
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -59,13 +59,22 @@ func (m *Migrator) Apply(db *sql.DB) (err error) {
 	return nil
 }
 
-func Apply(pool *pgxpool.Pool) error {
+func Apply(dsn string) error {
 	m, err := NewMigrator(migrations.FS, ".")
 	if err != nil {
 		return fmt.Errorf("create migrator: %w", err)
 	}
 
-	if err := m.Apply(stdlib.OpenDBFromPool(pool)); err != nil {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return fmt.Errorf("parse database url: %w", err)
+	}
+
+	db := stdlib.OpenDB(*cfg)
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+
+	if err := m.Apply(db); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}
 

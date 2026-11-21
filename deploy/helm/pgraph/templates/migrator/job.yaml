@@ -1,0 +1,28 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pgraph-migrations-{{ .Release.Revision }}
+  namespace: pgraph
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      initContainers:
+        {{- include "pgraph.waitForPostgres" . | nindent 8 }}
+      containers:
+        - name: migrator
+          image: {{ .Values.migrator.image }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CONFIG_PATH
+              value: /etc/migrator/migrator.yaml
+          volumeMounts:
+            - name: migrator-config
+              mountPath: /etc/migrator
+              readOnly: true
+      volumes:
+        - name: migrator-config
+          configMap:
+            name: migrator-file-config

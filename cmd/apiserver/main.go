@@ -10,7 +10,6 @@ import (
 	artifactHandler "github.com/AnarCom/p-graph/internal/api/handler/artifact"
 	pipelineHandler "github.com/AnarCom/p-graph/internal/api/handler/pipeline"
 	"github.com/AnarCom/p-graph/internal/config"
-	"github.com/AnarCom/p-graph/internal/migrator"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
 	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
 	"github.com/AnarCom/p-graph/internal/storage"
@@ -40,10 +39,6 @@ func main() {
 		log.Fatal(err)
 	}
 	defer pool.Close()
-
-	if err := migrator.Apply(pool); err != nil {
-		log.Fatal(err)
-	}
 
 	objects, err := s3Storage.NewObjectStorage(
 		cfg.S3.Endpoint,

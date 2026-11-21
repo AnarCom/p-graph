@@ -31,7 +31,6 @@ func Load() (*Config, error) {
 
 	path := os.Getenv("CONFIG_PATH")
 
-	v.SetConfigName("apiserver")
 	v.SetConfigType("yaml")
 	v.SetConfigFile(path)
 

@@ -13,6 +13,7 @@ api: spec-gen api-gen
 docker-build:
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=apiserver -t pgraph-apiserver .
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=scheduler -t pgraph-scheduler .
+	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=migrator -t pgraph-migrator .
 
 minikube-start:
 	minikube start --driver=docker
@@ -21,6 +22,7 @@ minikube-start:
 minikube-images-load: docker-build
 	minikube image load pgraph-apiserver
 	minikube image load pgraph-scheduler
+	minikube image load pgraph-migrator
 
 helm-install: minikube-start minikube-images-load
 	sleep 10

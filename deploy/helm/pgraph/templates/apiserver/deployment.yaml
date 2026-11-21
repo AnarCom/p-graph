@@ -1,4 +1,4 @@
-apiVersion: apps/v1
+`apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: apiserver
@@ -13,8 +13,9 @@ spec:
       labels:
         app: apiserver
     spec:
+      serviceAccountName: pgraph-services
       initContainers:
-        {{- include "pgraph.waitForPostgres" . | nindent 8 }}
+        {{- include "pgraph.waitForMigrations" . | nindent 8 }}
       containers:
         - image: {{ .Values.apiserver.image }}
           imagePullPolicy: IfNotPresent

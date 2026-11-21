@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pgraph-services
+  namespace: pgraph
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pgraph-migrations-reader
+  namespace: pgraph
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pgraph-services-read-migrations
+  namespace: pgraph
+subjects:
+  - kind: ServiceAccount
+    name: pgraph-services
+roleRef:
+  kind: Role
+  name: pgraph-migrations-reader
+  apiGroup: rbac.authorization.k8s.io

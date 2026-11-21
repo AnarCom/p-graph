@@ -76,7 +76,7 @@ CREATE TABLE artifacts (
     filename     TEXT        NOT NULL,
     content_type TEXT        NOT NULL DEFAULT 'application/octet-stream',
     size_bytes   BIGINT      NOT NULL,
-    storage_key  TEXT        NOT NULL UNIQUE,
+    s3_key       TEXT        NOT NULL UNIQUE,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

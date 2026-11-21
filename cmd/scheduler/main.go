@@ -8,7 +8,6 @@ import (
 	schedulerHandler "github.com/AnarCom/p-graph/internal/api/handler/scheduler"
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
-	"github.com/AnarCom/p-graph/internal/migrator"
 	runSvc "github.com/AnarCom/p-graph/internal/service/run"
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
@@ -28,10 +27,6 @@ func main() {
 		log.Fatal(err)
 	}
 	defer pool.Close()
-
-	if err := migrator.Apply(pool); err != nil {
-		log.Fatal(err)
-	}
 
 	argoClient := argo.NewArgoClient(cfg.Argo.ServerURL, cfg.Argo.Namespace)
 

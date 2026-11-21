@@ -13,8 +13,9 @@ spec:
       labels:
         app: scheduler
     spec:
+      serviceAccountName: pgraph-services
       initContainers:
-        {{- include "pgraph.waitForPostgres" . | nindent 8 }}
+        {{- include "pgraph.waitForMigrations" . | nindent 8 }}
       containers:
         - image: {{ .Values.scheduler.image }}
           imagePullPolicy: IfNotPresent
