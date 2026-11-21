@@ -223,10 +223,10 @@ func positionToGen(p *model.Position) *gen.Position {
 func publishDraftNotFound(body any) gen.PublishDraft404JSONResponse {
 	var resp gen.PublishDraft404JSONResponse
 	switch v := body.(type) {
-	case gen.ApiserverPipelineNotFound:
-		_ = resp.FromApiserverPipelineNotFound(v)
-	case gen.ApiserverDraftNotFound:
-		_ = resp.FromApiserverDraftNotFound(v)
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.DraftNotFound:
+		_ = resp.FromDraftNotFound(v)
 	}
 	return resp
 }

@@ -7,7 +7,7 @@ import "../models/validation.tsp";
 using TypeSpec.Http;
 using TypeSpec.OpenAPI;
 
-namespace PGraph.Apiserver {
+namespace apiserver {
   @error
   model NodeCatalogNotFound {
     @statusCode code: 404;

@@ -1,4 +1,4 @@
-namespace PGraph.Scheduler {
+namespace scheduler {
   union RunStatus {
     "Pending",
     "Scheduled",

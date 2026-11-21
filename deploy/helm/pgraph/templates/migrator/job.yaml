@@ -5,7 +5,6 @@ metadata:
   namespace: pgraph
 spec:
   backoffLimit: 3
-  ttlSecondsAfterFinished: 3600
   template:
     spec:
       restartPolicy: Never

@@ -13,9 +13,13 @@ import (
 var swaggerHTML []byte
 
 func Register(router *mux.Router) {
-	router.HandleFunc("/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+	router.HandleFunc("/openapi-apiserver.yaml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
-		w.Write(api.OpenAPISpec)
+		w.Write(api.ApiserverSpec)
+	})
+	router.HandleFunc("/openapi-scheduler.yaml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml")
+		w.Write(api.SchedulerSpec)
 	})
 	router.HandleFunc("/docs", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

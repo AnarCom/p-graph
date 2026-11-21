@@ -1,4 +1,4 @@
-namespace PGraph {
+namespace apiserver {
 model LogEntry {
   timestamp: string;
   stream: "stdout" | "stderr";

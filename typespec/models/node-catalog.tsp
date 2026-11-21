@@ -1,6 +1,6 @@
 import "./python.tsp";
 
-namespace PGraph {
+namespace apiserver {
   union NodeTypeStatus {
     "active",
     "deprecated",

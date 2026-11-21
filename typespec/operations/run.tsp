@@ -5,7 +5,7 @@ import "../models/run.tsp";
 using TypeSpec.Http;
 using TypeSpec.OpenAPI;
 
-namespace PGraph.Scheduler {
+namespace scheduler {
   @error
   model InvalidRunRequest {
     @statusCode code: 400;

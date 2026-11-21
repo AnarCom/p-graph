@@ -5,11 +5,11 @@ import (
 	"github.com/AnarCom/p-graph/internal/model"
 )
 
-func runToGen(run model.Run) gen.SchedulerRun {
-	return gen.SchedulerRun{
+func runToGen(run model.Run) gen.Run {
+	return gen.Run{
 		RunId:      run.RunID,
 		PipelineId: run.PipelineID,
 		Revision:   run.Revision,
-		Status:     gen.SchedulerRunStatus(run.Status),
+		Status:     gen.RunStatus(run.Status),
 	}
 }

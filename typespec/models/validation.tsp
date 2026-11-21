@@ -1,4 +1,4 @@
-namespace PGraph {
+namespace apiserver {
   union ValidationLocationKind {
     "graph",
     "node",

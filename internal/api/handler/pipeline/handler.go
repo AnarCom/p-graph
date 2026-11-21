@@ -105,9 +105,9 @@ func (h *PipelineHandler) PublishDraft(ctx context.Context, req gen.PublishDraft
 	revision, err := h.pipelineSvc.PublishDraft(ctx, req.PipelineId)
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
-		return publishDraftNotFound(gen.ApiserverPipelineNotFound{Message: err.Error()}), nil
+		return publishDraftNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
 	case errors.Is(err, pipelineSvc.ErrDraftNotFound):
-		return publishDraftNotFound(gen.ApiserverDraftNotFound{Message: err.Error()}), nil
+		return publishDraftNotFound(gen.DraftNotFound{Message: err.Error()}), nil
 	case err != nil:
 		return nil, err
 	}

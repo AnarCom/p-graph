@@ -1,7 +1,7 @@
 import "./python.tsp";
 import "./node-catalog.tsp";
 
-namespace PGraph {
+namespace apiserver {
   model PipelineInput {
     type: string;
     title: string;

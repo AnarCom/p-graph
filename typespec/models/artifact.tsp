@@ -1,4 +1,4 @@
-namespace PGraph {
+namespace apiserver {
   model Artifact {
     artifactId: string;
     filename: string;

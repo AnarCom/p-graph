@@ -1,4 +1,4 @@
-namespace PGraph {
+namespace apiserver {
 model PythonImplementation {
   language: "python";
   entrypoint: "run";

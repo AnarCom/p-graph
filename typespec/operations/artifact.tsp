@@ -5,7 +5,7 @@ import "../models/artifact.tsp";
 using TypeSpec.Http;
 using TypeSpec.OpenAPI;
 
-namespace PGraph.Apiserver {
+namespace apiserver {
   @error
   model ArtifactNotFound {
     @statusCode code: 404;
