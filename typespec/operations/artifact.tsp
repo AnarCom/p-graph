@@ -24,6 +24,7 @@ namespace apiserver {
   @post
   op uploadArtifact(
     @header `content-type`: "multipart/form-data",
+    @query folderId?: string,
     @multipartBody body: { file: HttpPart<File>; },
   ): Artifact | InvalidArtifactRequest;
 
@@ -31,7 +32,18 @@ namespace apiserver {
   @tag("apiserver")
   @route("/artifacts")
   @get
-  op listArtifacts(): Artifact[];
+  op listArtifacts(
+    @query folderId?: string;
+  ): Artifact[];
+
+  @operationId("moveArtifact")
+  @tag("apiserver")
+  @route("/artifacts/{artifactId}")
+  @patch
+  op moveArtifact(
+    @path artifactId: string;
+    @body body: { folderId: string | null; };
+  ): Artifact | ArtifactNotFound | InvalidArtifactRequest;
 
   @operationId("getArtifact")
   @tag("apiserver")

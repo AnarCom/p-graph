@@ -9,6 +9,7 @@ import (
 func artifactToGen(a model.Artifact) gen.Artifact {
 	return gen.Artifact{
 		ArtifactId:  a.ArtifactID,
+		FolderId:    a.FolderID,
 		Filename:    a.Filename,
 		ContentType: a.ContentType,
 		Size:        a.Size,

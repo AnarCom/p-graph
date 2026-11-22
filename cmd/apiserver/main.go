@@ -8,12 +8,15 @@ import (
 	"github.com/AnarCom/p-graph/internal/api/docs"
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
 	artifactHandler "github.com/AnarCom/p-graph/internal/api/handler/artifact"
+	folderHandler "github.com/AnarCom/p-graph/internal/api/handler/folder"
 	pipelineHandler "github.com/AnarCom/p-graph/internal/api/handler/pipeline"
 	"github.com/AnarCom/p-graph/internal/config"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
+	folderSvc "github.com/AnarCom/p-graph/internal/service/folder"
 	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
+	folderStorage "github.com/AnarCom/p-graph/internal/storage/folder"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 	s3Storage "github.com/AnarCom/p-graph/internal/storage/s3"
 	"github.com/gorilla/mux"
@@ -22,6 +25,7 @@ import (
 type serverHandler struct {
 	*pipelineHandler.PipelineHandler
 	*artifactHandler.ArtifactHandler
+	*folderHandler.FolderHandler
 }
 
 var _ gen.StrictServerInterface = (*serverHandler)(nil)
@@ -57,6 +61,7 @@ func main() {
 	tx := storage.NewTransactor(pool)
 	pipelines := pipelineStorage.NewPostgresStorage(pool)
 	artifacts := artifactStorage.NewPostgresStorage(pool)
+	folders := folderStorage.NewPostgresStorage(pool)
 
 	server := &serverHandler{
 		PipelineHandler: pipelineHandler.NewPipelineHandler(
@@ -64,6 +69,9 @@ func main() {
 		),
 		ArtifactHandler: artifactHandler.NewArtifactHandler(
 			artifactSvc.NewArtifactService(artifacts, tx, objects),
+		),
+		FolderHandler: folderHandler.NewFolderHandler(
+			folderSvc.NewFolderService(folders, tx),
 		),
 	}
 

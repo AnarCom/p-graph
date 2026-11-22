@@ -73,11 +73,24 @@ CREATE TABLE catalog_version_types (
 
 CREATE TABLE artifacts (
     id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    folder_id    UUID        REFERENCES folders (id) ON DELETE CASCADE,
     filename     TEXT        NOT NULL,
     content_type TEXT        NOT NULL DEFAULT 'application/octet-stream',
     size_bytes   BIGINT      NOT NULL,
     s3_key       TEXT        NOT NULL UNIQUE,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE pipeline_revision_inputs (
+    pipeline_id UUID        NOT NULL,
+    revision    INTEGER     NOT NULL,
+    input_name  TEXT        NOT NULL,
+    artifact_id UUID        NOT NULL REFERENCES artifacts (id) ON DELETE CASCADE,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    PRIMARY KEY (pipeline_id, revision, input_name),
+    FOREIGN KEY (pipeline_id, revision)
+        REFERENCES pipeline_revisions (pipeline_id, revision) ON DELETE CASCADE
 );
 
 CREATE TABLE runs (

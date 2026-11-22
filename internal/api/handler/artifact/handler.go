@@ -11,8 +11,9 @@ import (
 )
 
 type ArtifactService interface {
-	Upload(ctx context.Context, fh *multipart.FileHeader) (model.Artifact, error)
-	List(ctx context.Context) ([]model.Artifact, error)
+	Upload(ctx context.Context, fh *multipart.FileHeader, folderID *string) (model.Artifact, error)
+	List(ctx context.Context, folderID *string) ([]model.Artifact, error)
+	Move(ctx context.Context, artifactID string, folderID *string) (model.Artifact, error)
 	Get(ctx context.Context, artifactID string) (model.Artifact, error)
 	Delete(ctx context.Context, artifactID string) error
 }
@@ -43,7 +44,7 @@ func (h *ArtifactHandler) UploadArtifact(ctx context.Context, req gen.UploadArti
 		return gen.UploadArtifact400JSONResponse{Message: "file part is required"}, nil
 	}
 
-	artifact, err := h.artifactSvc.Upload(ctx, files[0])
+	artifact, err := h.artifactSvc.Upload(ctx, files[0], req.Params.FolderId)
 	switch {
 	case errors.Is(err, artifactSvc.ErrInvalidArtifact):
 		return gen.UploadArtifact400JSONResponse{Message: err.Error()}, nil
@@ -54,8 +55,8 @@ func (h *ArtifactHandler) UploadArtifact(ctx context.Context, req gen.UploadArti
 	return gen.UploadArtifact200JSONResponse(artifactToGen(artifact)), nil
 }
 
-func (h *ArtifactHandler) ListArtifacts(ctx context.Context, _ gen.ListArtifactsRequestObject) (gen.ListArtifactsResponseObject, error) {
-	artifacts, err := h.artifactSvc.List(ctx)
+func (h *ArtifactHandler) ListArtifacts(ctx context.Context, req gen.ListArtifactsRequestObject) (gen.ListArtifactsResponseObject, error) {
+	artifacts, err := h.artifactSvc.List(ctx, req.Params.FolderId)
 	if err != nil {
 		return nil, err
 	}
@@ -65,6 +66,24 @@ func (h *ArtifactHandler) ListArtifacts(ctx context.Context, _ gen.ListArtifacts
 		out = append(out, artifactToGen(artifact))
 	}
 	return gen.ListArtifacts200JSONResponse(out), nil
+}
+
+func (h *ArtifactHandler) MoveArtifact(ctx context.Context, req gen.MoveArtifactRequestObject) (gen.MoveArtifactResponseObject, error) {
+	if req.Body == nil {
+		return gen.MoveArtifact400JSONResponse{Message: "missing request body"}, nil
+	}
+
+	artifact, err := h.artifactSvc.Move(ctx, req.ArtifactId, req.Body.FolderId)
+	switch {
+	case errors.Is(err, artifactSvc.ErrArtifactNotFound):
+		return gen.MoveArtifact404JSONResponse{Message: err.Error()}, nil
+	case errors.Is(err, artifactSvc.ErrInvalidArtifact):
+		return gen.MoveArtifact400JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.MoveArtifact200JSONResponse(artifactToGen(artifact)), nil
 }
 
 func (h *ArtifactHandler) GetArtifact(ctx context.Context, req gen.GetArtifactRequestObject) (gen.GetArtifactResponseObject, error) {

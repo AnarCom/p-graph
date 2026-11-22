@@ -1,0 +1,143 @@
+package folderStorage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/AnarCom/p-graph/internal/model"
+	"github.com/AnarCom/p-graph/internal/storage"
+)
+
+type PostgresStorage struct {
+	db storage.Conn
+}
+
+func NewPostgresStorage(db storage.Conn) *PostgresStorage {
+	return &PostgresStorage{db: db}
+}
+
+func (s *PostgresStorage) Create(ctx context.Context, id uuid.UUID, f model.Folder) (model.Folder, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return model.Folder{}, err
+	}
+
+	f.FolderID = id.String()
+	err = conn.QueryRow(ctx, `
+		INSERT INTO folders (id, parent_id, name)
+		VALUES ($1, $2, $3)
+		RETURNING created_at
+	`, id, f.ParentID, f.Name).Scan(&f.CreatedAt)
+	if err != nil {
+		log.Printf("folder storage: create %s: %v", id, err)
+		return model.Folder{}, fmt.Errorf("create folder: %w", storage.ErrStorage)
+	}
+	return f, nil
+}
+
+func (s *PostgresStorage) Get(ctx context.Context, id uuid.UUID) (model.Folder, bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return model.Folder{}, false, err
+	}
+
+	var f model.Folder
+	err = conn.QueryRow(ctx, `
+		SELECT id, parent_id, name, created_at
+		FROM folders
+		WHERE id = $1
+	`, id).Scan(&f.FolderID, &f.ParentID, &f.Name, &f.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.Folder{}, false, nil
+	}
+	if err != nil {
+		log.Printf("folder storage: get %s: %v", id, err)
+		return model.Folder{}, false, fmt.Errorf("get folder: %w", storage.ErrStorage)
+	}
+	return f, true, nil
+}
+
+func (s *PostgresStorage) List(ctx context.Context) ([]model.Folder, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := conn.Query(ctx, `
+		SELECT id, parent_id, name, created_at
+		FROM folders
+		ORDER BY created_at
+	`)
+	if err != nil {
+		log.Printf("folder storage: list: %v", err)
+		return nil, fmt.Errorf("list folders: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+
+	folders := make([]model.Folder, 0)
+	for rows.Next() {
+		var f model.Folder
+		if err := rows.Scan(&f.FolderID, &f.ParentID, &f.Name, &f.CreatedAt); err != nil {
+			log.Printf("folder storage: scan: %v", err)
+			return nil, fmt.Errorf("list folders: %w", storage.ErrStorage)
+		}
+		folders = append(folders, f)
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("folder storage: iterate: %v", err)
+		return nil, fmt.Errorf("list folders: %w", storage.ErrStorage)
+	}
+	return folders, nil
+}
+
+func (s *PostgresStorage) Update(ctx context.Context, id uuid.UUID, name *string, parentID *string) (model.Folder, bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return model.Folder{}, false, err
+	}
+
+	var f model.Folder
+	err = conn.QueryRow(ctx, `
+		UPDATE folders
+		SET name = COALESCE($2, name),
+		    parent_id = $3
+		WHERE id = $1
+		RETURNING id, parent_id, name, created_at
+	`, id, name, parentID).Scan(&f.FolderID, &f.ParentID, &f.Name, &f.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.Folder{}, false, nil
+	}
+	if err != nil {
+		log.Printf("folder storage: update %s: %v", id, err)
+		return model.Folder{}, false, fmt.Errorf("update folder: %w", storage.ErrStorage)
+	}
+	return f, true, nil
+}
+
+func (s *PostgresStorage) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	tag, err := conn.Exec(ctx, `DELETE FROM folders WHERE id = $1`, id)
+	if isForeignKeyViolation(err) {
+		return false, ErrFolderInUse
+	}
+	if err != nil {
+		log.Printf("folder storage: delete %s: %v", id, err)
+		return false, fmt.Errorf("delete folder: %w", storage.ErrStorage)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func isForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}

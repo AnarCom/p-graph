@@ -299,6 +299,65 @@ func (s *PostgresStorage) PipelineExists(ctx context.Context, pipelineID uuid.UU
 	return exists, nil
 }
 
+func (s *PostgresStorage) GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := conn.Query(ctx, `
+		SELECT input_name, artifact_id
+		FROM pipeline_revision_inputs
+		WHERE pipeline_id = $1 AND revision = $2
+	`, pipelineID, revision)
+	if err != nil {
+		log.Printf("pipeline storage: get revision inputs %s/%d: %v", pipelineID, revision, err)
+		return nil, fmt.Errorf("get revision inputs: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+
+	inputs := make(map[string]string)
+	for rows.Next() {
+		var name, artifactID string
+		if err := rows.Scan(&name, &artifactID); err != nil {
+			log.Printf("pipeline storage: scan revision input %s/%d: %v", pipelineID, revision, err)
+			return nil, fmt.Errorf("get revision inputs: %w", storage.ErrStorage)
+		}
+		inputs[name] = artifactID
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("pipeline storage: iterate revision inputs %s/%d: %v", pipelineID, revision, err)
+		return nil, fmt.Errorf("get revision inputs: %w", storage.ErrStorage)
+	}
+	return inputs, nil
+}
+
+func (s *PostgresStorage) SetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) error {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return err
+	}
+
+	if _, err := conn.Exec(ctx, `
+		DELETE FROM pipeline_revision_inputs
+		WHERE pipeline_id = $1 AND revision = $2
+	`, pipelineID, revision); err != nil {
+		log.Printf("pipeline storage: clear revision inputs %s/%d: %v", pipelineID, revision, err)
+		return fmt.Errorf("clear revision inputs: %w", storage.ErrStorage)
+	}
+
+	for name, artifactID := range inputs {
+		if _, err := conn.Exec(ctx, `
+			INSERT INTO pipeline_revision_inputs (pipeline_id, revision, input_name, artifact_id)
+			VALUES ($1, $2, $3, $4)
+		`, pipelineID, revision, name, artifactID); err != nil {
+			log.Printf("pipeline storage: set revision input %s/%d/%s: %v", pipelineID, revision, name, err)
+			return fmt.Errorf("set revision inputs: %w", storage.ErrStorage)
+		}
+	}
+	return nil
+}
+
 func nullInt64Ptr(v pgtype.Int8) *int64 {
 	if !v.Valid {
 		return nil

@@ -19,6 +19,7 @@ type PipelineStore interface {
 	UpsertDraft(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) error
 	DeleteDraft(ctx context.Context, pipelineID uuid.UUID) error
 	PipelineExists(ctx context.Context, pipelineID uuid.UUID) (bool, error)
+	GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error)
 }
 
 type Transactor interface {
@@ -200,6 +201,36 @@ func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string, 
 	}
 
 	return result, nil
+}
+
+func (s *PipelineService) GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error) {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return nil, err
+	}
+
+	var inputs map[string]string
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		_, ok, err := s.store.GetRevision(ctx, id, revision)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !ok {
+			return ErrPipelineNotFound
+		}
+
+		inputs, err = s.store.GetRevisionInputs(ctx, id, revision)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return inputs, nil
 }
 
 func fromStoreError(err error) error {

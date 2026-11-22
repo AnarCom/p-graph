@@ -67,4 +67,8 @@ namespace apiserver {
     pipelineId: string;
     revision: int32;
   }
+
+  model RevisionInputs {
+    inputs: Record<string>;
+  }
 }

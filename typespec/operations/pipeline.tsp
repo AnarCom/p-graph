@@ -81,4 +81,13 @@ namespace apiserver {
     @path pipelineId: string;
     @body definition: PipelineDefinition;
   ): ValidationResult | PipelineNotFound;
+
+  @operationId("getRevisionInputs")
+  @tag("apiserver")
+  @route("/pipelines/{pipelineId}/revisions/{revision}/inputs")
+  @get
+  op getRevisionInputs(
+    @path pipelineId: string;
+    @path revision: int32;
+  ): RevisionInputs | PipelineNotFound;
 }

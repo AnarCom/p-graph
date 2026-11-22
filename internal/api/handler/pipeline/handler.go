@@ -16,6 +16,7 @@ type PipelineService interface {
 	ResetDraft(ctx context.Context, pipelineID string) (model.PipelineDraft, error)
 	PublishDraft(ctx context.Context, pipelineID string) (int32, error)
 	ValidateDraft(ctx context.Context, pipelineID string, definition model.PipelineDefinition) (model.ValidationResult, error)
+	GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error)
 }
 
 type PipelineHandler struct {
@@ -116,6 +117,18 @@ func (h *PipelineHandler) PublishDraft(ctx context.Context, req gen.PublishDraft
 		PipelineId: req.PipelineId,
 		Revision:   revision,
 	}), nil
+}
+
+func (h *PipelineHandler) GetRevisionInputs(ctx context.Context, req gen.GetRevisionInputsRequestObject) (gen.GetRevisionInputsResponseObject, error) {
+	inputs, err := h.pipelineSvc.GetRevisionInputs(ctx, req.PipelineId, req.Revision)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return gen.GetRevisionInputs404JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.GetRevisionInputs200JSONResponse(gen.RevisionInputs{Inputs: inputs}), nil
 }
 
 func (h *PipelineHandler) ValidateDraft(ctx context.Context, req gen.ValidateDraftRequestObject) (gen.ValidateDraftResponseObject, error) {

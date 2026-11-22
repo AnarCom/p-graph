@@ -3,6 +3,7 @@ package runSvc
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/google/uuid"
 
@@ -11,6 +12,8 @@ import (
 
 type RunStore interface {
 	GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error)
+	GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error)
+	SetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) error
 }
 
 type ArtifactStore interface {
@@ -41,6 +44,7 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 
 	var definition model.PipelineDefinition
 	var resolved map[string]model.Artifact
+	var effective map[string]string
 
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		draft, ok, err := s.store.GetRevision(ctx, id, revision)
@@ -57,9 +61,18 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 			return err
 		}
 
+		saved, err := s.store.GetRevisionInputs(ctx, id, revision)
+		if err != nil {
+			return err
+		}
+
 		resolved = make(map[string]model.Artifact, len(names))
+		effective = make(map[string]string, len(names))
 		for _, name := range names {
 			raw, ok := inputs[name]
+			if !ok {
+				raw, ok = saved[name]
+			}
 			if !ok {
 				return fmt.Errorf("%w: %s", ErrMissingInput, name)
 			}
@@ -75,6 +88,7 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 				return fmt.Errorf("%w: %s", ErrArtifactNotFound, raw)
 			}
 			resolved[name] = artifact
+			effective[name] = raw
 		}
 		return nil
 	})
@@ -90,6 +104,13 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 	name, err := s.argo.SubmitWorkflow(ctx, workflow)
 	if err != nil {
 		return model.Run{}, err
+	}
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		return s.store.SetRevisionInputs(ctx, id, revision, effective)
+	})
+	if err != nil {
+		log.Printf("run service: save revision inputs %s/%d: %v", pipelineID, revision, err)
 	}
 
 	return model.Run{

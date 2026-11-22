@@ -22,11 +22,11 @@ type outputPortDTO struct {
 }
 
 type configPropertyDTO struct {
-	Type        string   `json:"type"`
-	Title       *string  `json:"title"`
-	Description *string  `json:"description"`
-	Default     any      `json:"default"`
-	Enum        []any    `json:"enum"`
+	Type        string  `json:"type"`
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	Default     any     `json:"default"`
+	Enum        []any   `json:"enum"`
 }
 
 type configSchemaDTO struct {
