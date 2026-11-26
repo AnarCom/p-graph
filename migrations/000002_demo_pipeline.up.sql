@@ -29,11 +29,24 @@ INSERT INTO node_types (type, version, title, description, category, status, inp
         },
         "additionalProperties": false
     }'::jsonb
+),
+(
+    'builtin.python', 1,
+    'Python-код', 'Выполнить произвольный python-скрипт', 'compute', 'active',
+    '[]'::jsonb,
+    '[]'::jsonb,
+    '{
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+    }'::jsonb
 );
 
 INSERT INTO catalog_version_types (catalog_version, node_type, node_type_version) VALUES
     ('0.1', 'builtin.file-input', 1),
-    ('0.1', 'builtin.console-print', 1);
+    ('0.1', 'builtin.console-print', 1),
+    ('0.1', 'builtin.python', 1);
 
 INSERT INTO folders (id, name)
 VALUES ('10000000-0000-4000-8000-000000000000', 'Демо');
@@ -61,6 +74,15 @@ VALUES (
                 "ui": {"position": {"x": 80, "y": 180}}
             },
             {
+                "id": "python-transform",
+                "type": "builtin.python",
+                "typeVersion": 1,
+                "title": "Python-обработка",
+                "config": {},
+                "inputs": [{"name": "file", "title": "Файл", "dataType": "artifact.file"}],
+                "ui": {"position": {"x": 380, "y": 60}}
+            },
+            {
                 "id": "print-text",
                 "type": "builtin.console-print",
                 "typeVersion": 1,
@@ -70,7 +92,8 @@ VALUES (
             }
         ],
         "edges": [
-            {"id": "edge-input-print", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "print-text", "port": "text"}}
+            {"id": "edge-input-print", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "print-text", "port": "text"}},
+            {"id": "edge-input-python", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "python-transform", "port": "file"}}
         ],
         "ui": {"viewport": {"x": 0, "y": 0, "zoom": 0.82}}
     }'::jsonb

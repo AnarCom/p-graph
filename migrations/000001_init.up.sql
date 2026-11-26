@@ -93,6 +93,16 @@ CREATE TABLE pipeline_revision_inputs (
         REFERENCES pipeline_revisions (pipeline_id, revision) ON DELETE CASCADE
 );
 
+CREATE TABLE node_codes (
+    pipeline_id  UUID        NOT NULL REFERENCES pipelines (id) ON DELETE CASCADE,
+    node_id      TEXT        NOT NULL,
+    content_type TEXT        NOT NULL DEFAULT 'text/x-python',
+    s3_key       TEXT        NOT NULL,
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    PRIMARY KEY (pipeline_id, node_id)
+);
+
 CREATE TABLE runs (
     id          UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
     pipeline_id UUID             NOT NULL,

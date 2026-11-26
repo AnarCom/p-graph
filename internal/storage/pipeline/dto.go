@@ -24,12 +24,14 @@ type inputDTO struct {
 }
 
 type nodeDTO struct {
-	ID          string         `json:"id"`
-	Type        string         `json:"type"`
-	TypeVersion int32          `json:"typeVersion"`
-	Title       *string        `json:"title,omitempty"`
-	Config      map[string]any `json:"config"`
-	UI          *nodeUIDTO     `json:"ui,omitempty"`
+	ID          string          `json:"id"`
+	Type        string          `json:"type"`
+	TypeVersion int32           `json:"typeVersion"`
+	Title       *string         `json:"title,omitempty"`
+	Config      map[string]any  `json:"config"`
+	Inputs      []inputPortDTO  `json:"inputs,omitempty"`
+	Outputs     []outputPortDTO `json:"outputs,omitempty"`
+	UI          *nodeUIDTO      `json:"ui,omitempty"`
 }
 
 type edgeDTO struct {
@@ -216,12 +218,28 @@ func nodeFromModel(n model.PipelineNode) nodeDTO {
 	if n.UI != nil {
 		ui = &nodeUIDTO{Position: positionFromModel(n.UI.Position), Extra: n.UI.Extra}
 	}
+	inputs := make([]inputPortDTO, 0, len(n.Inputs))
+	for _, p := range n.Inputs {
+		inputs = append(inputs, inputPortDTO{
+			Name:           p.Name,
+			Title:          p.Title,
+			DataType:       p.DataType,
+			MinConnections: p.MinConnections,
+			MaxConnections: p.MaxConnections,
+		})
+	}
+	outputs := make([]outputPortDTO, 0, len(n.Outputs))
+	for _, p := range n.Outputs {
+		outputs = append(outputs, outputPortDTO{Name: p.Name, Title: p.Title, DataType: p.DataType})
+	}
 	return nodeDTO{
 		ID:          n.ID,
 		Type:        n.Type,
 		TypeVersion: n.TypeVersion,
 		Title:       n.Title,
 		Config:      n.Config,
+		Inputs:      inputs,
+		Outputs:     outputs,
 		UI:          ui,
 	}
 }
@@ -231,12 +249,28 @@ func (n nodeDTO) toModel() model.PipelineNode {
 	if n.UI != nil {
 		ui = &model.NodeUI{Position: n.UI.Position.toModel(), Extra: n.UI.Extra}
 	}
+	inputs := make([]model.InputPortDefinition, 0, len(n.Inputs))
+	for _, p := range n.Inputs {
+		inputs = append(inputs, model.InputPortDefinition{
+			Name:           p.Name,
+			Title:          p.Title,
+			DataType:       p.DataType,
+			MinConnections: p.MinConnections,
+			MaxConnections: p.MaxConnections,
+		})
+	}
+	outputs := make([]model.OutputPortDefinition, 0, len(n.Outputs))
+	for _, p := range n.Outputs {
+		outputs = append(outputs, model.OutputPortDefinition{Name: p.Name, Title: p.Title, DataType: p.DataType})
+	}
 	return model.PipelineNode{
 		ID:          n.ID,
 		Type:        n.Type,
 		TypeVersion: n.TypeVersion,
 		Title:       n.Title,
 		Config:      n.Config,
+		Inputs:      inputs,
+		Outputs:     outputs,
 		UI:          ui,
 	}
 }

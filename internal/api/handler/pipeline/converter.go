@@ -20,24 +20,7 @@ func nodeCatalogToGen(c model.NodeCatalog) (gen.NodeCatalog, error) {
 }
 
 func nodeTypeToGen(nt model.NodeTypeDefinition) (gen.NodeTypeDefinition, error) {
-	inputs := make([]gen.InputPortDefinition, 0, len(nt.Inputs))
-	for _, p := range nt.Inputs {
-		inputs = append(inputs, gen.InputPortDefinition{
-			Name:           p.Name,
-			Title:          p.Title,
-			DataType:       p.DataType,
-			MinConnections: p.MinConnections,
-			MaxConnections: p.MaxConnections,
-		})
-	}
-	outputs := make([]gen.OutputPortDefinition, 0, len(nt.Outputs))
-	for _, p := range nt.Outputs {
-		outputs = append(outputs, gen.OutputPortDefinition{
-			Name:     p.Name,
-			Title:    p.Title,
-			DataType: p.DataType,
-		})
-	}
+	inputs, outputs := portsToGen(nt.Inputs, nt.Outputs)
 	configSchema, err := configSchemaToGen(nt.ConfigSchema)
 	if err != nil {
 		return gen.NodeTypeDefinition{}, err
@@ -53,6 +36,56 @@ func nodeTypeToGen(nt model.NodeTypeDefinition) (gen.NodeTypeDefinition, error) 
 		Outputs:      outputs,
 		ConfigSchema: configSchema,
 	}, nil
+}
+
+func portsToGen(in []model.InputPortDefinition, out []model.OutputPortDefinition) ([]gen.InputPortDefinition, []gen.OutputPortDefinition) {
+	inputs := make([]gen.InputPortDefinition, 0, len(in))
+	for _, p := range in {
+		inputs = append(inputs, gen.InputPortDefinition{
+			Name:           p.Name,
+			Title:          p.Title,
+			DataType:       p.DataType,
+			MinConnections: p.MinConnections,
+			MaxConnections: p.MaxConnections,
+		})
+	}
+	outputs := make([]gen.OutputPortDefinition, 0, len(out))
+	for _, p := range out {
+		outputs = append(outputs, gen.OutputPortDefinition{
+			Name:     p.Name,
+			Title:    p.Title,
+			DataType: p.DataType,
+		})
+	}
+	return inputs, outputs
+}
+
+func portsFromGen(in *[]gen.InputPortDefinition, out *[]gen.OutputPortDefinition) ([]model.InputPortDefinition, []model.OutputPortDefinition) {
+	var inputs []model.InputPortDefinition
+	if in != nil {
+		inputs = make([]model.InputPortDefinition, 0, len(*in))
+		for _, p := range *in {
+			inputs = append(inputs, model.InputPortDefinition{
+				Name:           p.Name,
+				Title:          p.Title,
+				DataType:       p.DataType,
+				MinConnections: p.MinConnections,
+				MaxConnections: p.MaxConnections,
+			})
+		}
+	}
+	var outputs []model.OutputPortDefinition
+	if out != nil {
+		outputs = make([]model.OutputPortDefinition, 0, len(*out))
+		for _, p := range *out {
+			outputs = append(outputs, model.OutputPortDefinition{
+				Name:     p.Name,
+				Title:    p.Title,
+				DataType: p.DataType,
+			})
+		}
+	}
+	return inputs, outputs
 }
 
 func configSchemaToGen(cs model.ConfigSchema) (gen.ConfigSchema, error) {
@@ -196,12 +229,23 @@ func pipelineNodeToGen(n model.PipelineNode) gen.PipelineNode {
 	if n.UI != nil {
 		ui = &gen.NodeUi{Position: positionToGen(n.UI.Position), AdditionalProperties: copyMap(n.UI.Extra)}
 	}
+	inputs, outputs := portsToGen(n.Inputs, n.Outputs)
+	var genInputs *[]gen.InputPortDefinition
+	if n.Inputs != nil {
+		genInputs = &inputs
+	}
+	var genOutputs *[]gen.OutputPortDefinition
+	if n.Outputs != nil {
+		genOutputs = &outputs
+	}
 	return gen.PipelineNode{
 		Id:          n.ID,
 		Type:        n.Type,
 		TypeVersion: n.TypeVersion,
 		Title:       n.Title,
 		Config:      copyMap(n.Config),
+		Inputs:      genInputs,
+		Outputs:     genOutputs,
 		Ui:          ui,
 	}
 }
@@ -220,6 +264,17 @@ func positionToGen(p *model.Position) *gen.Position {
 	return &gen.Position{X: p.X, Y: p.Y}
 }
 
+func nodeCodeNotFound(body any) gen.GetNodeCode404JSONResponse {
+	var resp gen.GetNodeCode404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.NodeCodeNotFound:
+		_ = resp.FromNodeCodeNotFound(v)
+	}
+	return resp
+}
+
 func publishDraftNotFound(body any) gen.PublishDraft404JSONResponse {
 	var resp gen.PublishDraft404JSONResponse
 	switch v := body.(type) {
@@ -229,6 +284,12 @@ func publishDraftNotFound(body any) gen.PublishDraft404JSONResponse {
 		_ = resp.FromDraftNotFound(v)
 	}
 	return resp
+}
+
+func nodeCodeToGen(code model.NodeCode) gen.NodeCode {
+	return gen.NodeCode{
+		ContentType: code.ContentType,
+	}
 }
 
 func validationResultToGen(r model.ValidationResult) gen.ValidationResult {
@@ -297,12 +358,15 @@ func pipelineNodeFromGen(n gen.PipelineNode) model.PipelineNode {
 	if n.Ui != nil {
 		ui = &model.NodeUI{Position: positionFromGen(n.Ui.Position), Extra: copyMap(n.Ui.AdditionalProperties)}
 	}
+	inputs, outputs := portsFromGen(n.Inputs, n.Outputs)
 	return model.PipelineNode{
 		ID:          n.Id,
 		Type:        n.Type,
 		TypeVersion: n.TypeVersion,
 		Title:       n.Title,
 		Config:      copyMap(n.Config),
+		Inputs:      inputs,
+		Outputs:     outputs,
 		UI:          ui,
 	}
 }

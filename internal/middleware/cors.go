@@ -10,6 +10,7 @@ func CORS(h http.Handler) http.Handler {
 	return handlers.CORS(
 		handlers.AllowedOrigins([]string{
 			"http://localhost:5173",
+			"http://apiserver.local",
 		}),
 		handlers.AllowedMethods([]string{
 			http.MethodGet,

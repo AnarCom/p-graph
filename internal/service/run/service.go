@@ -14,6 +14,7 @@ type RunStore interface {
 	GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error)
 	GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error)
 	SetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) error
+	GetNodeCode(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeCode, bool, error)
 }
 
 type ArtifactStore interface {
@@ -45,6 +46,7 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 	var definition model.PipelineDefinition
 	var resolved map[string]model.Artifact
 	var effective map[string]string
+	var codes map[string]model.NodeCode
 
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		draft, ok, err := s.store.GetRevision(ctx, id, revision)
@@ -90,13 +92,28 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 			resolved[name] = artifact
 			effective[name] = raw
 		}
+
+		codes = make(map[string]model.NodeCode)
+		for _, node := range definition.Nodes {
+			if node.Type != nodeTypePython {
+				continue
+			}
+			code, ok, err := s.store.GetNodeCode(ctx, id, node.ID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return fmt.Errorf("%w: %s", ErrNodeCodeNotFound, node.ID)
+			}
+			codes[node.ID] = code
+		}
 		return nil
 	})
 	if err != nil {
 		return model.Run{}, err
 	}
 
-	workflow, err := buildWorkflow(definition, pipelineID, revision, resolved, s.s3)
+	workflow, err := buildWorkflow(definition, pipelineID, revision, resolved, codes, s.s3)
 	if err != nil {
 		return model.Run{}, err
 	}

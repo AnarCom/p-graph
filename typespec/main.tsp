@@ -33,7 +33,7 @@ namespace apiserver {
   title: "p-graph Scheduler API",
 })
 @server(
-  "http://scheduler.local"
+  "http://127.0.0.1:8081"
 )
 namespace scheduler {
   model HealthResponse {

@@ -358,6 +358,50 @@ func (s *PostgresStorage) SetRevisionInputs(ctx context.Context, pipelineID uuid
 	return nil
 }
 
+func (s *PostgresStorage) GetNodeCode(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeCode, bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return model.NodeCode{}, false, err
+	}
+
+	var code model.NodeCode
+	err = conn.QueryRow(ctx, `
+		SELECT pipeline_id, node_id, content_type, s3_key
+		FROM node_codes
+		WHERE pipeline_id = $1 AND node_id = $2
+	`, pipelineID, nodeID).Scan(&code.PipelineID, &code.NodeID, &code.ContentType, &code.S3Key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.NodeCode{}, false, nil
+	}
+	if err != nil {
+		log.Printf("pipeline storage: get node code %s/%s: %v", pipelineID, nodeID, err)
+		return model.NodeCode{}, false, fmt.Errorf("get node code: %w", storage.ErrStorage)
+	}
+	return code, true, nil
+}
+
+func (s *PostgresStorage) UpsertNodeCode(ctx context.Context, code model.NodeCode) error {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = conn.Exec(ctx, `
+		INSERT INTO node_codes (pipeline_id, node_id, content_type, s3_key)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (pipeline_id, node_id)
+		DO UPDATE SET content_type = $3, s3_key = $4, updated_at = now()
+	`, code.PipelineID, code.NodeID, code.ContentType, code.S3Key)
+	if err != nil {
+		if isForeignKeyViolation(err) {
+			return ErrPipelineNotFound
+		}
+		log.Printf("pipeline storage: upsert node code %s/%s: %v", code.PipelineID, code.NodeID, err)
+		return fmt.Errorf("upsert node code: %w", storage.ErrStorage)
+	}
+	return nil
+}
+
 func nullInt64Ptr(v pgtype.Int8) *int64 {
 	if !v.Valid {
 		return nil

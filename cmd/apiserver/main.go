@@ -48,13 +48,27 @@ func main() {
 		cfg.S3.Endpoint,
 		cfg.S3.AccessKey,
 		cfg.S3.SecretKey,
-		cfg.S3.Bucket,
+		cfg.S3.ArtifactBucket,
 		cfg.S3.UseSSL,
 	)
 	if err != nil {
 		log.Fatal(err)
 	}
 	if err = objects.EnsureBucket(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	argoObjects, err := s3Storage.NewObjectStorage(
+		cfg.S3.Endpoint,
+		cfg.S3.AccessKey,
+		cfg.S3.SecretKey,
+		cfg.S3.ArgoBucket,
+		cfg.S3.UseSSL,
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err = argoObjects.EnsureBucket(ctx); err != nil {
 		log.Fatal(err)
 	}
 
@@ -65,7 +79,7 @@ func main() {
 
 	server := &serverHandler{
 		PipelineHandler: pipelineHandler.NewPipelineHandler(
-			pipelineSvc.NewPipelineService(pipelines, tx),
+			pipelineSvc.NewPipelineService(pipelines, tx, objects),
 		),
 		ArtifactHandler: artifactHandler.NewArtifactHandler(
 			artifactSvc.NewArtifactService(artifacts, tx, objects),

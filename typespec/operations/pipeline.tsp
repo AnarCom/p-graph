@@ -32,6 +32,38 @@ namespace apiserver {
     message: string;
   }
 
+  @error
+  model NodeCodeNotFound {
+    @statusCode code: 404;
+    message: string;
+  }
+
+  @error
+  model InvalidNodeCodeRequest {
+    @statusCode code: 400;
+    message: string;
+  }
+
+  @operationId("uploadNodeCode")
+  @tag("apiserver")
+  @route("/pipelines/{pipelineId}/nodes/{nodeId}/code")
+  @post
+  op uploadNodeCode(
+    @path pipelineId: string;
+    @path nodeId: string;
+    @header `content-type`: "multipart/form-data",
+    @multipartBody body: { file: HttpPart<File>; },
+  ): NodeCode | PipelineNotFound | InvalidNodeCodeRequest;
+
+  @operationId("getNodeCode")
+  @tag("apiserver")
+  @route("/pipelines/{pipelineId}/nodes/{nodeId}/code")
+  @get
+  op getNodeCode(
+    @path pipelineId: string;
+    @path nodeId: string;
+  ): NodeCode | PipelineNotFound | NodeCodeNotFound;
+
   @operationId("getNodeCatalog")
   @tag("apiserver")
   @route("/node-catalog")

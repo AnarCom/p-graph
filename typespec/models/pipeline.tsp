@@ -71,4 +71,9 @@ namespace apiserver {
   model RevisionInputs {
     inputs: Record<string>;
   }
+
+  model NodeCode {
+    contentType: string;
+    code: string;
+  }
 }

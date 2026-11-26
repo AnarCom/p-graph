@@ -61,3 +61,12 @@ func (s *ObjectStorage) Remove(ctx context.Context, key string) error {
 	}
 	return nil
 }
+
+func (s *ObjectStorage) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	object, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		log.Printf("s3 storage: get object %s/%s: %v", s.bucket, key, err)
+		return nil, fmt.Errorf("get object: %w", storage.ErrStorage)
+	}
+	return object, nil
+}

@@ -8,4 +8,6 @@ var (
 	ErrArtifactNotFound    = errors.New("artifact not found")
 	ErrMissingInput        = errors.New("missing input")
 	ErrInvalidInput        = errors.New("invalid input")
+	ErrNodeCodeNotFound    = errors.New("node code not found")
+	ErrInvalidPipeline     = errors.New("invalid pipeline")
 )

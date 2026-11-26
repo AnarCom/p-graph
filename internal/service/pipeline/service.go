@@ -3,12 +3,19 @@ package pipelineSvc
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"path/filepath"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"github.com/AnarCom/p-graph/internal/model"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 )
+
+const maxCodeSize = 10 << 20
 
 type PipelineStore interface {
 	GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error)
@@ -20,19 +27,28 @@ type PipelineStore interface {
 	DeleteDraft(ctx context.Context, pipelineID uuid.UUID) error
 	PipelineExists(ctx context.Context, pipelineID uuid.UUID) (bool, error)
 	GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error)
+	GetNodeCode(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeCode, bool, error)
+	UpsertNodeCode(ctx context.Context, code model.NodeCode) error
 }
 
 type Transactor interface {
 	Do(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+type ObjectStorage interface {
+	Put(ctx context.Context, key, contentType string, r io.Reader, size int64) error
+	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	Remove(ctx context.Context, key string) error
+}
+
 type PipelineService struct {
 	store PipelineStore
 	tx    Transactor
+	s3    ObjectStorage
 }
 
-func NewPipelineService(store PipelineStore, tx Transactor) *PipelineService {
-	return &PipelineService{store: store, tx: tx}
+func NewPipelineService(store PipelineStore, tx Transactor, s3 ObjectStorage) *PipelineService {
+	return &PipelineService{store: store, tx: tx, s3: s3}
 }
 
 func (s *PipelineService) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {
@@ -231,6 +247,90 @@ func (s *PipelineService) GetRevisionInputs(ctx context.Context, pipelineID stri
 	}
 
 	return inputs, nil
+}
+
+func (s *PipelineService) UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) (model.NodeCode, error) {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return model.NodeCode{}, err
+	}
+
+	if nodeID == "" {
+		return model.NodeCode{}, ErrInvalidNodeCode
+	}
+	if fh.Size > maxCodeSize {
+		return model.NodeCode{}, ErrInvalidNodeCode
+	}
+	if !strings.HasSuffix(filepath.Base(fh.Filename), ".py") {
+		return model.NodeCode{}, ErrInvalidNodeCode
+	}
+
+	key := fmt.Sprintf("node-codes/%s/%s/%s.py", pipelineID, nodeID, uuid.New())
+
+	f, err := fh.Open()
+	if err != nil {
+		return model.NodeCode{}, fmt.Errorf("open uploaded file: %w", err)
+	}
+	defer f.Close()
+
+	if err := s.s3.Put(ctx, key, "text/x-python", f, fh.Size); err != nil {
+		return model.NodeCode{}, err
+	}
+
+	code := model.NodeCode{
+		PipelineID:  id.String(),
+		NodeID:      nodeID,
+		ContentType: "text/x-python",
+		S3Key:       key,
+	}
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		return s.store.UpsertNodeCode(ctx, code)
+	})
+	if err != nil {
+		_ = s.s3.Remove(ctx, key)
+		return model.NodeCode{}, fromStoreError(err)
+	}
+
+	return code, nil
+}
+
+func (s *PipelineService) GetNodeCode(ctx context.Context, pipelineID string, nodeID string) (model.NodeCode, string, error) {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return model.NodeCode{}, "", err
+	}
+
+	var code model.NodeCode
+	var content []byte
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		stored, ok, err := s.store.GetNodeCode(ctx, id, nodeID)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !ok {
+			return ErrNodeCodeNotFound
+		}
+		code = stored
+		return nil
+	})
+	if err != nil {
+		return model.NodeCode{}, "", err
+	}
+
+	r, err := s.s3.Get(ctx, code.S3Key)
+	if err != nil {
+		return model.NodeCode{}, "", err
+	}
+	defer r.Close()
+
+	content, err = io.ReadAll(r)
+	if err != nil {
+		return model.NodeCode{}, "", fmt.Errorf("read node code: %w", err)
+	}
+
+	return code, string(content), nil
 }
 
 func fromStoreError(err error) error {

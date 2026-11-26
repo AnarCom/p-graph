@@ -36,7 +36,7 @@ func main() {
 
 	s3Source := runSvc.S3Source{
 		Endpoint: cfg.S3.Endpoint,
-		Bucket:   cfg.S3.Bucket,
+		Bucket:   cfg.S3.ArtifactBucket,
 		Insecure: !cfg.S3.UseSSL,
 	}
 

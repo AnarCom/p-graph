@@ -101,6 +101,8 @@ type PipelineNode struct {
 	TypeVersion int32
 	Title       *string
 	Config      map[string]any
+	Inputs      []InputPortDefinition
+	Outputs     []OutputPortDefinition
 	UI          *NodeUI
 }
 
@@ -113,6 +115,13 @@ type PipelineEdge struct {
 	ID     string
 	Source EdgeEndpoint
 	Target EdgeEndpoint
+}
+
+type NodeCode struct {
+	PipelineID  string
+	NodeID      string
+	ContentType string
+	S3Key       string
 }
 
 type Position struct {

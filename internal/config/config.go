@@ -12,11 +12,12 @@ type ArgoConfig struct {
 }
 
 type S3Config struct {
-	Endpoint  string `mapstructure:"endpoint"`
-	Bucket    string `mapstructure:"bucket"`
-	UseSSL    bool   `mapstructure:"use_ssl"`
-	AccessKey string `mapstructure:"access_key"`
-	SecretKey string `mapstructure:"secret_key"`
+	Endpoint       string `mapstructure:"endpoint"`
+	ArtifactBucket string `mapstructure:"artifact_bucket"`
+	ArgoBucket     string `mapstructure:"argo_bucket"`
+	UseSSL         bool   `mapstructure:"use_ssl"`
+	AccessKey      string `mapstructure:"access_key"`
+	SecretKey      string `mapstructure:"secret_key"`
 }
 
 type Config struct {

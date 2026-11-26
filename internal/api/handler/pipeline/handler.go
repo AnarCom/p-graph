@@ -3,11 +3,14 @@ package pipelineHandler
 import (
 	"context"
 	"errors"
+	"mime/multipart"
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
 	"github.com/AnarCom/p-graph/internal/model"
 	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
 )
+
+const maxMultipartMemory = 32 << 20
 
 type PipelineService interface {
 	GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error)
@@ -17,6 +20,8 @@ type PipelineService interface {
 	PublishDraft(ctx context.Context, pipelineID string) (int32, error)
 	ValidateDraft(ctx context.Context, pipelineID string, definition model.PipelineDefinition) (model.ValidationResult, error)
 	GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error)
+	UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) (model.NodeCode, error)
+	GetNodeCode(ctx context.Context, pipelineID string, nodeID string) (model.NodeCode, string, error)
 }
 
 type PipelineHandler struct {
@@ -129,6 +134,51 @@ func (h *PipelineHandler) GetRevisionInputs(ctx context.Context, req gen.GetRevi
 	}
 
 	return gen.GetRevisionInputs200JSONResponse(gen.RevisionInputs{Inputs: inputs}), nil
+}
+
+func (h *PipelineHandler) UploadNodeCode(ctx context.Context, req gen.UploadNodeCodeRequestObject) (gen.UploadNodeCodeResponseObject, error) {
+	if req.Body == nil {
+		return gen.UploadNodeCode400JSONResponse{Message: "missing request body"}, nil
+	}
+
+	form, err := req.Body.ReadForm(maxMultipartMemory)
+	if err != nil {
+		return gen.UploadNodeCode400JSONResponse{Message: "invalid multipart form"}, nil
+	}
+	defer form.RemoveAll()
+
+	files := form.File["file"]
+	if len(files) == 0 {
+		return gen.UploadNodeCode400JSONResponse{Message: "file part is required"}, nil
+	}
+
+	code, err := h.pipelineSvc.UploadNodeCode(ctx, req.PipelineId, req.NodeId, files[0])
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return gen.UploadNodeCode404JSONResponse{Message: err.Error()}, nil
+	case errors.Is(err, pipelineSvc.ErrInvalidNodeCode):
+		return gen.UploadNodeCode400JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.UploadNodeCode200JSONResponse(nodeCodeToGen(code)), nil
+}
+
+func (h *PipelineHandler) GetNodeCode(ctx context.Context, req gen.GetNodeCodeRequestObject) (gen.GetNodeCodeResponseObject, error) {
+	code, content, err := h.pipelineSvc.GetNodeCode(ctx, req.PipelineId, req.NodeId)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return nodeCodeNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
+	case errors.Is(err, pipelineSvc.ErrNodeCodeNotFound):
+		return nodeCodeNotFound(gen.NodeCodeNotFound{Message: err.Error()}), nil
+	case err != nil:
+		return nil, err
+	}
+
+	out := nodeCodeToGen(code)
+	out.Code = content
+	return gen.GetNodeCode200JSONResponse(out), nil
 }
 
 func (h *PipelineHandler) ValidateDraft(ctx context.Context, req gen.ValidateDraftRequestObject) (gen.ValidateDraftResponseObject, error) {
