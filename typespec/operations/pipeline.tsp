@@ -53,7 +53,7 @@ namespace apiserver {
     @path nodeId: string;
     @header `content-type`: "multipart/form-data",
     @multipartBody body: { file: HttpPart<File>; },
-  ): NodeCode | PipelineNotFound | InvalidNodeCodeRequest;
+  ): void | PipelineNotFound | InvalidNodeCodeRequest;
 
   @operationId("getNodeCode")
   @tag("apiserver")
@@ -62,7 +62,10 @@ namespace apiserver {
   op getNodeCode(
     @path pipelineId: string;
     @path nodeId: string;
-  ): NodeCode | PipelineNotFound | NodeCodeNotFound;
+  ): {
+    @statusCode code: 200;
+    @body file: File<"text/x-python", string>;
+  } | PipelineNotFound | NodeCodeNotFound;
 
   @operationId("getNodeCatalog")
   @tag("apiserver")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"mime/multipart"
+	"strings"
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
 	"github.com/AnarCom/p-graph/internal/model"
@@ -20,7 +21,7 @@ type PipelineService interface {
 	PublishDraft(ctx context.Context, pipelineID string) (int32, error)
 	ValidateDraft(ctx context.Context, pipelineID string, definition model.PipelineDefinition) (model.ValidationResult, error)
 	GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error)
-	UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) (model.NodeCode, error)
+	UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error
 	GetNodeCode(ctx context.Context, pipelineID string, nodeID string) (model.NodeCode, string, error)
 }
 
@@ -152,7 +153,7 @@ func (h *PipelineHandler) UploadNodeCode(ctx context.Context, req gen.UploadNode
 		return gen.UploadNodeCode400JSONResponse{Message: "file part is required"}, nil
 	}
 
-	code, err := h.pipelineSvc.UploadNodeCode(ctx, req.PipelineId, req.NodeId, files[0])
+	err = h.pipelineSvc.UploadNodeCode(ctx, req.PipelineId, req.NodeId, files[0])
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
 		return gen.UploadNodeCode404JSONResponse{Message: err.Error()}, nil
@@ -162,11 +163,11 @@ func (h *PipelineHandler) UploadNodeCode(ctx context.Context, req gen.UploadNode
 		return nil, err
 	}
 
-	return gen.UploadNodeCode200JSONResponse(nodeCodeToGen(code)), nil
+	return gen.UploadNodeCode204Response{}, nil
 }
 
 func (h *PipelineHandler) GetNodeCode(ctx context.Context, req gen.GetNodeCodeRequestObject) (gen.GetNodeCodeResponseObject, error) {
-	code, content, err := h.pipelineSvc.GetNodeCode(ctx, req.PipelineId, req.NodeId)
+	_, content, err := h.pipelineSvc.GetNodeCode(ctx, req.PipelineId, req.NodeId)
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
 		return nodeCodeNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
@@ -176,9 +177,10 @@ func (h *PipelineHandler) GetNodeCode(ctx context.Context, req gen.GetNodeCodeRe
 		return nil, err
 	}
 
-	out := nodeCodeToGen(code)
-	out.Code = content
-	return gen.GetNodeCode200JSONResponse(out), nil
+	return gen.GetNodeCode200TextxPythonResponse{
+		Body:          strings.NewReader(content),
+		ContentLength: int64(len(content)),
+	}, nil
 }
 
 func (h *PipelineHandler) ValidateDraft(ctx context.Context, req gen.ValidateDraftRequestObject) (gen.ValidateDraftResponseObject, error) {

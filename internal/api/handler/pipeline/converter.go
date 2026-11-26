@@ -286,12 +286,6 @@ func publishDraftNotFound(body any) gen.PublishDraft404JSONResponse {
 	return resp
 }
 
-func nodeCodeToGen(code model.NodeCode) gen.NodeCode {
-	return gen.NodeCode{
-		ContentType: code.ContentType,
-	}
-}
-
 func validationResultToGen(r model.ValidationResult) gen.ValidationResult {
 	issues := make([]gen.ValidationIssue, 0, len(r.Issues))
 	for _, i := range r.Issues {

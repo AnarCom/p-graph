@@ -249,32 +249,32 @@ func (s *PipelineService) GetRevisionInputs(ctx context.Context, pipelineID stri
 	return inputs, nil
 }
 
-func (s *PipelineService) UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) (model.NodeCode, error) {
+func (s *PipelineService) UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error {
 	id, err := parsePipelineID(pipelineID)
 	if err != nil {
-		return model.NodeCode{}, err
+		return err
 	}
 
 	if nodeID == "" {
-		return model.NodeCode{}, ErrInvalidNodeCode
+		return ErrInvalidNodeCode
 	}
 	if fh.Size > maxCodeSize {
-		return model.NodeCode{}, ErrInvalidNodeCode
+		return ErrInvalidNodeCode
 	}
 	if !strings.HasSuffix(filepath.Base(fh.Filename), ".py") {
-		return model.NodeCode{}, ErrInvalidNodeCode
+		return ErrInvalidNodeCode
 	}
 
 	key := fmt.Sprintf("node-codes/%s/%s/%s.py", pipelineID, nodeID, uuid.New())
 
 	f, err := fh.Open()
 	if err != nil {
-		return model.NodeCode{}, fmt.Errorf("open uploaded file: %w", err)
+		return fmt.Errorf("open uploaded file: %w", err)
 	}
 	defer f.Close()
 
 	if err := s.s3.Put(ctx, key, "text/x-python", f, fh.Size); err != nil {
-		return model.NodeCode{}, err
+		return err
 	}
 
 	code := model.NodeCode{
@@ -289,10 +289,10 @@ func (s *PipelineService) UploadNodeCode(ctx context.Context, pipelineID string,
 	})
 	if err != nil {
 		_ = s.s3.Remove(ctx, key)
-		return model.NodeCode{}, fromStoreError(err)
+		return fromStoreError(err)
 	}
 
-	return code, nil
+	return nil
 }
 
 func (s *PipelineService) GetNodeCode(ctx context.Context, pipelineID string, nodeID string) (model.NodeCode, string, error) {
