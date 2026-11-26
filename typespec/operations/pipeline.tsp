@@ -44,8 +44,12 @@ namespace apiserver {
     message: string;
   }
 
+  /**
+   * Загружает python-файл для узла типа builtin.python (multipart, только .py).
+   */
   @operationId("uploadNodeCode")
-  @tag("apiserver")
+  @summary("Загрузить код узла")
+  @tag("Код узлов")
   @route("/pipelines/{pipelineId}/nodes/{nodeId}/code")
   @post
   op uploadNodeCode(
@@ -55,8 +59,12 @@ namespace apiserver {
     @multipartBody body: { file: HttpPart<File>; },
   ): void | PipelineNotFound | InvalidNodeCodeRequest;
 
+  /**
+   * Отдаёт python-код узла файлом (text/x-python).
+   */
   @operationId("getNodeCode")
-  @tag("apiserver")
+  @summary("Скачать код узла")
+  @tag("Код узлов")
   @route("/pipelines/{pipelineId}/nodes/{nodeId}/code")
   @get
   op getNodeCode(
@@ -67,24 +75,36 @@ namespace apiserver {
     @body file: File<"text/x-python", string>;
   } | PipelineNotFound | NodeCodeNotFound;
 
+  /**
+   * Возвращает типы узлов указанной (или последней) версии каталога.
+   */
   @operationId("getNodeCatalog")
-  @tag("apiserver")
+  @summary("Каталог типов узлов")
+  @tag("Каталог узлов")
   @route("/node-catalog")
   @get
   op getNodeCatalog(
     @query version?: string;
   ): NodeCatalog | NodeCatalogNotFound;
 
+  /**
+   * Возвращает текущий черновик пайплайна.
+   */
   @operationId("getDraft")
-  @tag("apiserver")
+  @summary("Получить черновик")
+  @tag("Пайплайны")
   @route("/pipelines/{pipelineId}/draft")
   @get
   op getDraft(
     @path pipelineId: string;
   ): PipelineDraft | PipelineNotFound;
 
+  /**
+   * Сохраняет определение графа как черновик; конфликтует, если базовая ревизия устарела.
+   */
   @operationId("saveDraft")
-  @tag("apiserver")
+  @summary("Сохранить черновик")
+  @tag("Пайплайны")
   @route("/pipelines/{pipelineId}/draft")
   @put
   op saveDraft(
@@ -92,24 +112,36 @@ namespace apiserver {
     @body draft: PipelineDraft;
   ): void | PipelineNotFound | DraftConflict;
 
+  /**
+   * Удаляет черновик и возвращает последнюю опубликованную ревизию.
+   */
   @operationId("resetDraft")
-  @tag("apiserver")
+  @summary("Сбросить черновик")
+  @tag("Пайплайны")
   @route("/pipelines/{pipelineId}/draft")
   @delete
   op resetDraft(
     @path pipelineId: string;
   ): PipelineDraft | PipelineNotFound;
 
+  /**
+   * Фиксирует черновик как новую ревизию пайплайна.
+   */
   @operationId("publishDraft")
-  @tag("apiserver")
+  @summary("Опубликовать пайплайн")
+  @tag("Пайплайны")
   @route("/pipelines/{pipelineId}/publish")
   @post
   op publishDraft(
     @path pipelineId: string;
   ): PublishedPipeline | PipelineNotFound | DraftNotFound;
 
+  /**
+   * Проверяет определение пайплайна (циклы, порты, связи) без сохранения.
+   */
   @operationId("validateDraft")
-  @tag("apiserver")
+  @summary("Валидировать граф")
+  @tag("Пайплайны")
   @route("/pipelines/{pipelineId}/validate")
   @post
   op validateDraft(
@@ -117,8 +149,12 @@ namespace apiserver {
     @body definition: PipelineDefinition;
   ): ValidationResult | PipelineNotFound;
 
+  /**
+   * Возвращает привязки входов ревизии к артефактам.
+   */
   @operationId("getRevisionInputs")
-  @tag("apiserver")
+  @summary("Входы ревизии")
+  @tag("Пайплайны")
   @route("/pipelines/{pipelineId}/revisions/{revision}/inputs")
   @get
   op getRevisionInputs(

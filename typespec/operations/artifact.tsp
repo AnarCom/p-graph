@@ -18,8 +18,12 @@ namespace apiserver {
     message: string;
   }
 
+  /**
+   * Загружает файл в S3 и создаёт запись артефакта (multipart).
+   */
   @operationId("uploadArtifact")
-  @tag("apiserver")
+  @summary("Загрузить артефакт")
+  @tag("Артефакты")
   @route("/artifacts")
   @post
   op uploadArtifact(
@@ -28,16 +32,24 @@ namespace apiserver {
     @multipartBody body: { file: HttpPart<File>; },
   ): Artifact | InvalidArtifactRequest;
 
+  /**
+   * Возвращает артефакты, опционально отфильтрованные по папке.
+   */
   @operationId("listArtifacts")
-  @tag("apiserver")
+  @summary("Список артефактов")
+  @tag("Артефакты")
   @route("/artifacts")
   @get
   op listArtifacts(
     @query folderId?: string;
   ): Artifact[];
 
+  /**
+   * Переносит артефакт в другую папку или в корень.
+   */
   @operationId("moveArtifact")
-  @tag("apiserver")
+  @summary("Переместить артефакт")
+  @tag("Артефакты")
   @route("/artifacts/{artifactId}")
   @patch
   op moveArtifact(
@@ -45,16 +57,24 @@ namespace apiserver {
     @body body: { folderId: string | null; };
   ): Artifact | ArtifactNotFound | InvalidArtifactRequest;
 
+  /**
+   * Возвращает метаданные артефакта.
+   */
   @operationId("getArtifact")
-  @tag("apiserver")
+  @summary("Получить артефакт")
+  @tag("Артефакты")
   @route("/artifacts/{artifactId}")
   @get
   op getArtifact(
     @path artifactId: string;
   ): Artifact | ArtifactNotFound;
 
+  /**
+   * Удаляет артефакт и файл из хранилища.
+   */
   @operationId("deleteArtifact")
-  @tag("apiserver")
+  @summary("Удалить артефакт")
+  @tag("Артефакты")
   @route("/artifacts/{artifactId}")
   @delete
   op deleteArtifact(

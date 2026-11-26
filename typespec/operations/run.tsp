@@ -12,8 +12,12 @@ namespace scheduler {
     message: string;
   }
 
+  /**
+   * Создаёт argo-workflow по ревизии пайплайна и запускает его.
+   */
   @operationId("runPipeline")
-  @tag("scheduler")
+  @summary("Запустить пайплайн")
+  @tag("Запуски")
   @route("/pipeline/run")
   @post
   op runPipeline(

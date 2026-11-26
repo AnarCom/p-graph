@@ -24,22 +24,34 @@ namespace apiserver {
     message: string;
   }
 
+  /**
+   * Создаёт папку для организации пайплайнов и артефактов.
+   */
   @operationId("createFolder")
-  @tag("apiserver")
+  @summary("Создать папку")
+  @tag("Папки")
   @route("/folders")
   @post
   op createFolder(
     @body body: { name: string; parentId?: string; };
   ): Folder | InvalidFolderRequest;
 
+  /**
+   * Возвращает все папки.
+   */
   @operationId("listFolders")
-  @tag("apiserver")
+  @summary("Список папок")
+  @tag("Папки")
   @route("/folders")
   @get
   op listFolders(): Folder[];
 
+  /**
+   * Переименовывает папку или переносит её в другую папку (или в корень).
+   */
   @operationId("updateFolder")
-  @tag("apiserver")
+  @summary("Обновить папку")
+  @tag("Папки")
   @route("/folders/{folderId}")
   @patch
   op updateFolder(
@@ -47,8 +59,12 @@ namespace apiserver {
     @body body: { name?: string; parentId?: string | null; };
   ): Folder | FolderNotFound | InvalidFolderRequest;
 
+  /**
+   * Удаляет пустую папку; папку с пайплайнами удалить нельзя.
+   */
   @operationId("deleteFolder")
-  @tag("apiserver")
+  @summary("Удалить папку")
+  @tag("Папки")
   @route("/folders/{folderId}")
   @delete
   op deleteFolder(

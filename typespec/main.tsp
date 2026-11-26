@@ -22,8 +22,12 @@ namespace apiserver {
     status: string;
   }
 
+  /**
+   * Проверяет, что apiserver жив и отвечает.
+   */
   @operationId("health")
-  @tag("apiserver")
+  @summary("Проверка живости")
+  @tag("Health")
   @route("/health")
   @get
   op health(): HealthResponse;
@@ -40,8 +44,12 @@ namespace scheduler {
     status: string;
   }
 
+  /**
+   * Проверяет, что scheduler жив и отвечает.
+   */
   @operationId("health")
-  @tag("scheduler")
+  @summary("Проверка живости")
+  @tag("Health")
   @route("/health")
   @get
   op health(): HealthResponse;
