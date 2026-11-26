@@ -1,4 +1,4 @@
-.PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load helm-install test
+.PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load helm-install test db-reset
 
 spec-gen:
 	npm --prefix typespec install
@@ -27,6 +27,11 @@ minikube-images-load: docker-build
 helm-install: minikube-start minikube-images-load
 	sleep 10
 	helm upgrade --install pgraph deploy/helm/pgraph -n pgraph --create-namespace
+
+db-reset:
+	kubectl scale -n pgraph statefulset postgres --replicas=0
+	kubectl delete -n pgraph pvc postgres-pvc --ignore-not-found
+	helm upgrade --install pgraph deploy/helm/pgraph -n pgraph
 
 test:
 	mkdir -p coverage
