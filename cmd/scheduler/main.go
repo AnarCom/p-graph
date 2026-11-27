@@ -12,6 +12,7 @@ import (
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
+	runStorage "github.com/AnarCom/p-graph/internal/storage/run"
 )
 
 func main() {
@@ -32,6 +33,7 @@ func main() {
 
 	pipelines := pipelineStorage.NewPostgresStorage(pool)
 	artifacts := artifactStorage.NewPostgresStorage(pool)
+	runs := runStorage.NewPostgresStorage(pool)
 	tx := storage.NewTransactor(pool)
 
 	s3Source := runSvc.S3Source{
@@ -41,7 +43,7 @@ func main() {
 	}
 
 	handler := schedulerHandler.NewSchedulerMux(schedulerHandler.NewSchedulerHandler(
-		runSvc.NewRunService(pipelines, artifacts, tx, argoClient, s3Source),
+		runSvc.NewRunService(pipelines, artifacts, runs, tx, argoClient, s3Source),
 	))
 
 	srv := &http.Server{

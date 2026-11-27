@@ -107,6 +107,7 @@ CREATE TABLE runs (
     id          UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
     pipeline_id UUID             NOT NULL,
     revision    INTEGER          NOT NULL,
+    workflow_name TEXT           NOT NULL UNIQUE,
     status      execution_status NOT NULL DEFAULT 'Pending',
     created_at  TIMESTAMPTZ      NOT NULL DEFAULT now(),
     started_at  TIMESTAMPTZ,

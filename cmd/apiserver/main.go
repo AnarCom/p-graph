@@ -9,15 +9,19 @@ import (
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
 	artifactHandler "github.com/AnarCom/p-graph/internal/api/handler/artifact"
 	folderHandler "github.com/AnarCom/p-graph/internal/api/handler/folder"
+	logsHandler "github.com/AnarCom/p-graph/internal/api/handler/logs"
 	pipelineHandler "github.com/AnarCom/p-graph/internal/api/handler/pipeline"
+	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
 	folderSvc "github.com/AnarCom/p-graph/internal/service/folder"
+	logsSvc "github.com/AnarCom/p-graph/internal/service/logs"
 	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
 	folderStorage "github.com/AnarCom/p-graph/internal/storage/folder"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
+	runStorage "github.com/AnarCom/p-graph/internal/storage/run"
 	s3Storage "github.com/AnarCom/p-graph/internal/storage/s3"
 	"github.com/gorilla/mux"
 )
@@ -26,6 +30,7 @@ type serverHandler struct {
 	*pipelineHandler.PipelineHandler
 	*artifactHandler.ArtifactHandler
 	*folderHandler.FolderHandler
+	*logsHandler.LogHandler
 }
 
 var _ gen.StrictServerInterface = (*serverHandler)(nil)
@@ -76,6 +81,8 @@ func main() {
 	pipelines := pipelineStorage.NewPostgresStorage(pool)
 	artifacts := artifactStorage.NewPostgresStorage(pool)
 	folders := folderStorage.NewPostgresStorage(pool)
+	runs := runStorage.NewPostgresStorage(pool)
+	argoClient := argo.NewArgoClient(cfg.Argo.ServerURL, cfg.Argo.Namespace)
 
 	server := &serverHandler{
 		PipelineHandler: pipelineHandler.NewPipelineHandler(
@@ -86,6 +93,9 @@ func main() {
 		),
 		FolderHandler: folderHandler.NewFolderHandler(
 			folderSvc.NewFolderService(folders, tx),
+		),
+		LogHandler: logsHandler.NewLogHandler(
+			logsSvc.NewLogService(runs, tx, argoClient, argoObjects),
 		),
 	}
 

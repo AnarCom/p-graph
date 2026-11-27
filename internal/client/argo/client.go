@@ -5,9 +5,12 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 )
+
+var ErrWorkflowNotFound = errors.New("workflow not found")
 
 type ArgoClient struct {
 	serverURL string
@@ -36,6 +39,62 @@ type submitResponse struct {
 	Metadata struct {
 		Name string `json:"name"`
 	} `json:"metadata"`
+}
+
+type WorkflowNode struct {
+	DisplayName string       `json:"displayName"`
+	Type        string       `json:"type"`
+	Phase       string       `json:"phase"`
+	Attempt     int32        `json:"attempt"`
+	Outputs     *nodeOutputs `json:"outputs,omitempty"`
+}
+
+type nodeOutputs struct {
+	Artifacts []nodeArtifact `json:"artifacts"`
+}
+
+type nodeArtifact struct {
+	Name string `json:"name"`
+	S3   *s3Ref `json:"s3,omitempty"`
+}
+
+type s3Ref struct {
+	Key string `json:"key"`
+}
+
+type getWorkflowResponse struct {
+	Status struct {
+		Nodes map[string]WorkflowNode `json:"nodes"`
+	} `json:"status"`
+}
+
+func (c *ArgoClient) GetWorkflow(ctx context.Context, name string) (map[string]WorkflowNode, error) {
+	url := fmt.Sprintf("%s/api/v1/workflows/%s/%s", c.serverURL, c.namespace, name)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build request: %w", err)
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("do request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, ErrWorkflowNotFound
+	default:
+		return nil, fmt.Errorf("unexpected status: %d", resp.StatusCode)
+	}
+
+	var out getWorkflowResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode response: %w", err)
+	}
+
+	return out.Status.Nodes, nil
 }
 
 func (c *ArgoClient) SubmitWorkflow(ctx context.Context, workflow json.RawMessage) (string, error) {

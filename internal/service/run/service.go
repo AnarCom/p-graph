@@ -21,6 +21,10 @@ type ArtifactStore interface {
 	GetArtifact(ctx context.Context, id uuid.UUID) (model.Artifact, bool, error)
 }
 
+type RunRegistry interface {
+	Create(ctx context.Context, pipelineID uuid.UUID, revision int32, workflowName string, status model.RunStatus) (uuid.UUID, error)
+}
+
 type Transactor interface {
 	Do(ctx context.Context, fn func(ctx context.Context) error) error
 }
@@ -28,13 +32,14 @@ type Transactor interface {
 type RunService struct {
 	store     RunStore
 	artifacts ArtifactStore
+	runs      RunRegistry
 	tx        Transactor
 	argo      WorkflowSubmitter
 	s3        S3Source
 }
 
-func NewRunService(store RunStore, artifacts ArtifactStore, tx Transactor, argo WorkflowSubmitter, s3 S3Source) *RunService {
-	return &RunService{store: store, artifacts: artifacts, tx: tx, argo: argo, s3: s3}
+func NewRunService(store RunStore, artifacts ArtifactStore, runs RunRegistry, tx Transactor, argo WorkflowSubmitter, s3 S3Source) *RunService {
+	return &RunService{store: store, artifacts: artifacts, runs: runs, tx: tx, argo: argo, s3: s3}
 }
 
 func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revision int32, inputs map[string]string) (model.Run, error) {
@@ -123,6 +128,16 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 		return model.Run{}, err
 	}
 
+	var runID uuid.UUID
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		var createErr error
+		runID, createErr = s.runs.Create(ctx, id, revision, name, model.RunStatusScheduled)
+		return createErr
+	})
+	if err != nil {
+		return model.Run{}, err
+	}
+
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		return s.store.SetRevisionInputs(ctx, id, revision, effective)
 	})
@@ -131,7 +146,7 @@ func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revisio
 	}
 
 	return model.Run{
-		RunID:      name,
+		RunID:      runID.String(),
 		PipelineID: pipelineID,
 		Revision:   revision,
 		Status:     model.RunStatusScheduled,

@@ -1,5 +1,8 @@
 listen_addr: ":8080"
 database_url: postgres://pgraph:pgraph-dev-password@postgres.pgraph.svc:5432/pgraph?sslmode=disable
+argo:
+  server_url: https://argo-server.pgraph:2746
+  namespace: pgraph
 s3:
   endpoint: minio-service:9000
   artifact_bucket: artifacts

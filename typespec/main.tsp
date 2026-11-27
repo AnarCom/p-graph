@@ -6,7 +6,7 @@ import "./operations/pipeline.tsp";
 import "./operations/artifact.tsp";
 import "./operations/folder.tsp";
 import "./operations/run.tsp";
-import "./models/logs.tsp";
+import "./operations/logs.tsp";
 
 using TypeSpec.Http;
 using TypeSpec.OpenAPI;
