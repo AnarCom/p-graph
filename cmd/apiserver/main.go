@@ -10,6 +10,7 @@ import (
 	artifactHandler "github.com/AnarCom/p-graph/internal/api/handler/artifact"
 	folderHandler "github.com/AnarCom/p-graph/internal/api/handler/folder"
 	logsHandler "github.com/AnarCom/p-graph/internal/api/handler/logs"
+	outputsHandler "github.com/AnarCom/p-graph/internal/api/handler/outputs"
 	pipelineHandler "github.com/AnarCom/p-graph/internal/api/handler/pipeline"
 	runHandler "github.com/AnarCom/p-graph/internal/api/handler/run"
 	"github.com/AnarCom/p-graph/internal/client/argo"
@@ -17,6 +18,7 @@ import (
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
 	folderSvc "github.com/AnarCom/p-graph/internal/service/folder"
 	logsSvc "github.com/AnarCom/p-graph/internal/service/logs"
+	outputsSvc "github.com/AnarCom/p-graph/internal/service/outputs"
 	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
 	runSvc "github.com/AnarCom/p-graph/internal/service/run"
 	"github.com/AnarCom/p-graph/internal/storage"
@@ -33,6 +35,7 @@ type serverHandler struct {
 	*artifactHandler.ArtifactHandler
 	*folderHandler.FolderHandler
 	*logsHandler.LogHandler
+	*outputsHandler.OutputHandler
 	*runHandler.RunHandler
 }
 
@@ -102,6 +105,9 @@ func main() {
 		),
 		RunHandler: runHandler.NewRunHandler(
 			runSvc.NewRunService(pipelines, artifacts, runs, tx),
+		),
+		OutputHandler: outputsHandler.NewOutputHandler(
+			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, objects),
 		),
 	}
 

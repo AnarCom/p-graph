@@ -100,7 +100,7 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 			return w.fail(ctx, run.RunID, err)
 		}
 
-		workflow, err := buildWorkflow(res.definition, run.PipelineID.String(), run.Revision, res.resolved, res.codes, w.s3)
+		workflow, err := buildWorkflow(res.definition, run.PipelineID.String(), run.Revision, run.RunID.String(), res.resolved, res.codes, w.s3)
 		if err != nil {
 			return w.fail(ctx, run.RunID, err)
 		}

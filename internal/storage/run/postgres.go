@@ -121,6 +121,37 @@ func (s *PostgresStorage) MarkFailed(ctx context.Context, runID uuid.UUID) error
 	return nil
 }
 
+func (s *PostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.RunRow, bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return model.RunRow{}, false, err
+	}
+
+	var run model.RunRow
+	var encoded []byte
+	var workflowName *string
+	err = conn.QueryRow(ctx, `
+		SELECT id, pipeline_id, revision, inputs, workflow_name, status::text
+		FROM runs
+		WHERE id = $1
+	`, runID).Scan(&run.RunID, &run.PipelineID, &run.Revision, &encoded, &workflowName, &run.Status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.RunRow{}, false, nil
+	}
+	if err != nil {
+		log.Printf("run storage: get %s: %v", runID, err)
+		return model.RunRow{}, false, fmt.Errorf("get run: %w", storage.ErrStorage)
+	}
+	if err := json.Unmarshal(encoded, &run.Inputs); err != nil {
+		log.Printf("run storage: decode inputs %s: %v", runID, err)
+		return model.RunRow{}, false, fmt.Errorf("decode run inputs: %w", storage.ErrStorage)
+	}
+	if workflowName != nil {
+		run.WorkflowName = *workflowName
+	}
+	return run, true, nil
+}
+
 func (s *PostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUID) (string, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {

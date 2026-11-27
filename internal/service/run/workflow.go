@@ -13,6 +13,7 @@ const (
 	nodeTypeFileInput    = "builtin.file-input"
 	nodeTypeConsolePrint = "builtin.console-print"
 	nodeTypePython       = "builtin.python"
+	nodeTypeEnd          = "builtin.end"
 )
 
 const (
@@ -129,15 +130,21 @@ func inputNames(def model.PipelineDefinition) ([]string, error) {
 	return names, nil
 }
 
-func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int32, inputs map[string]model.Artifact, codes map[string]model.NodeCode, source S3Source) (json.RawMessage, error) {
+func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int32, runID string, inputs map[string]model.Artifact, codes map[string]model.NodeCode, source S3Source) (json.RawMessage, error) {
 	tasks := make([]dagTask, 0, len(def.Nodes))
 	taskIndex := make(map[string]int, len(def.Nodes))
 	var templates []workflowTemplate
 	consolePrintAdded := false
+	endCount := 0
 
 	for _, node := range def.Nodes {
 		switch node.Type {
 		case nodeTypeFileInput:
+		case nodeTypeEnd:
+			endCount++
+			if endCount > 1 {
+				return nil, fmt.Errorf("%w: pipeline has more than one end node", ErrInvalidPipeline)
+			}
 		case nodeTypeConsolePrint:
 			if !consolePrintAdded {
 				templates = append(templates, consolePrintTemplate())
@@ -148,21 +155,22 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				Template:  consolePrintTemplateName,
 				Arguments: &templateIO{},
 			})
+			taskIndex[node.ID] = len(tasks) - 1
 		case nodeTypePython:
 			code, ok := codes[node.ID]
 			if !ok {
 				return nil, fmt.Errorf("%w: %s", ErrNodeCodeNotFound, node.ID)
 			}
-			templates = append(templates, pythonTemplate("node-"+taskName(node.ID), node))
+			templates = append(templates, pythonTemplate("node-"+taskName(node.ID), runID, node, source))
 			tasks = append(tasks, dagTask{
 				Name:      taskName(node.ID),
 				Template:  "node-" + taskName(node.ID),
 				Arguments: &templateIO{Artifacts: []workflowArtifact{codeArtifact(source, code)}},
 			})
+			taskIndex[node.ID] = len(tasks) - 1
 		default:
 			return nil, fmt.Errorf("%w: %s", ErrUnsupportedNodeType, node.Type)
 		}
-		taskIndex[node.ID] = len(tasks) - 1
 	}
 
 	if len(tasks) == 0 {
@@ -179,17 +187,37 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		if dst == nil {
 			return nil, fmt.Errorf("edge %q references unknown node %q", edge.ID, edge.Target.NodeID)
 		}
-		idx, ok := taskIndex[dst.ID]
-		if !ok {
-			return nil, fmt.Errorf("%w: edge %q targets non-runnable node %q", ErrInvalidPipeline, edge.ID, dst.ID)
-		}
-		task := &tasks[idx]
 
 		portKey := dst.ID + "/" + edge.Target.Port
 		if connected[portKey] {
 			return nil, fmt.Errorf("%w: port %q of node %q already connected", ErrInvalidPipeline, edge.Target.Port, dst.ID)
 		}
 		connected[portKey] = true
+
+		if dst.Type == nodeTypeEnd {
+			if !hasInput(dst, edge.Target.Port) {
+				return nil, fmt.Errorf("%w: node %q has no input %q", ErrInvalidPipeline, dst.ID, edge.Target.Port)
+			}
+			switch src.Type {
+			case nodeTypePython:
+				if !hasOutput(src, edge.Source.Port) {
+					return nil, fmt.Errorf("%w: node %q has no output %q", ErrInvalidPipeline, src.ID, edge.Source.Port)
+				}
+			case nodeTypeFileInput:
+				if _, ok := src.Config["inputName"].(string); !ok {
+					return nil, fmt.Errorf("node %q has no inputName config", src.ID)
+				}
+			default:
+				return nil, fmt.Errorf("%w: end node %q accepts only artifact sources, got %q", ErrInvalidPipeline, dst.ID, src.Type)
+			}
+			continue
+		}
+
+		idx, ok := taskIndex[dst.ID]
+		if !ok {
+			return nil, fmt.Errorf("%w: edge %q targets non-runnable node %q", ErrInvalidPipeline, edge.ID, dst.ID)
+		}
+		task := &tasks[idx]
 
 		switch src.Type {
 		case nodeTypeFileInput:
@@ -216,6 +244,8 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			})
 		case nodeTypeConsolePrint:
 			addDependency(task, src.ID)
+		case nodeTypeEnd:
+			return nil, fmt.Errorf("%w: connections from outputs of end node %q are not allowed", ErrInvalidPipeline, src.ID)
 		default:
 			return nil, fmt.Errorf("%w: %s", ErrUnsupportedNodeType, src.Type)
 		}
@@ -227,7 +257,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			if !connected[node.ID+"/text"] {
 				return nil, fmt.Errorf("%w: input %q of node %q is not connected", ErrInvalidPipeline, "text", node.ID)
 			}
-		case nodeTypePython:
+		case nodeTypePython, nodeTypeEnd:
 			for _, port := range node.Inputs {
 				if !connected[node.ID+"/"+port.Name] {
 					return nil, fmt.Errorf("%w: input %q of node %q is not connected", ErrInvalidPipeline, port.Name, node.ID)
@@ -276,7 +306,11 @@ func codeArtifact(source S3Source, code model.NodeCode) workflowArtifact {
 	return workflowArtifact{Name: "code", S3: s3Spec(source, code.S3Key)}
 }
 
-func pythonTemplate(name string, node model.PipelineNode) workflowTemplate {
+func runOutputKey(runID, nodeID, port string) string {
+	return fmt.Sprintf("runs/%s/%s/%s", runID, taskName(nodeID), port)
+}
+
+func pythonTemplate(name, runID string, node model.PipelineNode, source S3Source) workflowTemplate {
 	inputs := templateIO{Artifacts: []workflowArtifact{{Name: "code", Path: codePath}}}
 	for _, port := range node.Inputs {
 		inputs.Artifacts = append(inputs.Artifacts, workflowArtifact{
@@ -289,6 +323,7 @@ func pythonTemplate(name string, node model.PipelineNode) workflowTemplate {
 		outputs.Artifacts = append(outputs.Artifacts, workflowArtifact{
 			Name: port.Name,
 			Path: outputPathPrefix + port.Name,
+			S3:   s3Spec(source, runOutputKey(runID, node.ID, port.Name)),
 		})
 	}
 	return workflowTemplate{
@@ -325,6 +360,15 @@ func addDependency(task *dagTask, sourceNodeID string) {
 func hasOutput(node *model.PipelineNode, port string) bool {
 	for _, output := range node.Outputs {
 		if output.Name == port {
+			return true
+		}
+	}
+	return false
+}
+
+func hasInput(node *model.PipelineNode, port string) bool {
+	for _, input := range node.Inputs {
+		if input.Name == port {
 			return true
 		}
 	}

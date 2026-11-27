@@ -18,8 +18,6 @@ var (
 	ErrNodeLogsNotFound = errors.New("node logs not found")
 )
 
-const podNodeType = "Pod"
-
 var taskNameRe = regexp.MustCompile(`[^a-zA-Z0-9-]`)
 
 type RunRegistry interface {
@@ -66,7 +64,7 @@ func (s *LogService) GetNodeLogs(ctx context.Context, runID, nodeID string) (str
 		return "", err
 	}
 
-	nodes, err := s.argo.GetWorkflow(ctx, workflowName)
+	wf, err := s.argo.GetWorkflow(ctx, workflowName)
 	if errors.Is(err, argo.ErrWorkflowNotFound) {
 		return "", fmt.Errorf("%w: %s", ErrRunNotFound, runID)
 	}
@@ -75,7 +73,7 @@ func (s *LogService) GetNodeLogs(ctx context.Context, runID, nodeID string) (str
 	}
 
 	task := taskNameRe.ReplaceAllString(nodeID, "-")
-	node, ok := findPodNode(nodes, task)
+	node, ok := argo.FindPodNode(wf.Nodes, task)
 	if !ok {
 		return "", fmt.Errorf("%w: %s", ErrNodeLogsNotFound, nodeID)
 	}
@@ -97,19 +95,6 @@ func (s *LogService) GetNodeLogs(ctx context.Context, runID, nodeID string) (str
 	}
 
 	return string(content), nil
-}
-
-func findPodNode(nodes map[string]argo.WorkflowNode, task string) (argo.WorkflowNode, bool) {
-	var found argo.WorkflowNode
-	for _, node := range nodes {
-		if node.Type != podNodeType || node.DisplayName != task {
-			continue
-		}
-		if node.Attempt >= found.Attempt {
-			found = node
-		}
-	}
-	return found, found.DisplayName != ""
 }
 
 func logsKey(node argo.WorkflowNode) (string, bool) {

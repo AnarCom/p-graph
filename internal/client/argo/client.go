@@ -62,39 +62,60 @@ type s3Ref struct {
 	Key string `json:"key"`
 }
 
+type WorkflowStatus struct {
+	Phase string
+	Nodes map[string]WorkflowNode
+}
+
 type getWorkflowResponse struct {
 	Status struct {
+		Phase string                  `json:"phase"`
 		Nodes map[string]WorkflowNode `json:"nodes"`
 	} `json:"status"`
 }
 
-func (c *ArgoClient) GetWorkflow(ctx context.Context, name string) (map[string]WorkflowNode, error) {
+func (c *ArgoClient) GetWorkflow(ctx context.Context, name string) (WorkflowStatus, error) {
 	url := fmt.Sprintf("%s/api/v1/workflows/%s/%s", c.serverURL, c.namespace, name)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
+		return WorkflowStatus{}, fmt.Errorf("build request: %w", err)
 	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("do request: %w", err)
+		return WorkflowStatus{}, fmt.Errorf("do request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound:
-		return nil, ErrWorkflowNotFound
+		return WorkflowStatus{}, ErrWorkflowNotFound
 	default:
-		return nil, fmt.Errorf("unexpected status: %d", resp.StatusCode)
+		return WorkflowStatus{}, fmt.Errorf("unexpected status: %d", resp.StatusCode)
 	}
 
 	var out getWorkflowResponse
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, fmt.Errorf("decode response: %w", err)
+		return WorkflowStatus{}, fmt.Errorf("decode response: %w", err)
 	}
 
-	return out.Status.Nodes, nil
+	return WorkflowStatus{Phase: out.Status.Phase, Nodes: out.Status.Nodes}, nil
+}
+
+const PodNodeType = "Pod"
+
+func FindPodNode(nodes map[string]WorkflowNode, task string) (WorkflowNode, bool) {
+	var found WorkflowNode
+	for _, node := range nodes {
+		if node.Type != PodNodeType || node.DisplayName != task {
+			continue
+		}
+		if node.Attempt >= found.Attempt {
+			found = node
+		}
+	}
+	return found, found.DisplayName != ""
 }
 
 func (c *ArgoClient) SubmitWorkflow(ctx context.Context, workflow json.RawMessage) (string, error) {

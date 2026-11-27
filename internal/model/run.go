@@ -28,3 +28,12 @@ type PendingRun struct {
 	Revision   int32
 	Inputs     map[string]string
 }
+
+type RunRow struct {
+	RunID        uuid.UUID
+	PipelineID   uuid.UUID
+	Revision     int32
+	Inputs       map[string]string
+	WorkflowName string
+	Status       RunStatus
+}

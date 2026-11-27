@@ -41,12 +41,25 @@ INSERT INTO node_types (type, version, title, description, category, status, inp
         "properties": {},
         "additionalProperties": false
     }'::jsonb
+),
+(
+    'builtin.end', 1,
+    'Конец', 'Собрать финальные артефакты запуска', 'output', 'active',
+    '[]'::jsonb,
+    '[]'::jsonb,
+    '{
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+    }'::jsonb
 );
 
 INSERT INTO catalog_version_types (catalog_version, node_type, node_type_version) VALUES
     ('0.1', 'builtin.file-input', 1),
     ('0.1', 'builtin.console-print', 1),
-    ('0.1', 'builtin.python', 1);
+    ('0.1', 'builtin.python', 1),
+    ('0.1', 'builtin.end', 1);
 
 INSERT INTO folders (id, name)
 VALUES ('10000000-0000-4000-8000-000000000000', 'Демо');
@@ -80,6 +93,7 @@ VALUES (
                 "title": "Python-обработка",
                 "config": {},
                 "inputs": [{"name": "file", "title": "Файл", "dataType": "artifact.file"}],
+                "outputs": [{"name": "result", "title": "Результат", "dataType": "artifact.file"}],
                 "ui": {"position": {"x": 380, "y": 60}}
             },
             {
@@ -89,11 +103,21 @@ VALUES (
                 "title": "Вывести в консоль",
                 "config": {"prefix": ""},
                 "ui": {"position": {"x": 680, "y": 180}}
+            },
+            {
+                "id": "end",
+                "type": "builtin.end",
+                "typeVersion": 1,
+                "title": "Конец",
+                "config": {},
+                "inputs": [{"name": "result", "title": "Результат", "dataType": "artifact.file"}],
+                "ui": {"position": {"x": 980, "y": 60}}
             }
         ],
         "edges": [
             {"id": "edge-input-print", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "print-text", "port": "text"}},
-            {"id": "edge-input-python", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "python-transform", "port": "file"}}
+            {"id": "edge-input-python", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "python-transform", "port": "file"}},
+            {"id": "edge-python-end", "source": {"nodeId": "python-transform", "port": "result"}, "target": {"nodeId": "end", "port": "result"}}
         ],
         "ui": {"viewport": {"x": 0, "y": 0, "zoom": 0.82}}
     }'::jsonb
