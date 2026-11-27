@@ -3,7 +3,6 @@ package runSvc
 import (
 	"context"
 	"fmt"
-	"log"
 
 	"github.com/google/uuid"
 
@@ -22,7 +21,7 @@ type ArtifactStore interface {
 }
 
 type RunRegistry interface {
-	Create(ctx context.Context, pipelineID uuid.UUID, revision int32, workflowName string, status model.RunStatus) (uuid.UUID, error)
+	Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string, status model.RunStatus) (uuid.UUID, error)
 }
 
 type Transactor interface {
@@ -34,121 +33,110 @@ type RunService struct {
 	artifacts ArtifactStore
 	runs      RunRegistry
 	tx        Transactor
-	argo      WorkflowSubmitter
-	s3        S3Source
 }
 
-func NewRunService(store RunStore, artifacts ArtifactStore, runs RunRegistry, tx Transactor, argo WorkflowSubmitter, s3 S3Source) *RunService {
-	return &RunService{store: store, artifacts: artifacts, runs: runs, tx: tx, argo: argo, s3: s3}
+func NewRunService(store RunStore, artifacts ArtifactStore, runs RunRegistry, tx Transactor) *RunService {
+	return &RunService{store: store, artifacts: artifacts, runs: runs, tx: tx}
 }
 
-func (s *RunService) RunPipeline(ctx context.Context, pipelineID string, revision int32, inputs map[string]string) (model.Run, error) {
+func (s *RunService) CreateRun(ctx context.Context, pipelineID string, revision int32, inputs map[string]string) (model.Run, error) {
 	id, err := uuid.Parse(pipelineID)
 	if err != nil {
 		return model.Run{}, ErrPipelineNotFound
 	}
 
-	var definition model.PipelineDefinition
-	var resolved map[string]model.Artifact
-	var effective map[string]string
-	var codes map[string]model.NodeCode
-
-	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		draft, ok, err := s.store.GetRevision(ctx, id, revision)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return ErrPipelineNotFound
-		}
-		definition = draft.Definition
-
-		names, err := inputNames(definition)
-		if err != nil {
-			return err
-		}
-
-		saved, err := s.store.GetRevisionInputs(ctx, id, revision)
-		if err != nil {
-			return err
-		}
-
-		resolved = make(map[string]model.Artifact, len(names))
-		effective = make(map[string]string, len(names))
-		for _, name := range names {
-			raw, ok := inputs[name]
-			if !ok {
-				raw, ok = saved[name]
-			}
-			if !ok {
-				return fmt.Errorf("%w: %s", ErrMissingInput, name)
-			}
-			artifactID, err := uuid.Parse(raw)
-			if err != nil {
-				return fmt.Errorf("%w: %s", ErrInvalidInput, name)
-			}
-			artifact, ok, err := s.artifacts.GetArtifact(ctx, artifactID)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return fmt.Errorf("%w: %s", ErrArtifactNotFound, raw)
-			}
-			resolved[name] = artifact
-			effective[name] = raw
-		}
-
-		codes = make(map[string]model.NodeCode)
-		for _, node := range definition.Nodes {
-			if node.Type != nodeTypePython {
-				continue
-			}
-			code, ok, err := s.store.GetNodeCode(ctx, id, node.ID)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return fmt.Errorf("%w: %s", ErrNodeCodeNotFound, node.ID)
-			}
-			codes[node.ID] = code
-		}
-		return nil
-	})
-	if err != nil {
-		return model.Run{}, err
-	}
-
-	workflow, err := buildWorkflow(definition, pipelineID, revision, resolved, codes, s.s3)
-	if err != nil {
-		return model.Run{}, err
-	}
-
-	name, err := s.argo.SubmitWorkflow(ctx, workflow)
-	if err != nil {
-		return model.Run{}, err
-	}
-
 	var runID uuid.UUID
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		var createErr error
-		runID, createErr = s.runs.Create(ctx, id, revision, name, model.RunStatusScheduled)
-		return createErr
+		res, err := resolveRun(ctx, s.store, s.artifacts, id, revision, inputs)
+		if err != nil {
+			return err
+		}
+
+		runID, err = s.runs.Create(ctx, id, revision, res.effective, model.RunStatusPending)
+		if err != nil {
+			return err
+		}
+
+		return s.store.SetRevisionInputs(ctx, id, revision, res.effective)
 	})
 	if err != nil {
 		return model.Run{}, err
-	}
-
-	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		return s.store.SetRevisionInputs(ctx, id, revision, effective)
-	})
-	if err != nil {
-		log.Printf("run service: save revision inputs %s/%d: %v", pipelineID, revision, err)
 	}
 
 	return model.Run{
 		RunID:      runID.String(),
 		PipelineID: pipelineID,
 		Revision:   revision,
-		Status:     model.RunStatusScheduled,
+		Status:     model.RunStatusPending,
 	}, nil
+}
+
+type resolvedRun struct {
+	definition model.PipelineDefinition
+	resolved   map[string]model.Artifact
+	effective  map[string]string
+	codes      map[string]model.NodeCode
+}
+
+func resolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id uuid.UUID, revision int32, inputs map[string]string) (resolvedRun, error) {
+	draft, ok, err := store.GetRevision(ctx, id, revision)
+	if err != nil {
+		return resolvedRun{}, err
+	}
+	if !ok {
+		return resolvedRun{}, ErrPipelineNotFound
+	}
+	res := resolvedRun{definition: draft.Definition}
+
+	names, err := inputNames(res.definition)
+	if err != nil {
+		return resolvedRun{}, err
+	}
+
+	saved, err := store.GetRevisionInputs(ctx, id, revision)
+	if err != nil {
+		return resolvedRun{}, err
+	}
+
+	res.resolved = make(map[string]model.Artifact, len(names))
+	res.effective = make(map[string]string, len(names))
+	for _, name := range names {
+		raw, ok := inputs[name]
+		if !ok {
+			raw, ok = saved[name]
+		}
+		if !ok {
+			return resolvedRun{}, fmt.Errorf("%w: %s", ErrMissingInput, name)
+		}
+		artifactID, err := uuid.Parse(raw)
+		if err != nil {
+			return resolvedRun{}, fmt.Errorf("%w: %s", ErrInvalidInput, name)
+		}
+		artifact, ok, err := artifacts.GetArtifact(ctx, artifactID)
+		if err != nil {
+			return resolvedRun{}, err
+		}
+		if !ok {
+			return resolvedRun{}, fmt.Errorf("%w: %s", ErrArtifactNotFound, raw)
+		}
+		res.resolved[name] = artifact
+		res.effective[name] = raw
+	}
+
+	res.codes = make(map[string]model.NodeCode)
+	for _, node := range res.definition.Nodes {
+		if node.Type != nodeTypePython {
+			continue
+		}
+		code, ok, err := store.GetNodeCode(ctx, id, node.ID)
+		if err != nil {
+			return resolvedRun{}, err
+		}
+		if !ok {
+			return resolvedRun{}, fmt.Errorf("%w: %s", ErrNodeCodeNotFound, node.ID)
+		}
+		res.codes[node.ID] = code
+	}
+
+	return res, nil
 }

@@ -11,12 +11,14 @@ import (
 	folderHandler "github.com/AnarCom/p-graph/internal/api/handler/folder"
 	logsHandler "github.com/AnarCom/p-graph/internal/api/handler/logs"
 	pipelineHandler "github.com/AnarCom/p-graph/internal/api/handler/pipeline"
+	runHandler "github.com/AnarCom/p-graph/internal/api/handler/run"
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
 	folderSvc "github.com/AnarCom/p-graph/internal/service/folder"
 	logsSvc "github.com/AnarCom/p-graph/internal/service/logs"
 	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
+	runSvc "github.com/AnarCom/p-graph/internal/service/run"
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
 	folderStorage "github.com/AnarCom/p-graph/internal/storage/folder"
@@ -31,6 +33,7 @@ type serverHandler struct {
 	*artifactHandler.ArtifactHandler
 	*folderHandler.FolderHandler
 	*logsHandler.LogHandler
+	*runHandler.RunHandler
 }
 
 var _ gen.StrictServerInterface = (*serverHandler)(nil)
@@ -96,6 +99,9 @@ func main() {
 		),
 		LogHandler: logsHandler.NewLogHandler(
 			logsSvc.NewLogService(runs, tx, argoClient, argoObjects),
+		),
+		RunHandler: runHandler.NewRunHandler(
+			runSvc.NewRunService(pipelines, artifacts, runs, tx),
 		),
 	}
 

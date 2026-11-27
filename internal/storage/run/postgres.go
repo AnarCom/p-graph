@@ -2,6 +2,7 @@ package runStorage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -21,23 +22,103 @@ func NewPostgresStorage(db storage.Conn) *PostgresStorage {
 	return &PostgresStorage{db: db}
 }
 
-func (s *PostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revision int32, workflowName string, status model.RunStatus) (uuid.UUID, error) {
+func (s *PostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string, status model.RunStatus) (uuid.UUID, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return uuid.Nil, err
 	}
 
+	encoded, err := json.Marshal(inputs)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("encode inputs: %w", err)
+	}
+
 	var id uuid.UUID
 	err = conn.QueryRow(ctx, `
-		INSERT INTO runs (pipeline_id, revision, status, workflow_name)
+		INSERT INTO runs (pipeline_id, revision, inputs, status)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id
-	`, pipelineID, revision, status, workflowName).Scan(&id)
+	`, pipelineID, revision, encoded, status).Scan(&id)
 	if err != nil {
-		log.Printf("run storage: create %s: %v", workflowName, err)
+		log.Printf("run storage: create %s/%d: %v", pipelineID, revision, err)
 		return uuid.Nil, fmt.Errorf("create run: %w", storage.ErrStorage)
 	}
 	return id, nil
+}
+
+func (s *PostgresStorage) ClaimPending(ctx context.Context, limit int) ([]model.PendingRun, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := conn.Query(ctx, `
+		SELECT id, pipeline_id, revision, inputs
+		FROM runs
+		WHERE status = 'Pending'
+		ORDER BY created_at
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		log.Printf("run storage: claim pending: %v", err)
+		return nil, fmt.Errorf("claim pending runs: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+
+	var runs []model.PendingRun
+	for rows.Next() {
+		var run model.PendingRun
+		var encoded []byte
+		if err := rows.Scan(&run.RunID, &run.PipelineID, &run.Revision, &encoded); err != nil {
+			log.Printf("run storage: scan pending: %v", err)
+			return nil, fmt.Errorf("scan pending run: %w", storage.ErrStorage)
+		}
+		if err := json.Unmarshal(encoded, &run.Inputs); err != nil {
+			log.Printf("run storage: decode inputs %s: %v", run.RunID, err)
+			return nil, fmt.Errorf("decode run inputs: %w", storage.ErrStorage)
+		}
+		runs = append(runs, run)
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("run storage: claim pending rows: %v", err)
+		return nil, fmt.Errorf("claim pending runs: %w", storage.ErrStorage)
+	}
+
+	return runs, nil
+}
+
+func (s *PostgresStorage) MarkScheduled(ctx context.Context, runID uuid.UUID, workflowName string) error {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = conn.Exec(ctx, `
+		UPDATE runs SET status = 'Scheduled', workflow_name = $2, started_at = now()
+		WHERE id = $1
+	`, runID, workflowName)
+	if err != nil {
+		log.Printf("run storage: mark scheduled %s: %v", runID, err)
+		return fmt.Errorf("mark run scheduled: %w", storage.ErrStorage)
+	}
+	return nil
+}
+
+func (s *PostgresStorage) MarkFailed(ctx context.Context, runID uuid.UUID) error {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = conn.Exec(ctx, `
+		UPDATE runs SET status = 'Failed', finished_at = now()
+		WHERE id = $1
+	`, runID)
+	if err != nil {
+		log.Printf("run storage: mark failed %s: %v", runID, err)
+		return fmt.Errorf("mark run failed: %w", storage.ErrStorage)
+	}
+	return nil
 }
 
 func (s *PostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUID) (string, bool, error) {
@@ -46,7 +127,7 @@ func (s *PostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUID) 
 		return "", false, err
 	}
 
-	var name string
+	var name *string
 	err = conn.QueryRow(ctx, `
 		SELECT workflow_name FROM runs WHERE id = $1
 	`, runID).Scan(&name)
@@ -57,5 +138,8 @@ func (s *PostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUID) 
 		log.Printf("run storage: get workflow name %s: %v", runID, err)
 		return "", false, fmt.Errorf("get run: %w", storage.ErrStorage)
 	}
-	return name, true, nil
+	if name == nil {
+		return "", true, nil
+	}
+	return *name, true, nil
 }

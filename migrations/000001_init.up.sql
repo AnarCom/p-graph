@@ -104,19 +104,21 @@ CREATE TABLE node_codes (
 );
 
 CREATE TABLE runs (
-    id          UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
-    pipeline_id UUID             NOT NULL,
-    revision    INTEGER          NOT NULL,
-    workflow_name TEXT           NOT NULL UNIQUE,
-    status      execution_status NOT NULL DEFAULT 'Pending',
-    created_at  TIMESTAMPTZ      NOT NULL DEFAULT now(),
-    started_at  TIMESTAMPTZ,
-    finished_at TIMESTAMPTZ,
+    id            UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
+    pipeline_id   UUID             NOT NULL,
+    revision      INTEGER          NOT NULL,
+    workflow_name TEXT             UNIQUE,
+    inputs        JSONB            NOT NULL DEFAULT '{}',
+    status        execution_status NOT NULL DEFAULT 'Pending',
+    created_at    TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    started_at    TIMESTAMPTZ,
+    finished_at   TIMESTAMPTZ,
 
     FOREIGN KEY (pipeline_id, revision)
         REFERENCES pipeline_revisions (pipeline_id, revision) ON DELETE CASCADE
 );
 CREATE INDEX idx_runs_pipeline_id ON runs (pipeline_id);
+CREATE INDEX idx_runs_status_pending ON runs (status) WHERE status = 'Pending';
 
 CREATE TABLE operations (
     id          UUID             PRIMARY KEY DEFAULT gen_random_uuid(),

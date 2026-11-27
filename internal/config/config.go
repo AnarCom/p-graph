@@ -20,11 +20,18 @@ type S3Config struct {
 	SecretKey      string `mapstructure:"secret_key"`
 }
 
+type WorkerConfig struct {
+	PollIntervalSeconds int `mapstructure:"poll_interval_seconds"`
+	BatchSize           int `mapstructure:"batch_size"`
+	Concurrency         int `mapstructure:"concurrency"`
+}
+
 type Config struct {
-	ListenAddr  string     `mapstructure:"listen_addr"`
-	DatabaseURL string     `mapstructure:"database_url"`
-	Argo        ArgoConfig `mapstructure:"argo"`
-	S3          S3Config   `mapstructure:"s3"`
+	ListenAddr  string       `mapstructure:"listen_addr"`
+	DatabaseURL string       `mapstructure:"database_url"`
+	Argo        ArgoConfig   `mapstructure:"argo"`
+	S3          S3Config     `mapstructure:"s3"`
+	Worker      WorkerConfig `mapstructure:"worker"`
 }
 
 func Load() (*Config, error) {

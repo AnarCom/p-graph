@@ -1,5 +1,9 @@
 package model
 
+import (
+	"github.com/google/uuid"
+)
+
 type RunStatus string
 
 const (
@@ -16,4 +20,11 @@ type Run struct {
 	PipelineID string
 	Revision   int32
 	Status     RunStatus
+}
+
+type PendingRun struct {
+	RunID      uuid.UUID
+	PipelineID uuid.UUID
+	Revision   int32
+	Inputs     map[string]string
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"time"
 
 	schedulerHandler "github.com/AnarCom/p-graph/internal/api/handler/scheduler"
 	"github.com/AnarCom/p-graph/internal/client/argo"
@@ -42,9 +43,14 @@ func main() {
 		Insecure: !cfg.S3.UseSSL,
 	}
 
-	handler := schedulerHandler.NewSchedulerMux(schedulerHandler.NewSchedulerHandler(
-		runSvc.NewRunService(pipelines, artifacts, runs, tx, argoClient, s3Source),
-	))
+	worker := runSvc.NewWorker(pipelines, artifacts, runs, tx, argoClient, s3Source, runSvc.WorkerConfig{
+		PollInterval: time.Duration(cfg.Worker.PollIntervalSeconds) * time.Second,
+		BatchSize:    cfg.Worker.BatchSize,
+		Concurrency:  cfg.Worker.Concurrency,
+	})
+	go worker.Run(ctx)
+
+	handler := schedulerHandler.NewSchedulerMux(schedulerHandler.NewSchedulerHandler())
 
 	srv := &http.Server{
 		Addr:    cfg.ListenAddr,

@@ -56,6 +56,9 @@ func (s *LogService) GetNodeLogs(ctx context.Context, runID, nodeID string) (str
 		if !ok {
 			return fmt.Errorf("%w: %s", ErrRunNotFound, runID)
 		}
+		if name == "" {
+			return fmt.Errorf("%w: %s", ErrNodeLogsNotFound, "run is not started yet")
+		}
 		workflowName = name
 		return nil
 	})

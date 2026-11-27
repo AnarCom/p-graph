@@ -5,7 +5,7 @@ import "../models/run.tsp";
 using TypeSpec.Http;
 using TypeSpec.OpenAPI;
 
-namespace scheduler {
+namespace apiserver {
   @error
   model InvalidRunRequest {
     @statusCode code: 400;
@@ -13,14 +13,15 @@ namespace scheduler {
   }
 
   /**
-   * Создаёт argo-workflow по ревизии пайплайна и запускает его.
+   * Сохраняет запуск ревизии пайплайна со статусом Pending; выполнит его воркер scheduler'а.
    */
   @operationId("runPipeline")
   @summary("Запустить пайплайн")
-  @tag("Запуски")
-  @route("/pipeline/run")
+  @tag("Пайплайны")
+  @route("/pipelines/{pipelineId}/run")
   @post
   op runPipeline(
+    @path pipelineId: string;
     @body request: RunPipelineRequest;
   ): Run | InvalidRunRequest;
 }

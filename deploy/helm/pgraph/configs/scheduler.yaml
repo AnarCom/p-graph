@@ -3,6 +3,10 @@ database_url: postgres://pgraph:pgraph-dev-password@postgres.pgraph.svc:5432/pgr
 argo:
   server_url: https://argo-server.pgraph:2746
   namespace: pgraph
+worker:
+  poll_interval_seconds: 5
+  batch_size: 10
+  concurrency: 4
 s3:
   endpoint: minio-service:9000
   artifact_bucket: artifacts
