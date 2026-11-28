@@ -37,13 +37,15 @@ func main() {
 	runs := runStorage.NewPostgresStorage(pool)
 	tx := storage.NewTransactor(pool)
 
-	s3Source := runSvc.S3Source{
-		Endpoint: cfg.S3.Endpoint,
-		Bucket:   cfg.S3.ArtifactBucket,
-		Insecure: !cfg.S3.UseSSL,
+	sources := runSvc.S3Sources{
+		Endpoint:      cfg.S3.Endpoint,
+		Insecure:      !cfg.S3.UseSSL,
+		CodeBucket:    cfg.S3.CodeBucket,
+		InputsBucket:  cfg.S3.InputsBucket,
+		OutputsBucket: cfg.S3.OutputsBucket,
 	}
 
-	worker := runSvc.NewWorker(pipelines, artifacts, runs, tx, argoClient, s3Source, runSvc.WorkerConfig{
+	worker := runSvc.NewWorker(pipelines, artifacts, runs, tx, argoClient, sources, runSvc.WorkerConfig{
 		PollInterval: time.Duration(cfg.Worker.PollIntervalSeconds) * time.Second,
 		BatchSize:    cfg.Worker.BatchSize,
 		Concurrency:  cfg.Worker.Concurrency,

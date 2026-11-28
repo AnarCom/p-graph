@@ -43,6 +43,18 @@ INSERT INTO node_types (type, version, title, description, category, status, inp
     }'::jsonb
 ),
 (
+    'builtin.text-input', 1,
+    'Ввод текста', 'Передать произвольный текст на вход операций', 'text', 'active',
+    '[]'::jsonb,
+    '[{"name": "text", "title": "Текст", "dataType": "text"}]'::jsonb,
+    '{
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+    }'::jsonb
+),
+(
     'builtin.end', 1,
     'Конец', 'Собрать финальные артефакты запуска', 'output', 'active',
     '[]'::jsonb,
@@ -59,6 +71,7 @@ INSERT INTO catalog_version_types (catalog_version, node_type, node_type_version
     ('0.1', 'builtin.file-input', 1),
     ('0.1', 'builtin.console-print', 1),
     ('0.1', 'builtin.python', 1),
+    ('0.1', 'builtin.text-input', 1),
     ('0.1', 'builtin.end', 1);
 
 INSERT INTO folders (id, name)
@@ -87,12 +100,23 @@ VALUES (
                 "ui": {"position": {"x": 80, "y": 180}}
             },
             {
+                "id": "input-text",
+                "type": "builtin.text-input",
+                "typeVersion": 1,
+                "title": "Ввод текста",
+                "config": {},
+                "ui": {"position": {"x": 80, "y": 20}}
+            },
+            {
                 "id": "python-transform",
                 "type": "builtin.python",
                 "typeVersion": 1,
                 "title": "Python-обработка",
                 "config": {},
-                "inputs": [{"name": "file", "title": "Файл", "dataType": "artifact.file"}],
+                "inputs": [
+                    {"name": "file", "title": "Файл", "dataType": "artifact.file"},
+                    {"name": "text", "title": "Текст", "dataType": "text"}
+                ],
                 "outputs": [{"name": "result", "title": "Результат", "dataType": "artifact.file"}],
                 "ui": {"position": {"x": 380, "y": 60}}
             },
@@ -117,6 +141,7 @@ VALUES (
         "edges": [
             {"id": "edge-input-print", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "print-text", "port": "text"}},
             {"id": "edge-input-python", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "python-transform", "port": "file"}},
+            {"id": "edge-text-python", "source": {"nodeId": "input-text", "port": "text"}, "target": {"nodeId": "python-transform", "port": "text"}},
             {"id": "edge-python-end", "source": {"nodeId": "python-transform", "port": "result"}, "target": {"nodeId": "end", "port": "result"}}
         ],
         "ui": {"viewport": {"x": 0, "y": 0, "zoom": 0.82}}

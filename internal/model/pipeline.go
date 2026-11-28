@@ -117,7 +117,7 @@ type PipelineEdge struct {
 	Target EdgeEndpoint
 }
 
-type NodeCode struct {
+type NodeContent struct {
 	PipelineID  string
 	NodeID      string
 	ContentType string

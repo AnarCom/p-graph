@@ -55,33 +55,27 @@ func main() {
 	}
 	defer pool.Close()
 
-	objects, err := s3Storage.NewObjectStorage(
-		cfg.S3.Endpoint,
-		cfg.S3.AccessKey,
-		cfg.S3.SecretKey,
-		cfg.S3.ArtifactBucket,
-		cfg.S3.UseSSL,
-	)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if err = objects.EnsureBucket(ctx); err != nil {
-		log.Fatal(err)
+	newStorage := func(bucket string) *s3Storage.ObjectStorage {
+		s, err := s3Storage.NewObjectStorage(
+			cfg.S3.Endpoint,
+			cfg.S3.AccessKey,
+			cfg.S3.SecretKey,
+			bucket,
+			cfg.S3.UseSSL,
+		)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err = s.EnsureBucket(ctx); err != nil {
+			log.Fatal(err)
+		}
+		return s
 	}
 
-	argoObjects, err := s3Storage.NewObjectStorage(
-		cfg.S3.Endpoint,
-		cfg.S3.AccessKey,
-		cfg.S3.SecretKey,
-		cfg.S3.ArgoBucket,
-		cfg.S3.UseSSL,
-	)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if err = argoObjects.EnsureBucket(ctx); err != nil {
-		log.Fatal(err)
-	}
+	codeObjects := newStorage(cfg.S3.CodeBucket)
+	inputsObjects := newStorage(cfg.S3.InputsBucket)
+	outputsObjects := newStorage(cfg.S3.OutputsBucket)
+	logsObjects := newStorage(cfg.S3.LogsBucket)
 
 	tx := storage.NewTransactor(pool)
 	pipelines := pipelineStorage.NewPostgresStorage(pool)
@@ -92,22 +86,22 @@ func main() {
 
 	server := &serverHandler{
 		PipelineHandler: pipelineHandler.NewPipelineHandler(
-			pipelineSvc.NewPipelineService(pipelines, tx, objects),
+			pipelineSvc.NewPipelineService(pipelines, tx, codeObjects, inputsObjects),
 		),
 		ArtifactHandler: artifactHandler.NewArtifactHandler(
-			artifactSvc.NewArtifactService(artifacts, tx, objects),
+			artifactSvc.NewArtifactService(artifacts, tx, inputsObjects),
 		),
 		FolderHandler: folderHandler.NewFolderHandler(
 			folderSvc.NewFolderService(folders, tx),
 		),
 		LogHandler: logsHandler.NewLogHandler(
-			logsSvc.NewLogService(runs, tx, argoClient, argoObjects),
+			logsSvc.NewLogService(runs, tx, argoClient, logsObjects),
 		),
 		RunHandler: runHandler.NewRunHandler(
 			runSvc.NewRunService(pipelines, artifacts, runs, tx),
 		),
 		OutputHandler: outputsHandler.NewOutputHandler(
-			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, objects),
+			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, inputsObjects, outputsObjects),
 		),
 	}
 

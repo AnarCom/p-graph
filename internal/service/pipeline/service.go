@@ -15,7 +15,11 @@ import (
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 )
 
-const maxCodeSize = 10 << 20
+const (
+	maxCodeSize     = 10 << 20
+	pythonMediaType = "text/x-python"
+	textMediaType   = "text/plain"
+)
 
 type PipelineStore interface {
 	GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error)
@@ -29,8 +33,8 @@ type PipelineStore interface {
 	DeleteDraft(ctx context.Context, pipelineID uuid.UUID) error
 	PipelineExists(ctx context.Context, pipelineID uuid.UUID) (bool, error)
 	GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error)
-	GetNodeCode(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeCode, bool, error)
-	UpsertNodeCode(ctx context.Context, code model.NodeCode) error
+	GetNodeContent(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeContent, bool, error)
+	UpsertNodeContent(ctx context.Context, content model.NodeContent) error
 }
 
 type Transactor interface {
@@ -46,11 +50,12 @@ type ObjectStorage interface {
 type PipelineService struct {
 	store PipelineStore
 	tx    Transactor
-	s3    ObjectStorage
+	code  ObjectStorage
+	input ObjectStorage
 }
 
-func NewPipelineService(store PipelineStore, tx Transactor, s3 ObjectStorage) *PipelineService {
-	return &PipelineService{store: store, tx: tx, s3: s3}
+func NewPipelineService(store PipelineStore, tx Transactor, code, input ObjectStorage) *PipelineService {
+	return &PipelineService{store: store, tx: tx, code: code, input: input}
 }
 
 func (s *PipelineService) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {
@@ -383,23 +388,34 @@ func (s *PipelineService) GetRevisionInputs(ctx context.Context, pipelineID stri
 	return inputs, nil
 }
 
-func (s *PipelineService) UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error {
+func (s *PipelineService) UploadNodeContent(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error {
 	id, err := parsePipelineID(pipelineID)
 	if err != nil {
 		return err
 	}
 
 	if nodeID == "" {
-		return ErrInvalidNodeCode
+		return ErrInvalidNodeContent
 	}
 	if fh.Size > maxCodeSize {
-		return ErrInvalidNodeCode
-	}
-	if !strings.HasSuffix(filepath.Base(fh.Filename), ".py") {
-		return ErrInvalidNodeCode
+		return ErrInvalidNodeContent
 	}
 
-	key := fmt.Sprintf("node-codes/%s/%s/%s.py", pipelineID, nodeID, uuid.New())
+	ext := strings.TrimPrefix(filepath.Ext(fh.Filename), ".")
+	var storage ObjectStorage
+	var contentType string
+	switch ext {
+	case "py":
+		storage = s.code
+		contentType = pythonMediaType
+	case "txt":
+		storage = s.input
+		contentType = textMediaType
+	default:
+		return ErrInvalidNodeContent
+	}
+
+	key := fmt.Sprintf("node-contents/%s/%s/%s.%s", pipelineID, nodeID, uuid.New(), ext)
 
 	f, err := fh.Open()
 	if err != nil {
@@ -407,64 +423,68 @@ func (s *PipelineService) UploadNodeCode(ctx context.Context, pipelineID string,
 	}
 	defer f.Close()
 
-	if err := s.s3.Put(ctx, key, "text/x-python", f, fh.Size); err != nil {
+	if err := storage.Put(ctx, key, contentType, f, fh.Size); err != nil {
 		return err
 	}
 
-	code := model.NodeCode{
+	content := model.NodeContent{
 		PipelineID:  id.String(),
 		NodeID:      nodeID,
-		ContentType: "text/x-python",
+		ContentType: contentType,
 		S3Key:       key,
 	}
 
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		return s.store.UpsertNodeCode(ctx, code)
+		return s.store.UpsertNodeContent(ctx, content)
 	})
 	if err != nil {
-		_ = s.s3.Remove(ctx, key)
+		_ = storage.Remove(ctx, key)
 		return fromStoreError(err)
 	}
 
 	return nil
 }
 
-func (s *PipelineService) GetNodeCode(ctx context.Context, pipelineID string, nodeID string) (model.NodeCode, string, error) {
+func (s *PipelineService) GetNodeContent(ctx context.Context, pipelineID string, nodeID string) (model.NodeContent, string, error) {
 	id, err := parsePipelineID(pipelineID)
 	if err != nil {
-		return model.NodeCode{}, "", err
+		return model.NodeContent{}, "", err
 	}
 
-	var code model.NodeCode
-	var content []byte
+	var content model.NodeContent
 
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		stored, ok, err := s.store.GetNodeCode(ctx, id, nodeID)
+		stored, ok, err := s.store.GetNodeContent(ctx, id, nodeID)
 		if err != nil {
 			return fromStoreError(err)
 		}
 		if !ok {
-			return ErrNodeCodeNotFound
+			return ErrNodeContentNotFound
 		}
-		code = stored
+		content = stored
 		return nil
 	})
 	if err != nil {
-		return model.NodeCode{}, "", err
+		return model.NodeContent{}, "", err
 	}
 
-	r, err := s.s3.Get(ctx, code.S3Key)
+	storage := s.input
+	if content.ContentType == pythonMediaType {
+		storage = s.code
+	}
+
+	r, err := storage.Get(ctx, content.S3Key)
 	if err != nil {
-		return model.NodeCode{}, "", err
+		return model.NodeContent{}, "", err
 	}
 	defer r.Close()
 
-	content, err = io.ReadAll(r)
+	raw, err := io.ReadAll(r)
 	if err != nil {
-		return model.NodeCode{}, "", fmt.Errorf("read node code: %w", err)
+		return model.NodeContent{}, "", fmt.Errorf("read node content: %w", err)
 	}
 
-	return code, string(content), nil
+	return content, string(raw), nil
 }
 
 func fromStoreError(err error) error {

@@ -11,6 +11,7 @@ import (
 
 const (
 	nodeTypeFileInput    = "builtin.file-input"
+	nodeTypeTextInput    = "builtin.text-input"
 	nodeTypeConsolePrint = "builtin.console-print"
 	nodeTypePython       = "builtin.python"
 	nodeTypeEnd          = "builtin.end"
@@ -19,18 +20,20 @@ const (
 const (
 	pythonImage = "python:3.12-slim"
 
-	codePath         = "/tmp/pgraph/code.py"
-	inputPathPrefix  = "/tmp/pgraph/inputs/"
-	outputPathPrefix = "/tmp/pgraph/outputs/"
+	codePath         = "/code.py"
+	inputPathPrefix  = "/inputs/"
+	outputPathPrefix = "/outputs/"
 
 	consolePrintTemplateName = "console-print"
 	mainTemplateName         = "main"
 )
 
-type S3Source struct {
-	Endpoint string
-	Bucket   string
-	Insecure bool
+type S3Sources struct {
+	Endpoint      string
+	Insecure      bool
+	CodeBucket    string
+	InputsBucket  string
+	OutputsBucket string
 }
 
 type workflow struct {
@@ -130,7 +133,7 @@ func inputNames(def model.PipelineDefinition) ([]string, error) {
 	return names, nil
 }
 
-func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int32, runID string, inputs map[string]model.Artifact, codes map[string]model.NodeCode, source S3Source) (json.RawMessage, error) {
+func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int32, runID string, inputs map[string]model.Artifact, contents map[string]model.NodeContent, sources S3Sources) (json.RawMessage, error) {
 	tasks := make([]dagTask, 0, len(def.Nodes))
 	taskIndex := make(map[string]int, len(def.Nodes))
 	var templates []workflowTemplate
@@ -140,6 +143,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 	for _, node := range def.Nodes {
 		switch node.Type {
 		case nodeTypeFileInput:
+		case nodeTypeTextInput:
 		case nodeTypeEnd:
 			endCount++
 			if endCount > 1 {
@@ -157,15 +161,15 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			})
 			taskIndex[node.ID] = len(tasks) - 1
 		case nodeTypePython:
-			code, ok := codes[node.ID]
+			content, ok := contents[node.ID]
 			if !ok {
-				return nil, fmt.Errorf("%w: %s", ErrNodeCodeNotFound, node.ID)
+				return nil, fmt.Errorf("%w: %s", ErrNodeContentNotFound, node.ID)
 			}
-			templates = append(templates, pythonTemplate("node-"+taskName(node.ID), runID, node, source))
+			templates = append(templates, pythonTemplate("node-"+taskName(node.ID), runID, node, sources))
 			tasks = append(tasks, dagTask{
 				Name:      taskName(node.ID),
 				Template:  "node-" + taskName(node.ID),
-				Arguments: &templateIO{Artifacts: []workflowArtifact{codeArtifact(source, code)}},
+				Arguments: &templateIO{Artifacts: []workflowArtifact{codeArtifact(sources, content)}},
 			})
 			taskIndex[node.ID] = len(tasks) - 1
 		default:
@@ -207,6 +211,10 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				if _, ok := src.Config["inputName"].(string); !ok {
 					return nil, fmt.Errorf("node %q has no inputName config", src.ID)
 				}
+			case nodeTypeTextInput:
+				if _, ok := contents[src.ID]; !ok {
+					return nil, fmt.Errorf("%w: %s", ErrNodeContentNotFound, src.ID)
+				}
 			default:
 				return nil, fmt.Errorf("%w: end node %q accepts only artifact sources, got %q", ErrInvalidPipeline, dst.ID, src.Type)
 			}
@@ -231,7 +239,16 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			}
 			task.Arguments.Artifacts = append(task.Arguments.Artifacts, workflowArtifact{
 				Name: edge.Target.Port,
-				S3:   s3Spec(source, artifact.S3Key),
+				S3:   s3Spec(sources, sources.InputsBucket, artifact.S3Key),
+			})
+		case nodeTypeTextInput:
+			content, ok := contents[src.ID]
+			if !ok {
+				return nil, fmt.Errorf("%w: %s", ErrNodeContentNotFound, src.ID)
+			}
+			task.Arguments.Artifacts = append(task.Arguments.Artifacts, workflowArtifact{
+				Name: edge.Target.Port,
+				S3:   s3Spec(sources, sources.InputsBucket, content.S3Key),
 			})
 		case nodeTypePython:
 			if !hasOutput(src, edge.Source.Port) {
@@ -291,26 +308,26 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 	return json.Marshal(wf)
 }
 
-func s3Spec(source S3Source, key string) *s3Artifact {
+func s3Spec(sources S3Sources, bucket, key string) *s3Artifact {
 	return &s3Artifact{
-		Endpoint:        source.Endpoint,
-		Bucket:          source.Bucket,
+		Endpoint:        sources.Endpoint,
+		Bucket:          bucket,
 		Key:             key,
 		AccessKeySecret: secretKeyRef{Name: minioSecretName, Key: minioAccessKeyKey},
 		SecretKeySecret: secretKeyRef{Name: minioSecretName, Key: minioSecretKeyKey},
-		Insecure:        source.Insecure,
+		Insecure:        sources.Insecure,
 	}
 }
 
-func codeArtifact(source S3Source, code model.NodeCode) workflowArtifact {
-	return workflowArtifact{Name: "code", S3: s3Spec(source, code.S3Key)}
+func codeArtifact(sources S3Sources, content model.NodeContent) workflowArtifact {
+	return workflowArtifact{Name: "code", S3: s3Spec(sources, sources.CodeBucket, content.S3Key)}
 }
 
 func runOutputKey(runID, nodeID, port string) string {
 	return fmt.Sprintf("runs/%s/%s/%s", runID, taskName(nodeID), port)
 }
 
-func pythonTemplate(name, runID string, node model.PipelineNode, source S3Source) workflowTemplate {
+func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sources) workflowTemplate {
 	inputs := templateIO{Artifacts: []workflowArtifact{{Name: "code", Path: codePath}}}
 	for _, port := range node.Inputs {
 		inputs.Artifacts = append(inputs.Artifacts, workflowArtifact{
@@ -323,7 +340,7 @@ func pythonTemplate(name, runID string, node model.PipelineNode, source S3Source
 		outputs.Artifacts = append(outputs.Artifacts, workflowArtifact{
 			Name: port.Name,
 			Path: outputPathPrefix + port.Name,
-			S3:   s3Spec(source, runOutputKey(runID, node.ID, port.Name)),
+			S3:   s3Spec(sources, sources.OutputsBucket, runOutputKey(runID, node.ID, port.Name)),
 		})
 	}
 	return workflowTemplate{
@@ -341,11 +358,11 @@ func pythonTemplate(name, runID string, node model.PipelineNode, source S3Source
 func consolePrintTemplate() workflowTemplate {
 	return workflowTemplate{
 		Name:   consolePrintTemplateName,
-		Inputs: &templateIO{Artifacts: []workflowArtifact{{Name: "text", Path: "/tmp/file.txt"}}},
+		Inputs: &templateIO{Artifacts: []workflowArtifact{{Name: "text", Path: inputPathPrefix + "text"}}},
 		Container: &containerSpec{
 			Image:   "alpine:3.18",
 			Command: []string{"sh", "-c"},
-			Args:    []string{"cat /tmp/file.txt"},
+			Args:    []string{"cat " + inputPathPrefix + "text"},
 		},
 	}
 }

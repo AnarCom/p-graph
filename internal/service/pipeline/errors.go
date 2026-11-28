@@ -8,6 +8,6 @@ var (
 	ErrNodeCatalogNotFound = errors.New("node catalog not found")
 	ErrDraftConflict       = errors.New("draft conflict")
 	ErrDraftNotFound       = errors.New("draft not found")
-	ErrInvalidNodeCode     = errors.New("invalid node code")
-	ErrNodeCodeNotFound    = errors.New("node code not found")
+	ErrInvalidNodeContent  = errors.New("invalid node content")
+	ErrNodeContentNotFound = errors.New("node content not found")
 )

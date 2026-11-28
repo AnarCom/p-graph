@@ -36,12 +36,3 @@ func (h *RunHandler) RunPipeline(ctx context.Context, req gen.RunPipelineRequest
 
 	return gen.RunPipeline200JSONResponse(runToGen(run)), nil
 }
-
-func runToGen(run model.Run) gen.Run {
-	return gen.Run{
-		RunId:      run.RunID,
-		PipelineId: run.PipelineID,
-		Revision:   run.Revision,
-		Status:     gen.RunStatus(run.Status),
-	}
-}

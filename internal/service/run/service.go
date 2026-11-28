@@ -13,7 +13,7 @@ type RunStore interface {
 	GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error)
 	GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error)
 	SetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) error
-	GetNodeCode(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeCode, bool, error)
+	GetNodeContent(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeContent, bool, error)
 }
 
 type ArtifactStore interface {
@@ -75,7 +75,7 @@ type resolvedRun struct {
 	definition model.PipelineDefinition
 	resolved   map[string]model.Artifact
 	effective  map[string]string
-	codes      map[string]model.NodeCode
+	contents   map[string]model.NodeContent
 }
 
 func resolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id uuid.UUID, revision int32, inputs map[string]string) (resolvedRun, error) {
@@ -123,19 +123,19 @@ func resolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id
 		res.effective[name] = raw
 	}
 
-	res.codes = make(map[string]model.NodeCode)
+	res.contents = make(map[string]model.NodeContent)
 	for _, node := range res.definition.Nodes {
-		if node.Type != nodeTypePython {
+		if node.Type != nodeTypePython && node.Type != nodeTypeTextInput {
 			continue
 		}
-		code, ok, err := store.GetNodeCode(ctx, id, node.ID)
+		content, ok, err := store.GetNodeContent(ctx, id, node.ID)
 		if err != nil {
 			return resolvedRun{}, err
 		}
 		if !ok {
-			return resolvedRun{}, fmt.Errorf("%w: %s", ErrNodeCodeNotFound, node.ID)
+			return resolvedRun{}, fmt.Errorf("%w: %s", ErrNodeContentNotFound, node.ID)
 		}
-		res.codes[node.ID] = code
+		res.contents[node.ID] = content
 	}
 
 	return res, nil

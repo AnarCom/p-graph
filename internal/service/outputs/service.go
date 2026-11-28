@@ -24,6 +24,7 @@ var (
 
 const (
 	nodeTypeFileInput = "builtin.file-input"
+	nodeTypeTextInput = "builtin.text-input"
 	nodeTypePython    = "builtin.python"
 	nodeTypeEnd       = "builtin.end"
 )
@@ -36,6 +37,7 @@ type RunRegistry interface {
 
 type PipelineStore interface {
 	GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error)
+	GetNodeContent(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeContent, bool, error)
 }
 
 type ArtifactStore interface {
@@ -62,17 +64,19 @@ type OutputService struct {
 	artifacts ArtifactStore
 	tx        Transactor
 	argo      *argo.ArgoClient
-	objects   *s3Storage.ObjectStorage
+	inputs    *s3Storage.ObjectStorage
+	outputs   *s3Storage.ObjectStorage
 }
 
-func NewOutputService(runs RunRegistry, pipelines PipelineStore, artifacts ArtifactStore, tx Transactor, argoClient *argo.ArgoClient, objects *s3Storage.ObjectStorage) *OutputService {
+func NewOutputService(runs RunRegistry, pipelines PipelineStore, artifacts ArtifactStore, tx Transactor, argoClient *argo.ArgoClient, inputs *s3Storage.ObjectStorage, outputs *s3Storage.ObjectStorage) *OutputService {
 	return &OutputService{
 		runs:      runs,
 		pipelines: pipelines,
 		artifacts: artifacts,
 		tx:        tx,
 		argo:      argoClient,
-		objects:   objects,
+		inputs:    inputs,
+		outputs:   outputs,
 	}
 }
 
@@ -162,14 +166,23 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 		if !ok {
 			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "source artifact not found")
 		}
-		return s.objects.Get(ctx, artifact.S3Key)
+		return s.inputs.Get(ctx, artifact.S3Key)
+	case nodeTypeTextInput:
+		content, ok, err := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "source node has no content")
+		}
+		return s.inputs.Get(ctx, content.S3Key)
 	default:
 		return nil, fmt.Errorf("%w: unsupported source %q", ErrOutputNotFound, src.Type)
 	}
 }
 
 func (s *OutputService) getOutput(ctx context.Context, key string) (io.ReadCloser, error) {
-	r, err := s.objects.Get(ctx, key)
+	r, err := s.outputs.Get(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +309,7 @@ func sourceStatus(runStatus string, wf *argo.WorkflowStatus, src *model.Pipeline
 			return "Pending"
 		}
 		return node.Phase
-	case nodeTypeFileInput:
+	case nodeTypeFileInput, nodeTypeTextInput:
 		return "Succeeded"
 	default:
 		return runStatus

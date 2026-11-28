@@ -31,14 +31,7 @@ func (h *OutputHandler) GetRunOutputs(ctx context.Context, req gen.GetRunOutputs
 		return nil, err
 	}
 
-	resp := gen.GetRunOutputs200JSONResponse{
-		Status:  outputs.Status,
-		Outputs: make([]gen.RunOutput, 0, len(outputs.Outputs)),
-	}
-	for _, out := range outputs.Outputs {
-		resp.Outputs = append(resp.Outputs, gen.RunOutput{Port: out.Port, Status: out.Status})
-	}
-	return resp, nil
+	return runOutputsToGen(outputs), nil
 }
 
 func (h *OutputHandler) DownloadRunOutput(ctx context.Context, req gen.DownloadRunOutputRequestObject) (gen.DownloadRunOutputResponseObject, error) {
@@ -53,15 +46,4 @@ func (h *OutputHandler) DownloadRunOutput(ctx context.Context, req gen.DownloadR
 	}
 
 	return gen.DownloadRunOutput200ApplicationoctetStreamResponse{Body: body}, nil
-}
-
-func downloadRunOutputNotFound(body any) gen.DownloadRunOutput404JSONResponse {
-	var resp gen.DownloadRunOutput404JSONResponse
-	switch v := body.(type) {
-	case gen.RunNotFound:
-		_ = resp.FromRunNotFound(v)
-	case gen.OutputNotFound:
-		_ = resp.FromOutputNotFound(v)
-	}
-	return resp
 }

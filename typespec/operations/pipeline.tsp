@@ -39,47 +39,48 @@ namespace apiserver {
   }
 
   @error
-  model NodeCodeNotFound {
+  model NodeContentNotFound {
     @statusCode code: 404;
     message: string;
   }
 
   @error
-  model InvalidNodeCodeRequest {
+  model InvalidNodeContentRequest {
     @statusCode code: 400;
     message: string;
   }
 
   /**
-   * Загружает python-файл для узла типа builtin.python (multipart, только .py).
+   * Загружает контент узла (multipart: .py для builtin.python, .txt для builtin.text-input).
    */
-  @operationId("uploadNodeCode")
-  @summary("Загрузить код узла")
-  @tag("Код узлов")
-  @route("/pipelines/{pipelineId}/nodes/{nodeId}/code")
+  @operationId("uploadNodeContent")
+  @summary("Загрузить контент узла")
+  @tag("Контент узлов")
+  @route("/pipelines/{pipelineId}/nodes/{nodeId}/content")
   @post
-  op uploadNodeCode(
+  op uploadNodeContent(
     @path pipelineId: string;
     @path nodeId: string;
     @header `content-type`: "multipart/form-data",
     @multipartBody body: { file: HttpPart<File>; },
-  ): void | PipelineNotFound | InvalidNodeCodeRequest;
+  ): void | PipelineNotFound | InvalidNodeContentRequest;
 
   /**
-   * Отдаёт python-код узла файлом (text/x-python).
+   * Отдаёт контент узла файлом.
    */
-  @operationId("getNodeCode")
-  @summary("Скачать код узла")
-  @tag("Код узлов")
-  @route("/pipelines/{pipelineId}/nodes/{nodeId}/code")
+  @operationId("getNodeContent")
+  @summary("Скачать контент узла")
+  @tag("Контент узлов")
+  @route("/pipelines/{pipelineId}/nodes/{nodeId}/content")
   @get
-  op getNodeCode(
+  op getNodeContent(
     @path pipelineId: string;
     @path nodeId: string;
   ): {
     @statusCode code: 200;
-    @body file: File<"text/x-python", string>;
-  } | PipelineNotFound | NodeCodeNotFound;
+    @header `content-type`: "application/octet-stream";
+    @body content: string;
+  } | PipelineNotFound | NodeContentNotFound;
 
   /**
    * Возвращает типы узлов указанной (или последней) версии каталога.

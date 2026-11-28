@@ -1,0 +1,15 @@
+package runHandler
+
+import (
+	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
+	"github.com/AnarCom/p-graph/internal/model"
+)
+
+func runToGen(run model.Run) gen.Run {
+	return gen.Run{
+		RunId:      run.RunID,
+		PipelineId: run.PipelineID,
+		Revision:   run.Revision,
+		Status:     gen.RunStatus(run.Status),
+	}
+}

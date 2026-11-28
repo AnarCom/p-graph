@@ -264,17 +264,6 @@ func positionToGen(p *model.Position) *gen.Position {
 	return &gen.Position{X: p.X, Y: p.Y}
 }
 
-func nodeCodeNotFound(body any) gen.GetNodeCode404JSONResponse {
-	var resp gen.GetNodeCode404JSONResponse
-	switch v := body.(type) {
-	case gen.PipelineNotFound:
-		_ = resp.FromPipelineNotFound(v)
-	case gen.NodeCodeNotFound:
-		_ = resp.FromNodeCodeNotFound(v)
-	}
-	return resp
-}
-
 func publishDraftNotFound(body any) gen.PublishDraft404JSONResponse {
 	var resp gen.PublishDraft404JSONResponse
 	switch v := body.(type) {
@@ -377,6 +366,88 @@ func positionFromGen(p *gen.Position) *model.Position {
 		return nil
 	}
 	return &model.Position{X: p.X, Y: p.Y}
+}
+
+func revisionToGen(draft model.PipelineDraft) (gen.Revision, error) {
+	definition, err := pipelineDefinitionToGen(draft.Definition)
+	if err != nil {
+		return gen.Revision{}, err
+	}
+
+	revision := int32(0)
+	if draft.BaseRevision != nil {
+		revision = int32(*draft.BaseRevision)
+	}
+	return gen.Revision{
+		Revision:   revision,
+		Definition: definition,
+	}, nil
+}
+
+func getLatestRevisionNotFound(body any) gen.GetLatestRevision404JSONResponse {
+	var resp gen.GetLatestRevision404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func getRevisionNotFound(body any) gen.GetRevision404JSONResponse {
+	var resp gen.GetRevision404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func deleteRevisionNotFound(body any) gen.DeleteRevision404JSONResponse {
+	var resp gen.DeleteRevision404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func getRevisionInputsNotFound(body any) gen.GetRevisionInputs404JSONResponse {
+	var resp gen.GetRevisionInputs404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func getNodeContentNotFound(body any) gen.GetNodeContent404JSONResponse {
+	var resp gen.GetNodeContent404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.NodeContentNotFound:
+		_ = resp.FromNodeContentNotFound(v)
+	}
+	return resp
+}
+
+func validateDraftNotFound(body any) gen.ValidateDraft404JSONResponse {
+	var resp gen.ValidateDraft404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.DraftNotFound:
+		_ = resp.FromDraftNotFound(v)
+	}
+	return resp
 }
 
 func copyMap(m map[string]any) map[string]any {

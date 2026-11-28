@@ -34,12 +34,12 @@ type Worker struct {
 	runs      RunWorkerRegistry
 	tx        Transactor
 	argo      WorkflowSubmitter
-	s3        S3Source
+	sources   S3Sources
 	cfg       WorkerConfig
 }
 
-func NewWorker(store RunStore, artifacts ArtifactStore, runs RunWorkerRegistry, tx Transactor, argo WorkflowSubmitter, s3 S3Source, cfg WorkerConfig) *Worker {
-	return &Worker{store: store, artifacts: artifacts, runs: runs, tx: tx, argo: argo, s3: s3, cfg: cfg}
+func NewWorker(store RunStore, artifacts ArtifactStore, runs RunWorkerRegistry, tx Transactor, argo WorkflowSubmitter, sources S3Sources, cfg WorkerConfig) *Worker {
+	return &Worker{store: store, artifacts: artifacts, runs: runs, tx: tx, argo: argo, sources: sources, cfg: cfg}
 }
 
 func (w *Worker) Run(ctx context.Context) {
@@ -100,7 +100,7 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 			return w.fail(ctx, run.RunID, err)
 		}
 
-		workflow, err := buildWorkflow(res.definition, run.PipelineID.String(), run.Revision, run.RunID.String(), res.resolved, res.codes, w.s3)
+		workflow, err := buildWorkflow(res.definition, run.PipelineID.String(), run.Revision, run.RunID.String(), res.resolved, res.contents, w.sources)
 		if err != nil {
 			return w.fail(ctx, run.RunID, err)
 		}

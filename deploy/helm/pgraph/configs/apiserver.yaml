@@ -5,8 +5,10 @@ argo:
   namespace: pgraph
 s3:
   endpoint: minio-service:9000
-  artifact_bucket: artifacts
-  argo_bucket: argo-bucket
+  code_bucket: code
+  inputs_bucket: inputs
+  outputs_bucket: outputs
+  logs_bucket: logs
   use_ssl: false
   access_key: minioadmin
   secret_key: minioadmin

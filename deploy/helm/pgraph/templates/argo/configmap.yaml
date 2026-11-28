@@ -10,7 +10,7 @@ data:
     archiveLogs: true
     s3:
       endpoint: minio-service:9000
-      bucket: argo-bucket
+      bucket: logs
       accessKeySecret:
         name: minio-root
         key: rootUser

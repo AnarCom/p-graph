@@ -1,3 +1,4 @@
-text = open("/tmp/pgraph/inputs/file").read().strip()
-open("/tmp/pgraph/outputs/result", "w").write(text.upper())
-print("python got:", text.upper())
+text = open("/inputs/file").read().strip()
+extra = open("/inputs/text").read().strip()
+open("/outputs/result", "w").write((text + " " + extra).upper())
+print("python got:", text, extra)

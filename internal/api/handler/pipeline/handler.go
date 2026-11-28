@@ -25,8 +25,8 @@ type PipelineService interface {
 	GetRevision(ctx context.Context, pipelineID string, revision int32) (model.PipelineDraft, error)
 	DeleteRevision(ctx context.Context, pipelineID string, revision int32) error
 	GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error)
-	UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error
-	GetNodeCode(ctx context.Context, pipelineID string, nodeID string) (model.NodeCode, string, error)
+	UploadNodeContent(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error
+	GetNodeContent(ctx context.Context, pipelineID string, nodeID string) (model.NodeContent, string, error)
 }
 
 type PipelineHandler struct {
@@ -143,47 +143,47 @@ func (h *PipelineHandler) GetRevisionInputs(ctx context.Context, req gen.GetRevi
 	return gen.GetRevisionInputs200JSONResponse(gen.RevisionInputs{Inputs: inputs}), nil
 }
 
-func (h *PipelineHandler) UploadNodeCode(ctx context.Context, req gen.UploadNodeCodeRequestObject) (gen.UploadNodeCodeResponseObject, error) {
+func (h *PipelineHandler) UploadNodeContent(ctx context.Context, req gen.UploadNodeContentRequestObject) (gen.UploadNodeContentResponseObject, error) {
 	if req.Body == nil {
-		return gen.UploadNodeCode400JSONResponse{Message: "missing request body"}, nil
+		return gen.UploadNodeContent400JSONResponse{Message: "missing request body"}, nil
 	}
 
 	form, err := req.Body.ReadForm(maxMultipartMemory)
 	if err != nil {
-		return gen.UploadNodeCode400JSONResponse{Message: "invalid multipart form"}, nil
+		return gen.UploadNodeContent400JSONResponse{Message: "invalid multipart form"}, nil
 	}
 	defer form.RemoveAll()
 
 	files := form.File["file"]
 	if len(files) == 0 {
-		return gen.UploadNodeCode400JSONResponse{Message: "file part is required"}, nil
+		return gen.UploadNodeContent400JSONResponse{Message: "file part is required"}, nil
 	}
 
-	err = h.pipelineSvc.UploadNodeCode(ctx, req.PipelineId, req.NodeId, files[0])
+	err = h.pipelineSvc.UploadNodeContent(ctx, req.PipelineId, req.NodeId, files[0])
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
-		return gen.UploadNodeCode404JSONResponse{Message: err.Error()}, nil
-	case errors.Is(err, pipelineSvc.ErrInvalidNodeCode):
-		return gen.UploadNodeCode400JSONResponse{Message: err.Error()}, nil
+		return gen.UploadNodeContent404JSONResponse{Message: err.Error()}, nil
+	case errors.Is(err, pipelineSvc.ErrInvalidNodeContent):
+		return gen.UploadNodeContent400JSONResponse{Message: err.Error()}, nil
 	case err != nil:
 		return nil, err
 	}
 
-	return gen.UploadNodeCode204Response{}, nil
+	return gen.UploadNodeContent204Response{}, nil
 }
 
-func (h *PipelineHandler) GetNodeCode(ctx context.Context, req gen.GetNodeCodeRequestObject) (gen.GetNodeCodeResponseObject, error) {
-	_, content, err := h.pipelineSvc.GetNodeCode(ctx, req.PipelineId, req.NodeId)
+func (h *PipelineHandler) GetNodeContent(ctx context.Context, req gen.GetNodeContentRequestObject) (gen.GetNodeContentResponseObject, error) {
+	_, content, err := h.pipelineSvc.GetNodeContent(ctx, req.PipelineId, req.NodeId)
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
-		return nodeCodeNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
-	case errors.Is(err, pipelineSvc.ErrNodeCodeNotFound):
-		return nodeCodeNotFound(gen.NodeCodeNotFound{Message: err.Error()}), nil
+		return getNodeContentNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
+	case errors.Is(err, pipelineSvc.ErrNodeContentNotFound):
+		return getNodeContentNotFound(gen.NodeContentNotFound{Message: err.Error()}), nil
 	case err != nil:
 		return nil, err
 	}
 
-	return gen.GetNodeCode200TextxPythonResponse{
+	return gen.GetNodeContent200ApplicationoctetStreamResponse{
 		Body:          strings.NewReader(content),
 		ContentLength: int64(len(content)),
 	}, nil
@@ -263,75 +263,4 @@ func (h *PipelineHandler) DeleteRevision(ctx context.Context, req gen.DeleteRevi
 	}
 
 	return gen.DeleteRevision204Response{}, nil
-}
-
-func revisionToGen(draft model.PipelineDraft) (gen.Revision, error) {
-	definition, err := pipelineDefinitionToGen(draft.Definition)
-	if err != nil {
-		return gen.Revision{}, err
-	}
-
-	revision := int32(0)
-	if draft.BaseRevision != nil {
-		revision = int32(*draft.BaseRevision)
-	}
-	return gen.Revision{
-		Revision:   revision,
-		Definition: definition,
-	}, nil
-}
-
-func getLatestRevisionNotFound(body any) gen.GetLatestRevision404JSONResponse {
-	var resp gen.GetLatestRevision404JSONResponse
-	switch v := body.(type) {
-	case gen.PipelineNotFound:
-		_ = resp.FromPipelineNotFound(v)
-	case gen.RevisionNotFound:
-		_ = resp.FromRevisionNotFound(v)
-	}
-	return resp
-}
-
-func getRevisionNotFound(body any) gen.GetRevision404JSONResponse {
-	var resp gen.GetRevision404JSONResponse
-	switch v := body.(type) {
-	case gen.PipelineNotFound:
-		_ = resp.FromPipelineNotFound(v)
-	case gen.RevisionNotFound:
-		_ = resp.FromRevisionNotFound(v)
-	}
-	return resp
-}
-
-func deleteRevisionNotFound(body any) gen.DeleteRevision404JSONResponse {
-	var resp gen.DeleteRevision404JSONResponse
-	switch v := body.(type) {
-	case gen.PipelineNotFound:
-		_ = resp.FromPipelineNotFound(v)
-	case gen.RevisionNotFound:
-		_ = resp.FromRevisionNotFound(v)
-	}
-	return resp
-}
-
-func getRevisionInputsNotFound(body any) gen.GetRevisionInputs404JSONResponse {
-	var resp gen.GetRevisionInputs404JSONResponse
-	switch v := body.(type) {
-	case gen.PipelineNotFound:
-		_ = resp.FromPipelineNotFound(v)
-	case gen.RevisionNotFound:
-		_ = resp.FromRevisionNotFound(v)
-	}
-	return resp
-}
-
-func validateDraftNotFound(body any) gen.ValidateDraft404JSONResponse {
-	var resp gen.ValidateDraft404JSONResponse
-	switch v := body.(type) {
-	case gen.PipelineNotFound:
-		_ = resp.FromPipelineNotFound(v)
-	case gen.DraftNotFound:
-		_ = resp.FromDraftNotFound(v)
-	}
-	return resp
 }

@@ -33,14 +33,3 @@ func (h *LogHandler) GetNodeLogs(ctx context.Context, req gen.GetNodeLogsRequest
 
 	return gen.GetNodeLogs200TextResponse(content), nil
 }
-
-func nodeLogsNotFound(body any) gen.GetNodeLogs404JSONResponse {
-	var resp gen.GetNodeLogs404JSONResponse
-	switch v := body.(type) {
-	case gen.RunNotFound:
-		_ = resp.FromRunNotFound(v)
-	case gen.NodeLogsNotFound:
-		_ = resp.FromNodeLogsNotFound(v)
-	}
-	return resp
-}
