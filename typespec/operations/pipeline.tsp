@@ -21,6 +21,12 @@ namespace apiserver {
   }
 
   @error
+  model RevisionNotFound {
+    @statusCode code: 404;
+    message: string;
+  }
+
+  @error
   model DraftNotFound {
     @statusCode code: 404;
     message: string;
@@ -92,7 +98,7 @@ namespace apiserver {
    */
   @operationId("getDraft")
   @summary("Получить черновик")
-  @tag("Пайплайны")
+  @tag("Черновики")
   @route("/pipelines/{pipelineId}/draft")
   @get
   op getDraft(
@@ -104,7 +110,7 @@ namespace apiserver {
    */
   @operationId("saveDraft")
   @summary("Сохранить черновик")
-  @tag("Пайплайны")
+  @tag("Черновики")
   @route("/pipelines/{pipelineId}/draft")
   @put
   op saveDraft(
@@ -117,7 +123,7 @@ namespace apiserver {
    */
   @operationId("resetDraft")
   @summary("Сбросить черновик")
-  @tag("Пайплайны")
+  @tag("Черновики")
   @route("/pipelines/{pipelineId}/draft")
   @delete
   op resetDraft(
@@ -128,26 +134,75 @@ namespace apiserver {
    * Фиксирует черновик как новую ревизию пайплайна.
    */
   @operationId("publishDraft")
-  @summary("Опубликовать пайплайн")
-  @tag("Пайплайны")
-  @route("/pipelines/{pipelineId}/publish")
+  @summary("Опубликовать черновик")
+  @tag("Черновики")
+  @route("/pipelines/{pipelineId}/draft/publish")
   @post
   op publishDraft(
     @path pipelineId: string;
   ): PublishedPipeline | PipelineNotFound | DraftNotFound;
 
   /**
-   * Проверяет определение пайплайна (циклы, порты, связи) без сохранения.
+   * Проверяет сохранённый черновик пайплайна.
    */
   @operationId("validateDraft")
-  @summary("Валидировать граф")
-  @tag("Пайплайны")
-  @route("/pipelines/{pipelineId}/validate")
+  @summary("Валидировать черновик")
+  @tag("Черновики")
+  @route("/pipelines/{pipelineId}/draft/validate")
   @post
   op validateDraft(
     @path pipelineId: string;
-    @body definition: PipelineDefinition;
-  ): ValidationResult | PipelineNotFound;
+  ): ValidationResult | PipelineNotFound | DraftNotFound;
+
+  /**
+   * Возвращает номера ревизий пайплайна.
+   */
+  @operationId("listRevisions")
+  @summary("Список ревизий")
+  @tag("Пайплайны")
+  @route("/pipelines/{pipelineId}/revisions")
+  @get
+  op listRevisions(
+    @path pipelineId: string;
+  ): Revisions | PipelineNotFound;
+
+  /**
+   * Возвращает последнюю опубликованную ревизию пайплайна.
+   */
+  @operationId("getLatestRevision")
+  @summary("Последняя ревизия")
+  @tag("Пайплайны")
+  @route("/pipelines/{pipelineId}/revisions/latest")
+  @get
+  op getLatestRevision(
+    @path pipelineId: string;
+  ): Revision | PipelineNotFound | RevisionNotFound;
+
+  /**
+   * Возвращает ревизию пайплайна по номеру.
+   */
+  @operationId("getRevision")
+  @summary("Ревизия пайплайна")
+  @tag("Пайплайны")
+  @route("/pipelines/{pipelineId}/revisions/{revision}")
+  @get
+  op getRevision(
+    @path pipelineId: string;
+    @path revision: int32;
+  ): Revision | PipelineNotFound | RevisionNotFound;
+
+  /**
+   * Удаляет ревизию пайплайна вместе с её ранами.
+   */
+  @operationId("deleteRevision")
+  @summary("Удалить ревизию")
+  @tag("Пайплайны")
+  @route("/pipelines/{pipelineId}/revisions/{revision}")
+  @delete
+  op deleteRevision(
+    @path pipelineId: string;
+    @path revision: int32;
+  ): void | PipelineNotFound | RevisionNotFound;
 
   /**
    * Возвращает привязки входов ревизии к артефактам.
@@ -160,5 +215,5 @@ namespace apiserver {
   op getRevisionInputs(
     @path pipelineId: string;
     @path revision: int32;
-  ): RevisionInputs | PipelineNotFound;
+  ): RevisionInputs | PipelineNotFound | RevisionNotFound;
 }

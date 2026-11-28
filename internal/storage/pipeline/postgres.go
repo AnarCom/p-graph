@@ -204,6 +204,57 @@ func (s *PostgresStorage) GetRevision(ctx context.Context, pipelineID uuid.UUID,
 	return draft, true, nil
 }
 
+func (s *PostgresStorage) ListRevisions(ctx context.Context, pipelineID uuid.UUID) ([]int32, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := conn.Query(ctx, `
+		SELECT revision
+		FROM pipeline_revisions
+		WHERE pipeline_id = $1
+		ORDER BY revision
+	`, pipelineID)
+	if err != nil {
+		log.Printf("pipeline storage: list revisions %s: %v", pipelineID, err)
+		return nil, fmt.Errorf("list revisions: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+
+	revisions := make([]int32, 0)
+	for rows.Next() {
+		var revision int32
+		if err := rows.Scan(&revision); err != nil {
+			log.Printf("pipeline storage: scan revision %s: %v", pipelineID, err)
+			return nil, fmt.Errorf("list revisions: %w", storage.ErrStorage)
+		}
+		revisions = append(revisions, revision)
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("pipeline storage: iterate revisions %s: %v", pipelineID, err)
+		return nil, fmt.Errorf("list revisions: %w", storage.ErrStorage)
+	}
+	return revisions, nil
+}
+
+func (s *PostgresStorage) DeleteRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	tag, err := conn.Exec(ctx, `
+		DELETE FROM pipeline_revisions
+		WHERE pipeline_id = $1 AND revision = $2
+	`, pipelineID, revision)
+	if err != nil {
+		log.Printf("pipeline storage: delete revision %s/%d: %v", pipelineID, revision, err)
+		return false, fmt.Errorf("delete revision: %w", storage.ErrStorage)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 func (s *PostgresStorage) CreateRevision(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) (int32, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {

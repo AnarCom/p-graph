@@ -71,4 +71,13 @@ namespace apiserver {
   model RevisionInputs {
     inputs: Record<string>;
   }
+
+  model Revision {
+    revision: int32;
+    definition: PipelineDefinition;
+  }
+
+  model Revisions {
+    revisions: int32[];
+  }
 }

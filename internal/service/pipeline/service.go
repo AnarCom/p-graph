@@ -22,6 +22,8 @@ type PipelineStore interface {
 	GetDraft(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error)
 	GetLatestRevision(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error)
 	GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error)
+	ListRevisions(ctx context.Context, pipelineID uuid.UUID) ([]int32, error)
+	DeleteRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (bool, error)
 	CreateRevision(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) (int32, error)
 	UpsertDraft(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) error
 	DeleteDraft(ctx context.Context, pipelineID uuid.UUID) error
@@ -192,7 +194,7 @@ func (s *PipelineService) PublishDraft(ctx context.Context, pipelineID string) (
 	return revision, nil
 }
 
-func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string, _ model.PipelineDefinition) (model.ValidationResult, error) {
+func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string) (model.ValidationResult, error) {
 	id, err := parsePipelineID(pipelineID)
 	if err != nil {
 		return model.ValidationResult{}, err
@@ -201,12 +203,12 @@ func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string, 
 	var result model.ValidationResult
 
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		exists, err := s.store.PipelineExists(ctx, id)
+		_, ok, err := s.store.GetDraft(ctx, id)
 		if err != nil {
 			return fromStoreError(err)
 		}
-		if !exists {
-			return ErrPipelineNotFound
+		if !ok {
+			return ErrDraftNotFound
 		}
 
 		result = model.ValidationResult{Valid: true}
@@ -219,6 +221,130 @@ func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string, 
 	return result, nil
 }
 
+func (s *PipelineService) ListRevisions(ctx context.Context, pipelineID string) ([]int32, error) {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return nil, err
+	}
+
+	var revisions []int32
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		exists, err := s.store.PipelineExists(ctx, id)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !exists {
+			return ErrPipelineNotFound
+		}
+
+		revisions, err = s.store.ListRevisions(ctx, id)
+		if err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return revisions, nil
+}
+
+func (s *PipelineService) GetRevision(ctx context.Context, pipelineID string, revision int32) (model.PipelineDraft, error) {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return model.PipelineDraft{}, err
+	}
+
+	var draft model.PipelineDraft
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		exists, err := s.store.PipelineExists(ctx, id)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !exists {
+			return ErrPipelineNotFound
+		}
+
+		current, ok, err := s.store.GetRevision(ctx, id, revision)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !ok {
+			return ErrRevisionNotFound
+		}
+		draft = current
+		return nil
+	})
+	if err != nil {
+		return model.PipelineDraft{}, err
+	}
+
+	return draft, nil
+}
+
+func (s *PipelineService) GetLatestRevision(ctx context.Context, pipelineID string) (model.PipelineDraft, error) {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return model.PipelineDraft{}, err
+	}
+
+	var draft model.PipelineDraft
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		exists, err := s.store.PipelineExists(ctx, id)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !exists {
+			return ErrPipelineNotFound
+		}
+
+		latest, ok, err := s.store.GetLatestRevision(ctx, id)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !ok {
+			return ErrRevisionNotFound
+		}
+		draft = latest
+		return nil
+	})
+	if err != nil {
+		return model.PipelineDraft{}, err
+	}
+
+	return draft, nil
+}
+
+func (s *PipelineService) DeleteRevision(ctx context.Context, pipelineID string, revision int32) error {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return err
+	}
+
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		exists, err := s.store.PipelineExists(ctx, id)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !exists {
+			return ErrPipelineNotFound
+		}
+
+		deleted, err := s.store.DeleteRevision(ctx, id, revision)
+		if err != nil {
+			return err
+		}
+		if !deleted {
+			return ErrRevisionNotFound
+		}
+		return nil
+	})
+}
+
 func (s *PipelineService) GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error) {
 	id, err := parsePipelineID(pipelineID)
 	if err != nil {
@@ -228,12 +354,20 @@ func (s *PipelineService) GetRevisionInputs(ctx context.Context, pipelineID stri
 	var inputs map[string]string
 
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		exists, err := s.store.PipelineExists(ctx, id)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !exists {
+			return ErrPipelineNotFound
+		}
+
 		_, ok, err := s.store.GetRevision(ctx, id, revision)
 		if err != nil {
 			return fromStoreError(err)
 		}
 		if !ok {
-			return ErrPipelineNotFound
+			return ErrRevisionNotFound
 		}
 
 		inputs, err = s.store.GetRevisionInputs(ctx, id, revision)

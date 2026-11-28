@@ -19,7 +19,11 @@ type PipelineService interface {
 	SaveDraft(ctx context.Context, pipelineID string, draft model.PipelineDraft) error
 	ResetDraft(ctx context.Context, pipelineID string) (model.PipelineDraft, error)
 	PublishDraft(ctx context.Context, pipelineID string) (int32, error)
-	ValidateDraft(ctx context.Context, pipelineID string, definition model.PipelineDefinition) (model.ValidationResult, error)
+	ValidateDraft(ctx context.Context, pipelineID string) (model.ValidationResult, error)
+	ListRevisions(ctx context.Context, pipelineID string) ([]int32, error)
+	GetLatestRevision(ctx context.Context, pipelineID string) (model.PipelineDraft, error)
+	GetRevision(ctx context.Context, pipelineID string, revision int32) (model.PipelineDraft, error)
+	DeleteRevision(ctx context.Context, pipelineID string, revision int32) error
 	GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error)
 	UploadNodeCode(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error
 	GetNodeCode(ctx context.Context, pipelineID string, nodeID string) (model.NodeCode, string, error)
@@ -129,7 +133,9 @@ func (h *PipelineHandler) GetRevisionInputs(ctx context.Context, req gen.GetRevi
 	inputs, err := h.pipelineSvc.GetRevisionInputs(ctx, req.PipelineId, req.Revision)
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
-		return gen.GetRevisionInputs404JSONResponse{Message: err.Error()}, nil
+		return getRevisionInputsNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
+	case errors.Is(err, pipelineSvc.ErrRevisionNotFound):
+		return getRevisionInputsNotFound(gen.RevisionNotFound{Message: err.Error()}), nil
 	case err != nil:
 		return nil, err
 	}
@@ -184,22 +190,148 @@ func (h *PipelineHandler) GetNodeCode(ctx context.Context, req gen.GetNodeCodeRe
 }
 
 func (h *PipelineHandler) ValidateDraft(ctx context.Context, req gen.ValidateDraftRequestObject) (gen.ValidateDraftResponseObject, error) {
-	if req.Body == nil {
-		return nil, errors.New("missing request body")
-	}
-
-	definition, err := pipelineDefinitionFromGen(*req.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	result, err := h.pipelineSvc.ValidateDraft(ctx, req.PipelineId, definition)
+	result, err := h.pipelineSvc.ValidateDraft(ctx, req.PipelineId)
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
-		return gen.ValidateDraft404JSONResponse{Message: err.Error()}, nil
+		return validateDraftNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
+	case errors.Is(err, pipelineSvc.ErrDraftNotFound):
+		return validateDraftNotFound(gen.DraftNotFound{Message: err.Error()}), nil
 	case err != nil:
 		return nil, err
 	}
 
 	return gen.ValidateDraft200JSONResponse(validationResultToGen(result)), nil
+}
+
+func (h *PipelineHandler) ListRevisions(ctx context.Context, req gen.ListRevisionsRequestObject) (gen.ListRevisionsResponseObject, error) {
+	revisions, err := h.pipelineSvc.ListRevisions(ctx, req.PipelineId)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return gen.ListRevisions404JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.ListRevisions200JSONResponse(gen.Revisions{Revisions: revisions}), nil
+}
+
+func (h *PipelineHandler) GetLatestRevision(ctx context.Context, req gen.GetLatestRevisionRequestObject) (gen.GetLatestRevisionResponseObject, error) {
+	draft, err := h.pipelineSvc.GetLatestRevision(ctx, req.PipelineId)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return getLatestRevisionNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
+	case errors.Is(err, pipelineSvc.ErrRevisionNotFound):
+		return getLatestRevisionNotFound(gen.RevisionNotFound{Message: err.Error()}), nil
+	case err != nil:
+		return nil, err
+	}
+
+	revision, err := revisionToGen(draft)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetLatestRevision200JSONResponse(revision), nil
+}
+
+func (h *PipelineHandler) GetRevision(ctx context.Context, req gen.GetRevisionRequestObject) (gen.GetRevisionResponseObject, error) {
+	draft, err := h.pipelineSvc.GetRevision(ctx, req.PipelineId, req.Revision)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return getRevisionNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
+	case errors.Is(err, pipelineSvc.ErrRevisionNotFound):
+		return getRevisionNotFound(gen.RevisionNotFound{Message: err.Error()}), nil
+	case err != nil:
+		return nil, err
+	}
+
+	revision, err := revisionToGen(draft)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetRevision200JSONResponse(revision), nil
+}
+
+func (h *PipelineHandler) DeleteRevision(ctx context.Context, req gen.DeleteRevisionRequestObject) (gen.DeleteRevisionResponseObject, error) {
+	err := h.pipelineSvc.DeleteRevision(ctx, req.PipelineId, req.Revision)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return deleteRevisionNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
+	case errors.Is(err, pipelineSvc.ErrRevisionNotFound):
+		return deleteRevisionNotFound(gen.RevisionNotFound{Message: err.Error()}), nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.DeleteRevision204Response{}, nil
+}
+
+func revisionToGen(draft model.PipelineDraft) (gen.Revision, error) {
+	definition, err := pipelineDefinitionToGen(draft.Definition)
+	if err != nil {
+		return gen.Revision{}, err
+	}
+
+	revision := int32(0)
+	if draft.BaseRevision != nil {
+		revision = int32(*draft.BaseRevision)
+	}
+	return gen.Revision{
+		Revision:   revision,
+		Definition: definition,
+	}, nil
+}
+
+func getLatestRevisionNotFound(body any) gen.GetLatestRevision404JSONResponse {
+	var resp gen.GetLatestRevision404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func getRevisionNotFound(body any) gen.GetRevision404JSONResponse {
+	var resp gen.GetRevision404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func deleteRevisionNotFound(body any) gen.DeleteRevision404JSONResponse {
+	var resp gen.DeleteRevision404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func getRevisionInputsNotFound(body any) gen.GetRevisionInputs404JSONResponse {
+	var resp gen.GetRevisionInputs404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.RevisionNotFound:
+		_ = resp.FromRevisionNotFound(v)
+	}
+	return resp
+}
+
+func validateDraftNotFound(body any) gen.ValidateDraft404JSONResponse {
+	var resp gen.ValidateDraft404JSONResponse
+	switch v := body.(type) {
+	case gen.PipelineNotFound:
+		_ = resp.FromPipelineNotFound(v)
+	case gen.DraftNotFound:
+		_ = resp.FromDraftNotFound(v)
+	}
+	return resp
 }
