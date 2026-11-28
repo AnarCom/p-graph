@@ -14,7 +14,7 @@ import (
 type FolderStore interface {
 	Create(ctx context.Context, id uuid.UUID, f model.Folder) (model.Folder, error)
 	Get(ctx context.Context, id uuid.UUID) (model.Folder, bool, error)
-	List(ctx context.Context) ([]model.Folder, error)
+	List(ctx context.Context, parentID *string) ([]model.Folder, error)
 	Update(ctx context.Context, id uuid.UUID, name *string, parentID *string) (model.Folder, bool, error)
 	Delete(ctx context.Context, id uuid.UUID) (bool, error)
 }
@@ -69,12 +69,18 @@ func (s *FolderService) Create(ctx context.Context, name string, parentID *strin
 	return folder, nil
 }
 
-func (s *FolderService) List(ctx context.Context) ([]model.Folder, error) {
+func (s *FolderService) List(ctx context.Context, parentID *string) ([]model.Folder, error) {
+	if parentID != nil {
+		if _, err := uuid.Parse(*parentID); err != nil {
+			return nil, ErrInvalidFolder
+		}
+	}
+
 	var folders []model.Folder
 
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		folders, err = s.store.List(ctx)
+		folders, err = s.store.List(ctx, parentID)
 		return err
 	})
 	if err != nil {

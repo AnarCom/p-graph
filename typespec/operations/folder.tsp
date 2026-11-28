@@ -37,14 +37,16 @@ namespace apiserver {
   ): Folder | InvalidFolderRequest;
 
   /**
-   * Возвращает все папки.
+   * Возвращает папки указанного родителя; без параметра — только корневые.
    */
   @operationId("listFolders")
   @summary("Список папок")
   @tag("Папки")
   @route("/folders")
   @get
-  op listFolders(): Folder[];
+  op listFolders(
+    @query parentId?: string;
+  ): Folder[] | InvalidFolderRequest;
 
   /**
    * Переименовывает папку или переносит её в другую папку (или в корень).

@@ -57,7 +57,10 @@ func (h *ArtifactHandler) UploadArtifact(ctx context.Context, req gen.UploadArti
 
 func (h *ArtifactHandler) ListArtifacts(ctx context.Context, req gen.ListArtifactsRequestObject) (gen.ListArtifactsResponseObject, error) {
 	artifacts, err := h.artifactSvc.List(ctx, req.Params.FolderId)
-	if err != nil {
+	switch {
+	case errors.Is(err, artifactSvc.ErrInvalidArtifact):
+		return gen.ListArtifacts400JSONResponse{Message: err.Error()}, nil
+	case err != nil:
 		return nil, err
 	}
 

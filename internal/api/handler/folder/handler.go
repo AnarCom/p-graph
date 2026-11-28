@@ -11,7 +11,7 @@ import (
 
 type FolderService interface {
 	Create(ctx context.Context, name string, parentID *string) (model.Folder, error)
-	List(ctx context.Context) ([]model.Folder, error)
+	List(ctx context.Context, parentID *string) ([]model.Folder, error)
 	Update(ctx context.Context, folderID string, name *string, parentID *string) (model.Folder, error)
 	Delete(ctx context.Context, folderID string) error
 }
@@ -40,9 +40,12 @@ func (h *FolderHandler) CreateFolder(ctx context.Context, req gen.CreateFolderRe
 	return gen.CreateFolder200JSONResponse(folderToGen(folder)), nil
 }
 
-func (h *FolderHandler) ListFolders(ctx context.Context, _ gen.ListFoldersRequestObject) (gen.ListFoldersResponseObject, error) {
-	folders, err := h.folderSvc.List(ctx)
-	if err != nil {
+func (h *FolderHandler) ListFolders(ctx context.Context, req gen.ListFoldersRequestObject) (gen.ListFoldersResponseObject, error) {
+	folders, err := h.folderSvc.List(ctx, req.Params.ParentId)
+	switch {
+	case errors.Is(err, folderSvc.ErrInvalidFolder):
+		return gen.ListFolders400JSONResponse{Message: err.Error()}, nil
+	case err != nil:
 		return nil, err
 	}
 

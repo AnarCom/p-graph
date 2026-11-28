@@ -78,8 +78,10 @@ func (s *PostgresStorage) List(ctx context.Context, folderID *string) ([]model.A
 		FROM artifacts`
 	args := []any{}
 	if folderID != nil {
-		query += ` WHERE folder_id IS NOT DISTINCT FROM $1`
+		query += ` WHERE folder_id = $1`
 		args = append(args, *folderID)
+	} else {
+		query += ` WHERE folder_id IS NULL`
 	}
 	query += `
 		ORDER BY created_at DESC`

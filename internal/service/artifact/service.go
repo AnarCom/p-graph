@@ -95,6 +95,12 @@ func (s *ArtifactService) Upload(ctx context.Context, fh *multipart.FileHeader, 
 }
 
 func (s *ArtifactService) List(ctx context.Context, folderID *string) ([]model.Artifact, error) {
+	if folderID != nil {
+		if _, err := uuid.Parse(*folderID); err != nil {
+			return nil, ErrInvalidArtifact
+		}
+	}
+
 	var artifacts []model.Artifact
 
 	err := s.tx.Do(ctx, func(ctx context.Context) error {

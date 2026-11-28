@@ -33,7 +33,7 @@ namespace apiserver {
   ): Artifact | InvalidArtifactRequest;
 
   /**
-   * Возвращает артефакты, опционально отфильтрованные по папке.
+   * Возвращает артефакты указанной папки; без параметра — только корневые.
    */
   @operationId("listArtifacts")
   @summary("Список артефактов")
@@ -42,7 +42,7 @@ namespace apiserver {
   @get
   op listArtifacts(
     @query folderId?: string;
-  ): Artifact[];
+  ): Artifact[] | InvalidArtifactRequest;
 
   /**
    * Переносит артефакт в другую папку или в корень.

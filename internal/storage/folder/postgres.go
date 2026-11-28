@@ -63,17 +63,26 @@ func (s *PostgresStorage) Get(ctx context.Context, id uuid.UUID) (model.Folder, 
 	return f, true, nil
 }
 
-func (s *PostgresStorage) List(ctx context.Context) ([]model.Folder, error) {
+func (s *PostgresStorage) List(ctx context.Context, parentID *string) ([]model.Folder, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	rows, err := conn.Query(ctx, `
+	query := `
 		SELECT id, parent_id, name, created_at
-		FROM folders
-		ORDER BY created_at
-	`)
+		FROM folders`
+	args := []any{}
+	if parentID != nil {
+		query += ` WHERE parent_id = $1`
+		args = append(args, *parentID)
+	} else {
+		query += ` WHERE parent_id IS NULL`
+	}
+	query += `
+		ORDER BY created_at`
+
+	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
 		log.Printf("folder storage: list: %v", err)
 		return nil, fmt.Errorf("list folders: %w", storage.ErrStorage)
