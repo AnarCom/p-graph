@@ -12,6 +12,8 @@ spec:
     metadata:
       labels:
         app: apiserver
+      annotations:
+        checksum/config: {{ tpl (.Files.Get "configs/apiserver.yaml") . | sha256sum }}
     spec:
       serviceAccountName: pgraph-services
       initContainers:

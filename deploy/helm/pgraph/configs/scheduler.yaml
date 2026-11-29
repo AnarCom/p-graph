@@ -2,13 +2,13 @@ listen_addr: ":8080"
 database_url: postgres://pgraph:pgraph-dev-password@postgres.pgraph.svc:5432/pgraph?sslmode=disable
 argo:
   server_url: https://argo-server.pgraph:2746
-  namespace: pgraph
+  namespace: {{ .Values.argo.workflowNamespace }}
 worker:
   poll_interval_seconds: 5
   batch_size: 10
   concurrency: 4
 s3:
-  endpoint: minio-service:9000
+  endpoint: minio-service.pgraph.svc:9000
   code_bucket: code
   inputs_bucket: inputs
   outputs_bucket: outputs

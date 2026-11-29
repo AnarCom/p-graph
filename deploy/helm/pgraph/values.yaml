@@ -4,6 +4,9 @@ apiserver:
 scheduler:
   image: pgraph-scheduler
 
+argo:
+  workflowNamespace: workflow
+
 migrator:
   image: pgraph-migrator
   kubectlImage: alpine/k8s:1.37.0

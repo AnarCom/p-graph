@@ -12,6 +12,8 @@ spec:
     metadata:
       labels:
         app: scheduler
+      annotations:
+        checksum/config: {{ tpl (.Files.Get "configs/scheduler.yaml") . | sha256sum }}
     spec:
       serviceAccountName: pgraph-services
       initContainers:

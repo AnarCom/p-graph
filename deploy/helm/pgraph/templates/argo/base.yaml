@@ -1133,6 +1133,8 @@ spec:
       - args:
         - server
         - --namespaced
+        - --managed-namespace
+        - {{ .Values.argo.workflowNamespace | quote }}
         - --auth-mode=server
         env: []
         image: quay.io/argoproj/argocli:v3.4.6
@@ -1182,6 +1184,7 @@ spec:
       containers:
       - args:
         - --namespaced
+        - --managed-namespace={{ .Values.argo.workflowNamespace }}
         command:
         - workflow-controller
         env:

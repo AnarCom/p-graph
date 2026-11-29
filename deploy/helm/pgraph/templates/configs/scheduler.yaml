@@ -5,4 +5,4 @@ metadata:
   namespace: pgraph
 data:
   scheduler.yaml: |
-    {{- .Files.Get "configs/scheduler.yaml" | nindent 4 }}
+    {{- tpl (.Files.Get "configs/scheduler.yaml") . | nindent 4 }}

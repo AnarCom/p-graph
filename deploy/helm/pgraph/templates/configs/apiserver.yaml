@@ -5,4 +5,4 @@ metadata:
   namespace: pgraph
 data:
   apiserver.yaml: |
-    {{- .Files.Get "configs/apiserver.yaml" | nindent 4 }}
+    {{- tpl (.Files.Get "configs/apiserver.yaml") . | nindent 4 }}

@@ -117,8 +117,10 @@ minikube image load pgraph-apiserver:v1
 docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=scheduler -t pgraph-scheduler:v1 .
 minikube image load pgraph-scheduler:v1
 
-# 3. Установить chart (namespace pgraph создаётся автоматически)
+# 3. Установить chart (namespace pgraph и namespace workflow создаются автоматически)
 helm install pgraph deploy/helm/pgraph -n pgraph --create-namespace
+
+Сервисы платформы и Argo Workflows работают в `pgraph`; сами Workflow и создаваемые ими Job — в `workflow`.
 
 # 4. Проверить, что всё поднялось
 kubectl get pods -n pgraph

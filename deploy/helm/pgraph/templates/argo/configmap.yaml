@@ -9,7 +9,7 @@ data:
   default-v1-s3-artifact-repository: |
     archiveLogs: true
     s3:
-      endpoint: minio-service:9000
+      endpoint: minio-service.pgraph.svc:9000
       bucket: logs
       accessKeySecret:
         name: minio-root
