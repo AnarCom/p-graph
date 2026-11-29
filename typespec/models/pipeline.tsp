@@ -2,6 +2,13 @@ import "./python.tsp";
 import "./node-catalog.tsp";
 
 namespace apiserver {
+  model Pipeline {
+    pipelineId: string;
+    folderId: string | null;
+    name: string;
+    createdAt: utcDateTime;
+  }
+
   model PipelineInput {
     type: string;
     title: string;

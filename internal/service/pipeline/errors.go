@@ -10,4 +10,6 @@ var (
 	ErrDraftNotFound       = errors.New("draft not found")
 	ErrInvalidNodeContent  = errors.New("invalid node content")
 	ErrNodeContentNotFound = errors.New("node content not found")
+	ErrFolderNotFound      = errors.New("folder not found")
+	ErrInvalidPipeline     = errors.New("invalid pipeline")
 )

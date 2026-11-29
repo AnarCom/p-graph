@@ -14,6 +14,7 @@ import (
 const maxMultipartMemory = 32 << 20
 
 type PipelineService interface {
+	CreatePipeline(ctx context.Context, folderID *string, name string) (model.Pipeline, error)
 	GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error)
 	GetDraft(ctx context.Context, pipelineID string) (model.PipelineDraft, error)
 	SaveDraft(ctx context.Context, pipelineID string, draft model.PipelineDraft) error
@@ -26,6 +27,27 @@ type PipelineService interface {
 	DeleteRevision(ctx context.Context, pipelineID string, revision int32) error
 	UploadNodeContent(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error
 	GetNodeContent(ctx context.Context, pipelineID string, nodeID string) (model.NodeContent, string, error)
+}
+
+func (h *PipelineHandler) CreatePipeline(ctx context.Context, req gen.CreatePipelineRequestObject) (gen.CreatePipelineResponseObject, error) {
+	if req.Body == nil {
+		return gen.CreatePipeline400JSONResponse{Message: "missing request body"}, nil
+	}
+	pipeline, err := h.pipelineSvc.CreatePipeline(ctx, req.Body.FolderId, req.Body.Name)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrFolderNotFound):
+		return gen.CreatePipeline404JSONResponse{Message: err.Error()}, nil
+	case errors.Is(err, pipelineSvc.ErrInvalidPipeline):
+		return gen.CreatePipeline400JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+	return gen.CreatePipeline201JSONResponse(gen.Pipeline{
+		PipelineId: pipeline.PipelineID,
+		FolderId:   pipeline.FolderID,
+		Name:       pipeline.Name,
+		CreatedAt:  pipeline.CreatedAt,
+	}), nil
 }
 
 type PipelineHandler struct {

@@ -1,5 +1,14 @@
 package model
 
+import "time"
+
+type Pipeline struct {
+	PipelineID string
+	FolderID   *string
+	Name       string
+	CreatedAt  time.Time
+}
+
 type NodeTypeStatus string
 
 const (

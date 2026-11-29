@@ -24,6 +24,33 @@ func NewPostgresStorage(db storage.Conn) *PostgresStorage {
 	return &PostgresStorage{db: db}
 }
 
+func (s *PostgresStorage) CreatePipeline(ctx context.Context, id uuid.UUID, folderID *uuid.UUID, name string) (model.Pipeline, bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return model.Pipeline{}, false, err
+	}
+
+	var folderIDString *string
+	if folderID != nil {
+		value := folderID.String()
+		folderIDString = &value
+	}
+	pipeline := model.Pipeline{PipelineID: id.String(), FolderID: folderIDString, Name: name}
+	err = conn.QueryRow(ctx, `
+		INSERT INTO pipelines (id, folder_id, name)
+		VALUES ($1, $2, $3)
+		RETURNING created_at
+	`, id, folderID, name).Scan(&pipeline.CreatedAt)
+	if isForeignKeyViolation(err) {
+		return model.Pipeline{}, false, nil
+	}
+	if err != nil {
+		log.Printf("pipeline storage: create pipeline %s: %v", id, err)
+		return model.Pipeline{}, false, fmt.Errorf("create pipeline: %w", storage.ErrStorage)
+	}
+	return pipeline, true, nil
+}
+
 func (s *PostgresStorage) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {

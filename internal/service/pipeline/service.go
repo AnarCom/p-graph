@@ -22,6 +22,7 @@ const (
 )
 
 type PipelineStore interface {
+	CreatePipeline(ctx context.Context, id uuid.UUID, folderID *uuid.UUID, name string) (model.Pipeline, bool, error)
 	GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error)
 	GetDraft(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error)
 	GetLatestRevision(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error)
@@ -57,6 +58,38 @@ type PipelineService struct {
 
 func NewPipelineService(store PipelineStore, tx Transactor, code, input ObjectStorage) *PipelineService {
 	return &PipelineService{store: store, tx: tx, code: code, input: input, validator: newDraftValidator()}
+}
+
+func (s *PipelineService) CreatePipeline(ctx context.Context, folderID *string, name string) (model.Pipeline, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return model.Pipeline{}, ErrInvalidPipeline
+	}
+	var folderUUID *uuid.UUID
+	if folderID != nil {
+		parsed, err := uuid.Parse(*folderID)
+		if err != nil {
+			return model.Pipeline{}, ErrFolderNotFound
+		}
+		folderUUID = &parsed
+	}
+
+	var pipeline model.Pipeline
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		created, found, err := s.store.CreatePipeline(ctx, uuid.New(), folderUUID, name)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !found {
+			return ErrFolderNotFound
+		}
+		pipeline = created
+		return nil
+	})
+	if err != nil {
+		return model.Pipeline{}, err
+	}
+	return pipeline, nil
 }
 
 func (s *PipelineService) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {

@@ -9,6 +9,22 @@ using TypeSpec.OpenAPI;
 
 namespace apiserver {
   @error
+  model InvalidPipelineRequest {
+    @statusCode code: 400;
+    message: string;
+  }
+
+  /** Создаёт пайплайн в указанной папке. */
+  @operationId("createPipeline")
+  @summary("Создать пайплайн")
+  @tag("Пайплайны")
+  @route("/pipelines")
+  @post
+  op createPipeline(
+    @body body: { folderId?: string; name: string; };
+  ): { @statusCode code: 201; @body pipeline: Pipeline; } | FolderNotFound | InvalidPipelineRequest;
+
+  @error
   model NodeCatalogNotFound {
     @statusCode code: 404;
     message: string;

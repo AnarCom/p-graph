@@ -17,7 +17,7 @@ CREATE INDEX idx_folders_parent_id ON folders (parent_id);
 
 CREATE TABLE pipelines (
     id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    folder_id  UUID        NOT NULL REFERENCES folders (id),
+    folder_id  UUID        REFERENCES folders (id),
     name       TEXT        NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
