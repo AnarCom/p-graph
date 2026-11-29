@@ -23,9 +23,8 @@ const (
 
 func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 	baseURL := strings.TrimRight(os.Getenv("PGRAPH_API_BASE_URL"), "/")
-	pipelineID := os.Getenv("PGRAPH_PIPELINE_ID")
-	if baseURL == "" || pipelineID == "" {
-		t.Fatal("set PGRAPH_API_BASE_URL and PGRAPH_PIPELINE_ID to run against a cluster")
+	if baseURL == "" {
+		t.Fatal("set PGRAPH_API_BASE_URL to run against a cluster")
 	}
 
 	client, err := genapi.NewClientWithResponses(baseURL)
@@ -36,26 +35,25 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout())
 	defer cancel()
 
-	latest, err := client.GetLatestRevisionWithResponse(ctx, pipelineID)
+	pipelineName := fmt.Sprintf("integration-%d", time.Now().UnixNano())
+	createdPipeline, err := client.CreatePipelineWithResponse(ctx, genapi.CreatePipelineJSONRequestBody{Name: pipelineName})
 	if err != nil {
-		t.Fatalf("get latest pipeline revision: %v", err)
+		t.Fatalf("create pipeline: %v", err)
 	}
-	var baseRevision *int64
-	switch latest.StatusCode() {
-	case http.StatusOK:
-		if latest.JSON200 == nil {
-			t.Fatalf("get latest pipeline revision: empty response body")
+	if createdPipeline.StatusCode() != http.StatusCreated || createdPipeline.JSON201 == nil {
+		t.Fatalf("create pipeline: status %d, body %s", createdPipeline.StatusCode(), createdPipeline.GetBody())
+	}
+	pipelineID := createdPipeline.JSON201.PipelineId
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cleanupCancel()
+		response, cleanupErr := client.DeletePipelineWithResponse(cleanupCtx, pipelineID)
+		if cleanupErr != nil || response.StatusCode() != http.StatusNoContent {
+			t.Errorf("cleanup pipeline %s: response=%v error=%v", pipelineID, response, cleanupErr)
 		}
-		revision := int64(latest.JSON200.Revision)
-		baseRevision = &revision
-	case http.StatusNotFound:
-		// A newly created pipeline can have no published revision yet.
-	default:
-		t.Fatalf("get latest pipeline revision: status %d, body %s", latest.StatusCode(), latest.GetBody())
-	}
+	})
 
 	draft := genapi.PipelineDraft{
-		BaseRevision: baseRevision,
 		Definition: genapi.PipelineDefinition{
 			SchemaVersion:      "0.1",
 			NodeCatalogVersion: "0.1",
@@ -116,8 +114,7 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 		t.Fatalf("publish pipeline draft: status %d, body %s", published.StatusCode(), published.GetBody())
 	}
 
-	name := fmt.Sprintf("integration-%d", time.Now().UnixNano())
-	folder, err := client.CreateFolderWithResponse(ctx, genapi.CreateFolderJSONRequestBody{Name: name})
+	folder, err := client.CreateFolderWithResponse(ctx, genapi.CreateFolderJSONRequestBody{Name: pipelineName})
 	if err != nil {
 		t.Fatalf("create artifact folder: %v", err)
 	}
