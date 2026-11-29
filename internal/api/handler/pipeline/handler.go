@@ -15,6 +15,8 @@ const maxMultipartMemory = 32 << 20
 
 type PipelineService interface {
 	CreatePipeline(ctx context.Context, folderID *string, name string) (model.Pipeline, error)
+	ListPipelines(ctx context.Context, folderID *string) ([]model.Pipeline, error)
+	DeletePipeline(ctx context.Context, pipelineID string) error
 	GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error)
 	GetDraft(ctx context.Context, pipelineID string) (model.PipelineDraft, error)
 	SaveDraft(ctx context.Context, pipelineID string, draft model.PipelineDraft) error
@@ -27,6 +29,37 @@ type PipelineService interface {
 	DeleteRevision(ctx context.Context, pipelineID string, revision int32) error
 	UploadNodeContent(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error
 	GetNodeContent(ctx context.Context, pipelineID string, nodeID string) (model.NodeContent, string, error)
+}
+
+func (h *PipelineHandler) ListPipelines(ctx context.Context, req gen.ListPipelinesRequestObject) (gen.ListPipelinesResponseObject, error) {
+	pipelines, err := h.pipelineSvc.ListPipelines(ctx, req.Params.FolderId)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrInvalidPipeline):
+		return gen.ListPipelines400JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+	out := make([]gen.Pipeline, 0, len(pipelines))
+	for _, pipeline := range pipelines {
+		out = append(out, gen.Pipeline{
+			PipelineId: pipeline.PipelineID,
+			FolderId:   pipeline.FolderID,
+			Name:       pipeline.Name,
+			CreatedAt:  pipeline.CreatedAt,
+		})
+	}
+	return gen.ListPipelines200JSONResponse(out), nil
+}
+
+func (h *PipelineHandler) DeletePipeline(ctx context.Context, req gen.DeletePipelineRequestObject) (gen.DeletePipelineResponseObject, error) {
+	err := h.pipelineSvc.DeletePipeline(ctx, req.PipelineId)
+	switch {
+	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
+		return gen.DeletePipeline404JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+	return gen.DeletePipeline204Response{}, nil
 }
 
 func (h *PipelineHandler) CreatePipeline(ctx context.Context, req gen.CreatePipelineRequestObject) (gen.CreatePipelineResponseObject, error) {

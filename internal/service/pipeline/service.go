@@ -23,6 +23,8 @@ const (
 
 type PipelineStore interface {
 	CreatePipeline(ctx context.Context, id uuid.UUID, folderID *uuid.UUID, name string) (model.Pipeline, bool, error)
+	ListPipelines(ctx context.Context, folderID *string) ([]model.Pipeline, error)
+	DeletePipeline(ctx context.Context, pipelineID uuid.UUID) (bool, error)
 	GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error)
 	GetDraft(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error)
 	GetLatestRevision(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error)
@@ -90,6 +92,44 @@ func (s *PipelineService) CreatePipeline(ctx context.Context, folderID *string, 
 		return model.Pipeline{}, err
 	}
 	return pipeline, nil
+}
+
+func (s *PipelineService) DeletePipeline(ctx context.Context, pipelineID string) error {
+	id, err := parsePipelineID(pipelineID)
+	if err != nil {
+		return err
+	}
+	return s.tx.Do(ctx, func(ctx context.Context) error {
+		deleted, err := s.store.DeletePipeline(ctx, id)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		if !deleted {
+			return ErrPipelineNotFound
+		}
+		return nil
+	})
+}
+
+func (s *PipelineService) ListPipelines(ctx context.Context, folderID *string) ([]model.Pipeline, error) {
+	if folderID != nil {
+		if _, err := uuid.Parse(*folderID); err != nil {
+			return nil, ErrInvalidPipeline
+		}
+	}
+	var pipelines []model.Pipeline
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		pipelines, err = s.store.ListPipelines(ctx, folderID)
+		if err != nil {
+			return fromStoreError(err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return pipelines, nil
 }
 
 func (s *PipelineService) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {

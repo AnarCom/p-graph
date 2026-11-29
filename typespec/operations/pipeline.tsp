@@ -8,6 +8,16 @@ using TypeSpec.Http;
 using TypeSpec.OpenAPI;
 
 namespace apiserver {
+  /** Возвращает пайплайны указанной папки; без параметра — только корневые. */
+  @operationId("listPipelines")
+  @summary("Список пайплайнов")
+  @tag("Пайплайны")
+  @route("/pipelines")
+  @get
+  op listPipelines(
+    @query folderId?: string;
+  ): Pipeline[] | InvalidPipelineRequest;
+
   @error
   model InvalidPipelineRequest {
     @statusCode code: 400;
@@ -23,6 +33,14 @@ namespace apiserver {
   op createPipeline(
     @body body: { folderId?: string; name: string; };
   ): { @statusCode code: 201; @body pipeline: Pipeline; } | FolderNotFound | InvalidPipelineRequest;
+
+  /** Удаляет пайплайн и связанные с ним данные. */
+  @operationId("deletePipeline")
+  @summary("Удалить пайплайн")
+  @tag("Пайплайны")
+  @route("/pipelines/{pipelineId}")
+  @delete
+  op deletePipeline(@path pipelineId: string): { @statusCode code: 204; } | PipelineNotFound;
 
   @error
   model NodeCatalogNotFound {
@@ -183,7 +201,7 @@ namespace apiserver {
    */
   @operationId("listRevisions")
   @summary("Список ревизий")
-  @tag("Пайплайны")
+	@tag("Ревизии")
   @route("/pipelines/{pipelineId}/revisions")
   @get
   op listRevisions(
@@ -195,7 +213,7 @@ namespace apiserver {
    */
   @operationId("getLatestRevision")
   @summary("Последняя ревизия")
-  @tag("Пайплайны")
+	@tag("Ревизии")
   @route("/pipelines/{pipelineId}/revisions/latest")
   @get
   op getLatestRevision(
@@ -207,7 +225,7 @@ namespace apiserver {
    */
   @operationId("getRevision")
   @summary("Ревизия пайплайна")
-  @tag("Пайплайны")
+	@tag("Ревизии")
   @route("/pipelines/{pipelineId}/revisions/{revision}")
   @get
   op getRevision(
@@ -220,7 +238,7 @@ namespace apiserver {
    */
   @operationId("deleteRevision")
   @summary("Удалить ревизию")
-  @tag("Пайплайны")
+	@tag("Ревизии")
   @route("/pipelines/{pipelineId}/revisions/{revision}")
   @delete
   op deleteRevision(

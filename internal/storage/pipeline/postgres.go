@@ -51,6 +51,56 @@ func (s *PostgresStorage) CreatePipeline(ctx context.Context, id uuid.UUID, fold
 	return pipeline, true, nil
 }
 
+func (s *PostgresStorage) ListPipelines(ctx context.Context, folderID *string) ([]model.Pipeline, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := `SELECT id, folder_id, name, created_at FROM pipelines`
+	args := []any{}
+	if folderID != nil {
+		query += ` WHERE folder_id = $1`
+		args = append(args, *folderID)
+	} else {
+		query += ` WHERE folder_id IS NULL`
+	}
+	query += ` ORDER BY created_at DESC`
+	rows, err := conn.Query(ctx, query, args...)
+	if err != nil {
+		log.Printf("pipeline storage: list pipelines: %v", err)
+		return nil, fmt.Errorf("list pipelines: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+
+	pipelines := make([]model.Pipeline, 0)
+	for rows.Next() {
+		var pipeline model.Pipeline
+		if err := rows.Scan(&pipeline.PipelineID, &pipeline.FolderID, &pipeline.Name, &pipeline.CreatedAt); err != nil {
+			log.Printf("pipeline storage: scan pipeline: %v", err)
+			return nil, fmt.Errorf("list pipelines: %w", storage.ErrStorage)
+		}
+		pipelines = append(pipelines, pipeline)
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("pipeline storage: iterate pipelines: %v", err)
+		return nil, fmt.Errorf("list pipelines: %w", storage.ErrStorage)
+	}
+	return pipelines, nil
+}
+
+func (s *PostgresStorage) DeletePipeline(ctx context.Context, pipelineID uuid.UUID) (bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return false, err
+	}
+	tag, err := conn.Exec(ctx, `DELETE FROM pipelines WHERE id = $1`, pipelineID)
+	if err != nil {
+		log.Printf("pipeline storage: delete pipeline %s: %v", pipelineID, err)
+		return false, fmt.Errorf("delete pipeline: %w", storage.ErrStorage)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 func (s *PostgresStorage) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
