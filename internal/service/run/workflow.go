@@ -1,10 +1,12 @@
 package runSvc
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/AnarCom/p-graph/internal/model"
 )
@@ -18,7 +20,7 @@ const (
 )
 
 const (
-	pythonImage = "python:3.12-slim"
+	defaultPythonVersion = "3.12"
 
 	codePath         = "/code.py"
 	inputPathPrefix  = "/inputs/"
@@ -165,7 +167,11 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			if !ok {
 				return nil, fmt.Errorf("%w: %s", ErrNodeContentNotFound, node.ID)
 			}
-			templates = append(templates, pythonTemplate("node-"+taskName(node.ID), runID, node, sources))
+			template, err := pythonTemplate("node-"+taskName(node.ID), runID, node, sources)
+			if err != nil {
+				return nil, err
+			}
+			templates = append(templates, template)
 			tasks = append(tasks, dagTask{
 				Name:      taskName(node.ID),
 				Template:  "node-" + taskName(node.ID),
@@ -327,7 +333,16 @@ func runOutputKey(runID, nodeID, port string) string {
 	return fmt.Sprintf("runs/%s/%s/%s", runID, taskName(nodeID), port)
 }
 
-func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sources) workflowTemplate {
+func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sources) (workflowTemplate, error) {
+	image, err := pythonImage(node)
+	if err != nil {
+		return workflowTemplate{}, err
+	}
+	requirements, err := nodeRequirements(node)
+	if err != nil {
+		return workflowTemplate{}, err
+	}
+
 	inputs := templateIO{Artifacts: []workflowArtifact{{Name: "code", Path: codePath}}}
 	for _, port := range node.Inputs {
 		inputs.Artifacts = append(inputs.Artifacts, workflowArtifact{
@@ -348,11 +363,55 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 		Inputs:  &inputs,
 		Outputs: &outputs,
 		Container: &containerSpec{
-			Image:   pythonImage,
+			Image:   image,
 			Command: []string{"sh", "-c"},
-			Args:    []string{"mkdir -p " + outputPathPrefix + " && python " + codePath},
+			Args:    []string{pythonCommand(requirements)},
 		},
+	}, nil
+}
+
+func pythonImage(node model.PipelineNode) (string, error) {
+	version := defaultPythonVersion
+	if raw, ok := node.Config["pythonVersion"]; ok && raw != nil {
+		v, ok := raw.(string)
+		if !ok {
+			return "", fmt.Errorf("%w: node %q: pythonVersion must be a string", ErrInvalidPipeline, node.ID)
+		}
+		version = v
 	}
+	return "python:" + version + "-slim", nil
+}
+
+func nodeRequirements(node model.PipelineNode) ([]string, error) {
+	raw, ok := node.Config["requirements"]
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%w: node %q: requirements must be an array", ErrInvalidPipeline, node.ID)
+	}
+	requirements := make([]string, 0, len(items))
+	for _, item := range items {
+		requirement, ok := item.(string)
+		if !ok {
+			return nil, fmt.Errorf("%w: node %q: requirements must be strings", ErrInvalidPipeline, node.ID)
+		}
+		requirements = append(requirements, requirement)
+	}
+	return requirements, nil
+}
+
+func pythonCommand(requirements []string) string {
+	command := "mkdir -p " + outputPathPrefix + " && python " + codePath
+	if len(requirements) == 0 {
+		return command
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))
+	return "mkdir -p " + outputPathPrefix +
+		" && printf %s '" + encoded + "' | base64 -d > /requirements.txt" +
+		" && pip install --no-cache-dir -r /requirements.txt" +
+		" && python " + codePath
 }
 
 func consolePrintTemplate() workflowTemplate {

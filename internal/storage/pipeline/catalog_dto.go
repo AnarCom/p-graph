@@ -21,12 +21,17 @@ type outputPortDTO struct {
 	DataType string `json:"dataType"`
 }
 
+type configItemsDTO struct {
+	Type string `json:"type"`
+}
+
 type configPropertyDTO struct {
-	Type        string  `json:"type"`
-	Title       *string `json:"title"`
-	Description *string `json:"description"`
-	Default     any     `json:"default"`
-	Enum        []any   `json:"enum"`
+	Type        string          `json:"type"`
+	Title       *string         `json:"title"`
+	Description *string         `json:"description"`
+	Default     any             `json:"default"`
+	Enum        []any           `json:"enum"`
+	Items       *configItemsDTO `json:"items"`
 }
 
 type configSchemaDTO struct {
@@ -123,11 +128,16 @@ func (c configSchemaDTO) toModel() model.ConfigSchema {
 }
 
 func (c configPropertyDTO) toModel() model.ConfigPropertySchema {
+	var items *model.ConfigItemsSchema
+	if c.Items != nil {
+		items = &model.ConfigItemsSchema{Type: model.ConfigValueType(c.Items.Type)}
+	}
 	return model.ConfigPropertySchema{
 		Type:        model.ConfigValueType(c.Type),
 		Title:       c.Title,
 		Description: c.Description,
 		Default:     c.Default,
 		Enum:        c.Enum,
+		Items:       items,
 	}
 }

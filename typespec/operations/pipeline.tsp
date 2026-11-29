@@ -50,6 +50,13 @@ namespace apiserver {
     message: string;
   }
 
+  @error
+  model InvalidDraft {
+    @statusCode code: 400;
+    message: string;
+    issues: ValidationIssue[];
+  }
+
   /**
    * Загружает контент узла (multipart: .py для builtin.python, .txt для builtin.text-input).
    */
@@ -117,7 +124,7 @@ namespace apiserver {
   op saveDraft(
     @path pipelineId: string;
     @body draft: PipelineDraft;
-  ): void | PipelineNotFound | DraftConflict;
+  ): void | PipelineNotFound | DraftConflict | InvalidDraft;
 
   /**
    * Удаляет черновик и возвращает последнюю опубликованную ревизию.

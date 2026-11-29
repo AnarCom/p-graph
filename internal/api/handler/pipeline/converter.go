@@ -5,6 +5,7 @@ import (
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
 	"github.com/AnarCom/p-graph/internal/model"
+	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
 )
 
 func nodeCatalogToGen(c model.NodeCatalog) (gen.NodeCatalog, error) {
@@ -142,7 +143,15 @@ func configPropertyToGen(p model.ConfigPropertySchema) (gen.ConfigPropertySchema
 		Description: p.Description,
 		Default:     def,
 		Enum:        enum,
+		Items:       itemsToGen(p.Items),
 	}, nil
+}
+
+func itemsToGen(items *model.ConfigItemsSchema) *gen.ConfigItemsSchema {
+	if items == nil {
+		return nil
+	}
+	return &gen.ConfigItemsSchema{Type: gen.ConfigValueType(items.Type)}
 }
 
 func configValueToGen(v any) (gen.ConfigPropertySchema_Default, error) {
@@ -150,14 +159,26 @@ func configValueToGen(v any) (gen.ConfigPropertySchema_Default, error) {
 	switch t := v.(type) {
 	case string:
 		return u, u.FromConfigPropertySchemaDefault0(t)
-	case float64:
-		return u, u.FromConfigPropertySchemaDefault1(float32(t))
-	case float32:
+	case []string:
 		return u, u.FromConfigPropertySchemaDefault1(t)
-	case int:
-		return u, u.FromConfigPropertySchemaDefault1(float32(t))
-	case bool:
+	case []any:
+		items := make([]string, 0, len(t))
+		for _, item := range t {
+			s, ok := item.(string)
+			if !ok {
+				return u, fmt.Errorf("unsupported value type %T", item)
+			}
+			items = append(items, s)
+		}
+		return u, u.FromConfigPropertySchemaDefault1(items)
+	case float64:
+		return u, u.FromConfigPropertySchemaDefault2(float32(t))
+	case float32:
 		return u, u.FromConfigPropertySchemaDefault2(t)
+	case int:
+		return u, u.FromConfigPropertySchemaDefault2(float32(t))
+	case bool:
+		return u, u.FromConfigPropertySchemaDefault3(t)
 	default:
 		return u, fmt.Errorf("unsupported value type %T", v)
 	}
@@ -262,6 +283,28 @@ func positionToGen(p *model.Position) *gen.Position {
 		return nil
 	}
 	return &gen.Position{X: p.X, Y: p.Y}
+}
+
+func invalidDraftToGen(err *pipelineSvc.InvalidDraftError) gen.InvalidDraft {
+	issues := make([]gen.ValidationIssue, 0, len(err.Issues))
+	for _, issue := range err.Issues {
+		nodeID := issue.Location.NodeID
+		edgeID := issue.Location.EdgeID
+		port := issue.Location.Port
+		configPath := issue.Location.ConfigPath
+		issues = append(issues, gen.ValidationIssue{
+			Code:    issue.Code,
+			Message: issue.Message,
+			Location: gen.ValidationLocation{
+				Kind:       gen.ValidationLocationKind(issue.Location.Kind),
+				NodeId:     nodeID,
+				EdgeId:     edgeID,
+				Port:       port,
+				ConfigPath: configPath,
+			},
+		})
+	}
+	return gen.InvalidDraft{Message: err.Error(), Issues: issues}
 }
 
 func publishDraftNotFound(body any) gen.PublishDraft404JSONResponse {

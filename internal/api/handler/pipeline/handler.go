@@ -84,7 +84,10 @@ func (h *PipelineHandler) SaveDraft(ctx context.Context, req gen.SaveDraftReques
 	}
 
 	err = h.pipelineSvc.SaveDraft(ctx, req.PipelineId, draft)
+	var invalidDraft *pipelineSvc.InvalidDraftError
 	switch {
+	case errors.As(err, &invalidDraft):
+		return gen.SaveDraft400JSONResponse(invalidDraftToGen(invalidDraft)), nil
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
 		return gen.SaveDraft404JSONResponse{Message: err.Error()}, nil
 	case errors.Is(err, pipelineSvc.ErrDraftConflict):

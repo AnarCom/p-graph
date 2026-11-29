@@ -48,14 +48,15 @@ type ObjectStorage interface {
 }
 
 type PipelineService struct {
-	store PipelineStore
-	tx    Transactor
-	code  ObjectStorage
-	input ObjectStorage
+	store     PipelineStore
+	tx        Transactor
+	code      ObjectStorage
+	input     ObjectStorage
+	validator *draftValidator
 }
 
 func NewPipelineService(store PipelineStore, tx Transactor, code, input ObjectStorage) *PipelineService {
-	return &PipelineService{store: store, tx: tx, code: code, input: input}
+	return &PipelineService{store: store, tx: tx, code: code, input: input, validator: newDraftValidator()}
 }
 
 func (s *PipelineService) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {
@@ -127,11 +128,37 @@ func (s *PipelineService) SaveDraft(ctx context.Context, pipelineID string, draf
 			return ErrDraftConflict
 		}
 
+		if err := s.validateDefinition(ctx, draft.Definition); err != nil {
+			return err
+		}
+
 		if err := s.store.UpsertDraft(ctx, id, draft); err != nil {
 			return fromStoreError(err)
 		}
 		return nil
 	})
+}
+
+func (s *PipelineService) validateDefinition(ctx context.Context, def model.PipelineDefinition) error {
+	catalogVersion := def.NodeCatalogVersion
+	catalog, err := s.store.GetNodeCatalog(ctx, &catalogVersion)
+	if err != nil {
+		if errors.Is(fromStoreError(err), ErrNodeCatalogNotFound) {
+			return &InvalidDraftError{Issues: []model.ValidationIssue{{
+				Code:    "NODE_CATALOG_NOT_FOUND",
+				Message: fmt.Sprintf("Неизвестная версия каталога узлов: %s", catalogVersion),
+				Location: model.ValidationLocation{
+					Kind: model.ValidationLocationGraph,
+				},
+			}}}
+		}
+		return fromStoreError(err)
+	}
+
+	if issues := s.validator.validateDefinition(def, catalog); len(issues) > 0 {
+		return &InvalidDraftError{Issues: issues}
+	}
+	return nil
 }
 
 func (s *PipelineService) ResetDraft(ctx context.Context, pipelineID string) (model.PipelineDraft, error) {
@@ -208,7 +235,7 @@ func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string) 
 	var result model.ValidationResult
 
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		_, ok, err := s.store.GetDraft(ctx, id)
+		draft, ok, err := s.store.GetDraft(ctx, id)
 		if err != nil {
 			return fromStoreError(err)
 		}
@@ -216,7 +243,29 @@ func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string) 
 			return ErrDraftNotFound
 		}
 
-		result = model.ValidationResult{Valid: true}
+		result = model.ValidationResult{Valid: true, Issues: []model.ValidationIssue{}}
+
+		catalogVersion := draft.Definition.NodeCatalogVersion
+		catalog, err := s.store.GetNodeCatalog(ctx, &catalogVersion)
+		if err != nil {
+			if errors.Is(fromStoreError(err), ErrNodeCatalogNotFound) {
+				result.Valid = false
+				result.Issues = append(result.Issues, model.ValidationIssue{
+					Code:    "NODE_CATALOG_NOT_FOUND",
+					Message: fmt.Sprintf("Неизвестная версия каталога узлов: %s", catalogVersion),
+					Location: model.ValidationLocation{
+						Kind: model.ValidationLocationGraph,
+					},
+				})
+				return nil
+			}
+			return fromStoreError(err)
+		}
+
+		if issues := s.validator.validateDefinition(draft.Definition, catalog); len(issues) > 0 {
+			result.Valid = false
+			result.Issues = issues
+		}
 		return nil
 	})
 	if err != nil {

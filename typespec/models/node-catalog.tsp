@@ -27,14 +27,20 @@ namespace apiserver {
     "number",
     "integer",
     "boolean",
+    "array",
+  }
+
+  model ConfigItemsSchema {
+    type: ConfigValueType;
   }
 
   model ConfigPropertySchema {
     type: ConfigValueType;
     title?: string;
     description?: string;
-    default?: string | numeric | boolean;
+    default?: string | string[] | numeric | boolean;
     "enum"?: (string | numeric | boolean)[];
+    items?: ConfigItemsSchema;
   }
 
   model ConfigSchema {

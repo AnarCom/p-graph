@@ -38,7 +38,20 @@ INSERT INTO node_types (type, version, title, description, category, status, inp
     '{
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {},
+        "properties": {
+            "pythonVersion": {
+                "type": "string",
+                "title": "Версия Python",
+                "enum": ["3.12", "3.13", "3.14"],
+                "default": "3.12"
+            },
+            "requirements": {
+                "type": "array",
+                "items": {"type": "string"},
+                "title": "Зависимости Python",
+                "default": []
+            }
+        },
         "additionalProperties": false
     }'::jsonb
 ),

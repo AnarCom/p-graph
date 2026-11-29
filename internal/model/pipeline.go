@@ -15,6 +15,7 @@ const (
 	ConfigValueTypeNumber  ConfigValueType = "number"
 	ConfigValueTypeInteger ConfigValueType = "integer"
 	ConfigValueTypeBoolean ConfigValueType = "boolean"
+	ConfigValueTypeArray   ConfigValueType = "array"
 )
 
 type ValidationLocationKind string
@@ -59,19 +60,24 @@ type OutputPortDefinition struct {
 }
 
 type ConfigSchema struct {
-	Schema               *string
-	Type                 string
-	Properties           map[string]ConfigPropertySchema
-	Required             []string
-	AdditionalProperties *bool
+	Schema               *string                         `json:"$schema,omitempty"`
+	Type                 string                          `json:"type"`
+	Properties           map[string]ConfigPropertySchema `json:"properties"`
+	Required             []string                        `json:"required,omitempty"`
+	AdditionalProperties *bool                           `json:"additionalProperties,omitempty"`
 }
 
 type ConfigPropertySchema struct {
-	Type        ConfigValueType
-	Title       *string
-	Description *string
-	Default     any
-	Enum        []any
+	Type        ConfigValueType    `json:"type"`
+	Title       *string            `json:"title,omitempty"`
+	Description *string            `json:"description,omitempty"`
+	Default     any                `json:"default,omitempty"`
+	Enum        []any              `json:"enum,omitempty"`
+	Items       *ConfigItemsSchema `json:"items,omitempty"`
+}
+
+type ConfigItemsSchema struct {
+	Type ConfigValueType `json:"type"`
 }
 
 type PipelineDraft struct {
