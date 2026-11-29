@@ -1,0 +1,11 @@
+package: genapi
+
+generate:
+  models: true
+  client: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
+
+output-options:
+  response-type-suffix: ClientResponse

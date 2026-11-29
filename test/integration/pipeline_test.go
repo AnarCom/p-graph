@@ -1,0 +1,272 @@
+package integration
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	genapi "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
+)
+
+const (
+	pythonNodeID = "python-transform"
+	pythonPort   = "result"
+	endPort      = "in"
+)
+
+func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
+	baseURL := strings.TrimRight(os.Getenv("PGRAPH_API_BASE_URL"), "/")
+	pipelineID := os.Getenv("PGRAPH_PIPELINE_ID")
+	if baseURL == "" || pipelineID == "" {
+		t.Fatal("set PGRAPH_API_BASE_URL and PGRAPH_PIPELINE_ID to run against a cluster")
+	}
+
+	client, err := genapi.NewClientWithResponses(baseURL)
+	if err != nil {
+		t.Fatalf("create API client: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout())
+	defer cancel()
+
+	latest, err := client.GetLatestRevisionWithResponse(ctx, pipelineID)
+	if err != nil {
+		t.Fatalf("get latest pipeline revision: %v", err)
+	}
+	var baseRevision *int64
+	switch latest.StatusCode() {
+	case http.StatusOK:
+		if latest.JSON200 == nil {
+			t.Fatalf("get latest pipeline revision: empty response body")
+		}
+		revision := int64(latest.JSON200.Revision)
+		baseRevision = &revision
+	case http.StatusNotFound:
+		// A newly created pipeline can have no published revision yet.
+	default:
+		t.Fatalf("get latest pipeline revision: status %d, body %s", latest.StatusCode(), latest.GetBody())
+	}
+
+	draft := genapi.PipelineDraft{
+		BaseRevision: baseRevision,
+		Definition: genapi.PipelineDefinition{
+			SchemaVersion:      "0.1",
+			NodeCatalogVersion: "0.1",
+			Inputs: map[string]genapi.PipelineInput{
+				"sourceFile": {Type: "artifact.file", Title: "Input file", Required: true},
+			},
+			Nodes: []genapi.PipelineNode{
+				{Id: "input-file", Type: "builtin.file-input", TypeVersion: 1, Config: map[string]interface{}{"inputName": "sourceFile"}},
+				{
+					Id: pythonNodeID, Type: "builtin.python", TypeVersion: 1,
+					Config:  map[string]interface{}{},
+					Inputs:  ptr([]genapi.InputPortDefinition{{Name: "file", Title: "File", DataType: "artifact.file", MinConnections: ptr(int32(1)), MaxConnections: ptr(int32(1))}}),
+					Outputs: ptr([]genapi.OutputPortDefinition{{Name: pythonPort, Title: "Result file", DataType: "artifact.file"}}),
+				},
+				{Id: "end", Type: "builtin.end", TypeVersion: 1, Config: map[string]interface{}{}, Inputs: ptr([]genapi.InputPortDefinition{{Name: endPort, Title: "Input", DataType: "any", MinConnections: ptr(int32(1)), MaxConnections: ptr(int32(1))}})},
+			},
+			Edges: []genapi.PipelineEdge{
+				{Id: "edge-input-python", Source: genapi.EdgeEndpoint{NodeId: "input-file", Port: "file"}, Target: genapi.EdgeEndpoint{NodeId: pythonNodeID, Port: "file"}},
+				{Id: "edge-python-end", Source: genapi.EdgeEndpoint{NodeId: pythonNodeID, Port: pythonPort}, Target: genapi.EdgeEndpoint{NodeId: "end", Port: endPort}},
+			},
+		},
+	}
+
+	saveDraft, err := client.SaveDraftWithResponse(ctx, pipelineID, draft)
+	if err != nil {
+		t.Fatalf("save pipeline draft: %v", err)
+	}
+	if saveDraft.StatusCode() != http.StatusNoContent {
+		t.Fatalf("save pipeline draft: status %d, body %s", saveDraft.StatusCode(), saveDraft.GetBody())
+	}
+
+	code := "print('script running')\n" +
+		"with open('/inputs/file', encoding='utf-8') as source:\n" +
+		"    text = source.read()\n" +
+		"with open('/outputs/result', 'w', encoding='utf-8') as output:\n" +
+		"    output.write(text.upper())\n"
+	scriptResponse, err := uploadNodeScript(ctx, client, pipelineID, code)
+	if err != nil {
+		t.Fatalf("upload Python code: %v", err)
+	}
+	if scriptResponse.StatusCode() != http.StatusNoContent {
+		t.Fatalf("upload Python code: status %d, body %s", scriptResponse.StatusCode(), scriptResponse.GetBody())
+	}
+
+	validation, err := client.ValidateDraftWithResponse(ctx, pipelineID)
+	if err != nil {
+		t.Fatalf("validate pipeline draft: %v", err)
+	}
+	if validation.StatusCode() != http.StatusOK || validation.JSON200 == nil || !validation.JSON200.Valid {
+		t.Fatalf("pipeline draft is invalid: status %d, result %+v", validation.StatusCode(), validation.JSON200)
+	}
+
+	published, err := client.PublishDraftWithResponse(ctx, pipelineID)
+	if err != nil {
+		t.Fatalf("publish pipeline draft: %v", err)
+	}
+	if published.StatusCode() != http.StatusOK || published.JSON200 == nil {
+		t.Fatalf("publish pipeline draft: status %d, body %s", published.StatusCode(), published.GetBody())
+	}
+
+	name := fmt.Sprintf("integration-%d", time.Now().UnixNano())
+	folder, err := client.CreateFolderWithResponse(ctx, genapi.CreateFolderJSONRequestBody{Name: name})
+	if err != nil {
+		t.Fatalf("create artifact folder: %v", err)
+	}
+	if folder.StatusCode() != http.StatusOK || folder.JSON200 == nil {
+		t.Fatalf("create artifact folder: status %d, body %s", folder.StatusCode(), folder.GetBody())
+	}
+	folderID := folder.JSON200.FolderId
+	var artifactID string
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cleanupCancel()
+		if artifactID != "" {
+			response, cleanupErr := client.DeleteArtifactWithResponse(cleanupCtx, artifactID)
+			if cleanupErr != nil || response.StatusCode() != http.StatusNoContent {
+				t.Errorf("cleanup artifact %s: response=%v error=%v", artifactID, response, cleanupErr)
+			}
+		}
+		response, cleanupErr := client.DeleteFolderWithResponse(cleanupCtx, folderID)
+		if cleanupErr != nil || response.StatusCode() != http.StatusNoContent {
+			t.Errorf("cleanup folder %s: response=%v error=%v", folderID, response, cleanupErr)
+		}
+	})
+
+	artifactResponse, err := uploadArtifact(ctx, client, folderID)
+	if err != nil {
+		t.Fatalf("upload input artifact: %v", err)
+	}
+	if artifactResponse.StatusCode() != http.StatusOK || artifactResponse.JSON200 == nil {
+		t.Fatalf("upload input artifact: status %d, body %s", artifactResponse.StatusCode(), artifactResponse.GetBody())
+	}
+	artifactID = artifactResponse.JSON200.ArtifactId
+	inputDownload, err := client.DownloadArtifactWithResponse(ctx, artifactID)
+	if err != nil {
+		t.Fatalf("download uploaded input artifact: %v", err)
+	}
+	if inputDownload.StatusCode() != http.StatusOK || string(inputDownload.Body) != "hello world" {
+		t.Fatalf("uploaded input artifact: status %d, content %q; want hello world", inputDownload.StatusCode(), string(inputDownload.Body))
+	}
+
+	inputs := map[string]string{"sourceFile": artifactID}
+	runResponse, err := client.RunPipelineWithResponse(ctx, pipelineID, genapi.RunPipelineJSONRequestBody{Revision: published.JSON200.Revision, Inputs: &inputs})
+	if err != nil {
+		t.Fatalf("start pipeline run: %v", err)
+	}
+	if runResponse.StatusCode() != http.StatusOK || runResponse.JSON200 == nil {
+		t.Fatalf("start pipeline run: status %d, body %s", runResponse.StatusCode(), runResponse.GetBody())
+	}
+	runID := runResponse.JSON200.RunId
+	if runResponse.JSON200.Status != genapi.RunStatus("Pending") {
+		t.Fatalf("new run status = %q, want Pending", runResponse.JSON200.Status)
+	}
+
+	var outputs *genapi.RunOutputs
+	for {
+		response, requestErr := client.GetRunOutputsWithResponse(ctx, runID)
+		if requestErr != nil {
+			t.Fatalf("get run status: %v", requestErr)
+		}
+		if response.StatusCode() != http.StatusOK || response.JSON200 == nil {
+			t.Fatalf("get run status: status %d, body %s", response.StatusCode(), response.GetBody())
+		}
+		outputs = response.JSON200
+		switch outputs.Status {
+		case "Succeeded":
+			goto completed
+		case "Failed", "Cancelled", "Error":
+			t.Fatalf("pipeline run %s ended with status %q", runID, outputs.Status)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for run %s; last status %q", runID, outputs.Status)
+		case <-time.After(2 * time.Second):
+		}
+	}
+
+completed:
+	portStatus := ""
+	for _, output := range outputs.Outputs {
+		if output.Port == endPort {
+			portStatus = output.Status
+			break
+		}
+	}
+	if portStatus != "Succeeded" {
+		t.Fatalf("end port %q status = %q, want Succeeded (outputs: %+v)", endPort, portStatus, outputs.Outputs)
+	}
+
+	logs, err := client.GetNodeLogsWithResponse(ctx, runID, pythonNodeID)
+	if err != nil {
+		t.Fatalf("get Python node logs: %v", err)
+	}
+	if logs.StatusCode() != http.StatusOK || !strings.Contains(string(logs.Body), "script running") {
+		t.Fatalf("Python node log does not contain script output: status %d, body %q", logs.StatusCode(), string(logs.Body))
+	}
+
+	result, err := client.DownloadRunOutputWithResponse(ctx, runID, endPort)
+	if err != nil {
+		t.Fatalf("download pipeline output: %v", err)
+	}
+	if result.StatusCode() != http.StatusOK || string(result.Body) != "HELLO WORLD" {
+		t.Fatalf("pipeline output: status %d, content %q; want HELLO WORLD", result.StatusCode(), string(result.Body))
+	}
+}
+
+func uploadArtifact(ctx context.Context, client *genapi.ClientWithResponses, folderID string) (*genapi.UploadArtifactClientResponse, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", `form-data; name="file"; filename="hello.txt"`)
+	header.Set("Content-Type", "text/plain")
+	part, err := writer.CreatePart(header)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := part.Write([]byte("hello world")); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	return client.UploadArtifactWithBodyWithResponse(ctx, &genapi.UploadArtifactParams{FolderId: &folderID}, writer.FormDataContentType(), &body)
+}
+
+func uploadNodeScript(ctx context.Context, client *genapi.ClientWithResponses, pipelineID, content string) (*genapi.UploadNodeContentClientResponse, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", `form-data; name="file"; filename="script.py"`)
+	header.Set("Content-Type", "text/x-python")
+	part, err := writer.CreatePart(header)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := part.Write([]byte(content)); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	return client.UploadNodeContentWithBodyWithResponse(ctx, pipelineID, pythonNodeID, writer.FormDataContentType(), &body)
+}
+
+func integrationTimeout() time.Duration {
+	if raw := os.Getenv("PGRAPH_INTEGRATION_TIMEOUT"); raw != "" {
+		if timeout, err := time.ParseDuration(raw); err == nil && timeout > 0 {
+			return timeout
+		}
+	}
+	return 5 * time.Minute
+}
+
+func ptr[T any](value T) *T { return &value }

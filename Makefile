@@ -5,8 +5,9 @@ spec-gen:
 	npx --prefix ./typespec --no-install tsp compile ./typespec
 
 api-gen:
-	go tool oapi-codegen --config api/oapi-codegen.yaml -o internal/api/gen/apiserver/apiserver.gen.go api/openapi-apiserver.yaml
-	go tool oapi-codegen --config api/oapi-codegen.yaml -o internal/api/gen/scheduler/scheduler.gen.go api/openapi-scheduler.yaml
+	rm -f internal/api/gen/apiserver/models.gen.go internal/api/gen/apiserver/server.gen.go internal/api/gen/apiserver/client.gen.go
+	go tool oapi-codegen --config api/oapi-codegen-apiserver.yaml -o internal/api/gen/apiserver/apiserver.gen.go api/openapi-apiserver.yaml
+	go tool oapi-codegen --config api/oapi-codegen-scheduler.yaml -o internal/api/gen/scheduler/scheduler.gen.go api/openapi-scheduler.yaml
 
 api: spec-gen api-gen
 
@@ -35,6 +36,6 @@ db-reset:
 
 test:
 	mkdir -p coverage
-	go test -v -coverpkg=./... -coverprofile=coverage/cover.out -count=1 ./...
+	set -a; . ./.env.test; set +a; go test -v -coverpkg=./... -coverprofile=coverage/cover.out -count=1 ./...
 	grep -v '\.gen\.go:' coverage/cover.out > coverage/cover.filtered.out
 	go tool cover -func coverage/cover.filtered.out | tail -1
