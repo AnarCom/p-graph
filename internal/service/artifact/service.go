@@ -30,6 +30,7 @@ type Transactor interface {
 
 type ObjectStorage interface {
 	Put(ctx context.Context, key, contentType string, r io.Reader, size int64) error
+	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Remove(ctx context.Context, key string) error
 }
 
@@ -169,6 +170,34 @@ func (s *ArtifactService) Get(ctx context.Context, artifactID string) (model.Art
 		return model.Artifact{}, ErrArtifactNotFound
 	}
 	return artifact, nil
+}
+
+func (s *ArtifactService) Download(ctx context.Context, artifactID string) (io.ReadCloser, model.Artifact, error) {
+	id, err := uuid.Parse(artifactID)
+	if err != nil {
+		return nil, model.Artifact{}, ErrArtifactNotFound
+	}
+
+	var artifact model.Artifact
+	var found bool
+
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		artifact, found, err = s.store.GetArtifact(ctx, id)
+		return err
+	})
+	if err != nil {
+		return nil, model.Artifact{}, err
+	}
+	if !found {
+		return nil, model.Artifact{}, ErrArtifactNotFound
+	}
+
+	body, err := s.s3.Get(ctx, artifact.S3Key)
+	if err != nil {
+		return nil, model.Artifact{}, err
+	}
+	return body, artifact, nil
 }
 
 func (s *ArtifactService) Delete(ctx context.Context, artifactID string) error {

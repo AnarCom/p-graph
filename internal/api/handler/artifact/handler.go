@@ -3,6 +3,7 @@ package artifactHandler
 import (
 	"context"
 	"errors"
+	"io"
 	"mime/multipart"
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
@@ -15,6 +16,7 @@ type ArtifactService interface {
 	List(ctx context.Context, folderID *string) ([]model.Artifact, error)
 	Move(ctx context.Context, artifactID string, folderID *string) (model.Artifact, error)
 	Get(ctx context.Context, artifactID string) (model.Artifact, error)
+	Download(ctx context.Context, artifactID string) (io.ReadCloser, model.Artifact, error)
 	Delete(ctx context.Context, artifactID string) error
 }
 
@@ -99,6 +101,21 @@ func (h *ArtifactHandler) GetArtifact(ctx context.Context, req gen.GetArtifactRe
 	}
 
 	return gen.GetArtifact200JSONResponse(artifactToGen(artifact)), nil
+}
+
+func (h *ArtifactHandler) DownloadArtifact(ctx context.Context, req gen.DownloadArtifactRequestObject) (gen.DownloadArtifactResponseObject, error) {
+	body, artifact, err := h.artifactSvc.Download(ctx, req.ArtifactId)
+	switch {
+	case errors.Is(err, artifactSvc.ErrArtifactNotFound):
+		return gen.DownloadArtifact404JSONResponse{Message: err.Error()}, nil
+	case err != nil:
+		return nil, err
+	}
+
+	return gen.DownloadArtifact200ApplicationoctetStreamResponse{
+		Body:          body,
+		ContentLength: artifact.Size,
+	}, nil
 }
 
 func (h *ArtifactHandler) DeleteArtifact(ctx context.Context, req gen.DeleteArtifactRequestObject) (gen.DeleteArtifactResponseObject, error) {

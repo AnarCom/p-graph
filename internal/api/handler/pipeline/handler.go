@@ -21,10 +21,9 @@ type PipelineService interface {
 	PublishDraft(ctx context.Context, pipelineID string) (int32, error)
 	ValidateDraft(ctx context.Context, pipelineID string) (model.ValidationResult, error)
 	ListRevisions(ctx context.Context, pipelineID string) ([]int32, error)
-	GetLatestRevision(ctx context.Context, pipelineID string) (model.PipelineDraft, error)
-	GetRevision(ctx context.Context, pipelineID string, revision int32) (model.PipelineDraft, error)
+	GetLatestRevision(ctx context.Context, pipelineID string) (model.PipelineDraft, map[string]string, error)
+	GetRevision(ctx context.Context, pipelineID string, revision int32) (model.PipelineDraft, map[string]string, error)
 	DeleteRevision(ctx context.Context, pipelineID string, revision int32) error
-	GetRevisionInputs(ctx context.Context, pipelineID string, revision int32) (map[string]string, error)
 	UploadNodeContent(ctx context.Context, pipelineID string, nodeID string, fh *multipart.FileHeader) error
 	GetNodeContent(ctx context.Context, pipelineID string, nodeID string) (model.NodeContent, string, error)
 }
@@ -127,23 +126,8 @@ func (h *PipelineHandler) PublishDraft(ctx context.Context, req gen.PublishDraft
 	}
 
 	return gen.PublishDraft200JSONResponse(gen.PublishedPipeline{
-		PipelineId: req.PipelineId,
-		Revision:   revision,
+		Revision: revision,
 	}), nil
-}
-
-func (h *PipelineHandler) GetRevisionInputs(ctx context.Context, req gen.GetRevisionInputsRequestObject) (gen.GetRevisionInputsResponseObject, error) {
-	inputs, err := h.pipelineSvc.GetRevisionInputs(ctx, req.PipelineId, req.Revision)
-	switch {
-	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
-		return getRevisionInputsNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
-	case errors.Is(err, pipelineSvc.ErrRevisionNotFound):
-		return getRevisionInputsNotFound(gen.RevisionNotFound{Message: err.Error()}), nil
-	case err != nil:
-		return nil, err
-	}
-
-	return gen.GetRevisionInputs200JSONResponse(gen.RevisionInputs{Inputs: inputs}), nil
 }
 
 func (h *PipelineHandler) UploadNodeContent(ctx context.Context, req gen.UploadNodeContentRequestObject) (gen.UploadNodeContentResponseObject, error) {
@@ -219,7 +203,7 @@ func (h *PipelineHandler) ListRevisions(ctx context.Context, req gen.ListRevisio
 }
 
 func (h *PipelineHandler) GetLatestRevision(ctx context.Context, req gen.GetLatestRevisionRequestObject) (gen.GetLatestRevisionResponseObject, error) {
-	draft, err := h.pipelineSvc.GetLatestRevision(ctx, req.PipelineId)
+	draft, inputs, err := h.pipelineSvc.GetLatestRevision(ctx, req.PipelineId)
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
 		return getLatestRevisionNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
@@ -229,7 +213,7 @@ func (h *PipelineHandler) GetLatestRevision(ctx context.Context, req gen.GetLate
 		return nil, err
 	}
 
-	revision, err := revisionToGen(draft)
+	revision, err := revisionToGen(draft, inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +221,7 @@ func (h *PipelineHandler) GetLatestRevision(ctx context.Context, req gen.GetLate
 }
 
 func (h *PipelineHandler) GetRevision(ctx context.Context, req gen.GetRevisionRequestObject) (gen.GetRevisionResponseObject, error) {
-	draft, err := h.pipelineSvc.GetRevision(ctx, req.PipelineId, req.Revision)
+	draft, inputs, err := h.pipelineSvc.GetRevision(ctx, req.PipelineId, req.Revision)
 	switch {
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
 		return getRevisionNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
@@ -247,7 +231,7 @@ func (h *PipelineHandler) GetRevision(ctx context.Context, req gen.GetRevisionRe
 		return nil, err
 	}
 
-	revision, err := revisionToGen(draft)
+	revision, err := revisionToGen(draft, inputs)
 	if err != nil {
 		return nil, err
 	}

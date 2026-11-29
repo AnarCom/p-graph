@@ -70,6 +70,22 @@ namespace apiserver {
   ): Artifact | ArtifactNotFound;
 
   /**
+   * Отдаёт файл артефакта из хранилища.
+   */
+  @operationId("downloadArtifact")
+  @summary("Скачать артефакт")
+  @tag("Артефакты")
+  @route("/artifacts/{artifactId}/content")
+  @get
+  op downloadArtifact(
+    @path artifactId: string;
+  ): {
+    @statusCode code: 200;
+    @header `content-type`: "application/octet-stream";
+    @body content: string;
+  } | ArtifactNotFound;
+
+  /**
    * Удаляет артефакт и файл из хранилища.
    */
   @operationId("deleteArtifact")

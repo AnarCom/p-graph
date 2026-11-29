@@ -67,10 +67,9 @@ func (h *StubPipelineHandler) ResetDraft(context.Context, gen.ResetDraftRequestO
 	return gen.ResetDraft200JSONResponse(h.sampleDraft), nil
 }
 
-func (h *StubPipelineHandler) PublishDraft(_ context.Context, req gen.PublishDraftRequestObject) (gen.PublishDraftResponseObject, error) {
+func (h *StubPipelineHandler) PublishDraft(_ context.Context, _ gen.PublishDraftRequestObject) (gen.PublishDraftResponseObject, error) {
 	return gen.PublishDraft200JSONResponse(gen.PublishedPipeline{
-		PipelineId: req.PipelineId,
-		Revision:   1,
+		Revision: 1,
 	}), nil
 }
 

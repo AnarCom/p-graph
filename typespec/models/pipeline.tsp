@@ -58,23 +58,18 @@ namespace apiserver {
   }
 
   model PipelineDraft {
-    pipelineId: string;
     baseRevision: int64 | null;
     definition: PipelineDefinition;
   }
 
   model PublishedPipeline {
-    pipelineId: string;
     revision: int32;
-  }
-
-  model RevisionInputs {
-    inputs: Record<string>;
   }
 
   model Revision {
     revision: int32;
     definition: PipelineDefinition;
+    inputs: Record<string>;
   }
 
   model Revisions {

@@ -208,7 +208,6 @@ func pipelineDraftToGen(d model.PipelineDraft) (gen.PipelineDraft, error) {
 		return gen.PipelineDraft{}, err
 	}
 	return gen.PipelineDraft{
-		PipelineId:   d.PipelineID,
 		BaseRevision: d.BaseRevision,
 		Definition:   definition,
 	}, nil
@@ -342,7 +341,6 @@ func pipelineDraftFromGen(d gen.PipelineDraft) (model.PipelineDraft, error) {
 		return model.PipelineDraft{}, err
 	}
 	return model.PipelineDraft{
-		PipelineID:   d.PipelineId,
 		BaseRevision: d.BaseRevision,
 		Definition:   definition,
 	}, nil
@@ -411,7 +409,7 @@ func positionFromGen(p *gen.Position) *model.Position {
 	return &model.Position{X: p.X, Y: p.Y}
 }
 
-func revisionToGen(draft model.PipelineDraft) (gen.Revision, error) {
+func revisionToGen(draft model.PipelineDraft, inputs map[string]string) (gen.Revision, error) {
 	definition, err := pipelineDefinitionToGen(draft.Definition)
 	if err != nil {
 		return gen.Revision{}, err
@@ -421,9 +419,13 @@ func revisionToGen(draft model.PipelineDraft) (gen.Revision, error) {
 	if draft.BaseRevision != nil {
 		revision = int32(*draft.BaseRevision)
 	}
+	if inputs == nil {
+		inputs = map[string]string{}
+	}
 	return gen.Revision{
 		Revision:   revision,
 		Definition: definition,
+		Inputs:     inputs,
 	}, nil
 }
 
@@ -451,17 +453,6 @@ func getRevisionNotFound(body any) gen.GetRevision404JSONResponse {
 
 func deleteRevisionNotFound(body any) gen.DeleteRevision404JSONResponse {
 	var resp gen.DeleteRevision404JSONResponse
-	switch v := body.(type) {
-	case gen.PipelineNotFound:
-		_ = resp.FromPipelineNotFound(v)
-	case gen.RevisionNotFound:
-		_ = resp.FromRevisionNotFound(v)
-	}
-	return resp
-}
-
-func getRevisionInputsNotFound(body any) gen.GetRevisionInputs404JSONResponse {
-	var resp gen.GetRevisionInputs404JSONResponse
 	switch v := body.(type) {
 	case gen.PipelineNotFound:
 		_ = resp.FromPipelineNotFound(v)

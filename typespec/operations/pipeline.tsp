@@ -211,17 +211,4 @@ namespace apiserver {
     @path pipelineId: string;
     @path revision: int32;
   ): void | PipelineNotFound | RevisionNotFound;
-
-  /**
-   * Возвращает привязки входов ревизии к артефактам.
-   */
-  @operationId("getRevisionInputs")
-  @summary("Входы ревизии")
-  @tag("Пайплайны")
-  @route("/pipelines/{pipelineId}/revisions/{revision}/inputs")
-  @get
-  op getRevisionInputs(
-    @path pipelineId: string;
-    @path revision: int32;
-  ): RevisionInputs | PipelineNotFound | RevisionNotFound;
 }
