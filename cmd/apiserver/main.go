@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/AnarCom/p-graph/internal/api/docs"
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
@@ -13,6 +14,7 @@ import (
 	outputsHandler "github.com/AnarCom/p-graph/internal/api/handler/outputs"
 	pipelineHandler "github.com/AnarCom/p-graph/internal/api/handler/pipeline"
 	runHandler "github.com/AnarCom/p-graph/internal/api/handler/run"
+	statusHandler "github.com/AnarCom/p-graph/internal/api/handler/status"
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
@@ -21,6 +23,7 @@ import (
 	outputsSvc "github.com/AnarCom/p-graph/internal/service/outputs"
 	pipelineSvc "github.com/AnarCom/p-graph/internal/service/pipeline"
 	runSvc "github.com/AnarCom/p-graph/internal/service/run"
+	statusSvc "github.com/AnarCom/p-graph/internal/service/status"
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
 	folderStorage "github.com/AnarCom/p-graph/internal/storage/folder"
@@ -37,6 +40,7 @@ type serverHandler struct {
 	*logsHandler.LogHandler
 	*outputsHandler.OutputHandler
 	*runHandler.RunHandler
+	*statusHandler.StatusHandler
 }
 
 var _ gen.StrictServerInterface = (*serverHandler)(nil)
@@ -44,6 +48,9 @@ var _ gen.StrictServerInterface = (*serverHandler)(nil)
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
+		log.Fatal(err)
+	}
+	if err := cfg.WebSocket.Validate(); err != nil {
 		log.Fatal(err)
 	}
 
@@ -103,10 +110,20 @@ func main() {
 		OutputHandler: outputsHandler.NewOutputHandler(
 			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, inputsObjects, outputsObjects),
 		),
+		StatusHandler: statusHandler.NewStatusHandler(
+			statusSvc.NewStatusService(runs),
+			statusHandler.WebSocketConfig{
+				WriteWait:        time.Duration(cfg.WebSocket.WriteWaitSeconds) * time.Second,
+				PongWait:         time.Duration(cfg.WebSocket.PongWaitSeconds) * time.Second,
+				PingPeriod:       time.Duration(cfg.WebSocket.PingPeriodSeconds) * time.Second,
+				CloseGracePeriod: time.Duration(cfg.WebSocket.CloseGracePeriodSeconds) * time.Second,
+			},
+		),
 	}
 
 	root := mux.NewRouter()
 	docs.Register(root)
+	root.HandleFunc("/runs/{runId}/status", server.StatusHandler.GetRunStatus).Methods(http.MethodGet)
 	root.PathPrefix("/").Handler(pipelineHandler.NewPipelineMux(server))
 
 	srv := &http.Server{

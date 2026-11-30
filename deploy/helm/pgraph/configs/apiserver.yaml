@@ -12,3 +12,8 @@ s3:
   use_ssl: false
   access_key: minioadmin
   secret_key: minioadmin
+websocket:
+  write_wait_seconds: 10
+  pong_wait_seconds: 60
+  ping_period_seconds: 54
+  close_grace_period_seconds: 10

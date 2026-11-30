@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/spf13/viper"
@@ -28,12 +29,20 @@ type WorkerConfig struct {
 	Concurrency         int `mapstructure:"concurrency"`
 }
 
+type WebSocketConfig struct {
+	WriteWaitSeconds        int `mapstructure:"write_wait_seconds"`
+	PongWaitSeconds         int `mapstructure:"pong_wait_seconds"`
+	PingPeriodSeconds       int `mapstructure:"ping_period_seconds"`
+	CloseGracePeriodSeconds int `mapstructure:"close_grace_period_seconds"`
+}
+
 type Config struct {
-	ListenAddr  string       `mapstructure:"listen_addr"`
-	DatabaseURL string       `mapstructure:"database_url"`
-	Argo        ArgoConfig   `mapstructure:"argo"`
-	S3          S3Config     `mapstructure:"s3"`
-	Worker      WorkerConfig `mapstructure:"worker"`
+	ListenAddr  string          `mapstructure:"listen_addr"`
+	DatabaseURL string          `mapstructure:"database_url"`
+	Argo        ArgoConfig      `mapstructure:"argo"`
+	S3          S3Config        `mapstructure:"s3"`
+	Worker      WorkerConfig    `mapstructure:"worker"`
+	WebSocket   WebSocketConfig `mapstructure:"websocket"`
 }
 
 func Load() (*Config, error) {
@@ -54,4 +63,24 @@ func Load() (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+func (cfg WebSocketConfig) Validate() error {
+	for _, field := range []struct {
+		name  string
+		value int
+	}{
+		{name: "write_wait_seconds", value: cfg.WriteWaitSeconds},
+		{name: "pong_wait_seconds", value: cfg.PongWaitSeconds},
+		{name: "ping_period_seconds", value: cfg.PingPeriodSeconds},
+		{name: "close_grace_period_seconds", value: cfg.CloseGracePeriodSeconds},
+	} {
+		if field.value <= 0 {
+			return fmt.Errorf("websocket.%s must be greater than zero", field.name)
+		}
+	}
+	if cfg.PingPeriodSeconds >= cfg.PongWaitSeconds {
+		return fmt.Errorf("websocket.ping_period_seconds must be less than websocket.pong_wait_seconds")
+	}
+	return nil
 }

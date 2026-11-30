@@ -152,6 +152,23 @@ func (s *PostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.RunRo
 	return run, true, nil
 }
 
+func (s *PostgresStorage) GetStatus(ctx context.Context, runID uuid.UUID) (model.RunStatus, bool, error) {
+	var status model.RunStatus
+	err := s.db.QueryRow(ctx, `
+		SELECT status::text
+		FROM runs
+		WHERE id = $1
+	`, runID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		log.Printf("run storage: get status %s: %v", runID, err)
+		return "", false, fmt.Errorf("get run status: %w", storage.ErrStorage)
+	}
+	return status, true, nil
+}
+
 func (s *PostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUID) (string, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
