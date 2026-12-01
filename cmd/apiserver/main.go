@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	handler "github.com/AnarCom/p-graph/internal/api"
 	"github.com/AnarCom/p-graph/internal/api/docs"
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
 	artifactHandler "github.com/AnarCom/p-graph/internal/api/handler/artifact"
@@ -17,6 +18,7 @@ import (
 	statusHandler "github.com/AnarCom/p-graph/internal/api/handler/status"
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
+	"github.com/AnarCom/p-graph/internal/middleware"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
 	folderSvc "github.com/AnarCom/p-graph/internal/service/folder"
 	logsSvc "github.com/AnarCom/p-graph/internal/service/logs"
@@ -33,7 +35,9 @@ import (
 	"github.com/gorilla/mux"
 )
 
-type serverHandler struct {
+const APIBasePath = "/api/v1"
+
+type httpServerHandler struct {
 	*pipelineHandler.PipelineHandler
 	*artifactHandler.ArtifactHandler
 	*folderHandler.FolderHandler
@@ -43,7 +47,7 @@ type serverHandler struct {
 	*statusHandler.StatusHandler
 }
 
-var _ gen.StrictServerInterface = (*serverHandler)(nil)
+var _ gen.StrictServerInterface = (*httpServerHandler)(nil)
 
 func main() {
 	cfg, err := config.Load()
@@ -91,7 +95,7 @@ func main() {
 	runs := runStorage.NewPostgresStorage(pool)
 	argoClient := argo.NewArgoClient(cfg.Argo.ServerURL, cfg.Argo.Namespace)
 
-	server := &serverHandler{
+	httpServer := &httpServerHandler{
 		PipelineHandler: pipelineHandler.NewPipelineHandler(
 			pipelineSvc.NewPipelineService(pipelines, tx, codeObjects, inputsObjects),
 		),
@@ -123,8 +127,14 @@ func main() {
 
 	root := mux.NewRouter()
 	docs.Register(root)
-	root.HandleFunc("/runs/{runId}/status", server.StatusHandler.GetRunStatus).Methods(http.MethodGet)
-	root.PathPrefix("/").Handler(pipelineHandler.NewPipelineMux(server))
+	root.HandleFunc(APIBasePath+"/runs/{runId}/status", httpServer.StatusHandler.GetRunStatus).Methods(http.MethodGet)
+	root.PathPrefix("/").Handler(
+		gen.HandlerFromMuxWithBaseURL(
+			gen.NewStrictHandler(httpServer, nil),
+			handler.NewGorillaServeRouter(middleware.Logging, middleware.CORS),
+			APIBasePath,
+		),
+	)
 
 	srv := &http.Server{
 		Addr:    cfg.ListenAddr,

@@ -14,7 +14,7 @@ interface ApiErrorBody {
   message?: string;
 }
 
-const defaultBaseUrl = 'http://apiserver.local';
+const defaultBaseUrl = 'http://apiserver.local/api/v1';
 
 export class HttpPipelineRepository implements PipelineRepository {
   private readonly baseUrl: string;

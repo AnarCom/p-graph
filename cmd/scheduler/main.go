@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"time"
 
+	handler "github.com/AnarCom/p-graph/internal/api"
+	gen "github.com/AnarCom/p-graph/internal/api/gen/scheduler"
 	schedulerHandler "github.com/AnarCom/p-graph/internal/api/handler/scheduler"
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
+	"github.com/AnarCom/p-graph/internal/middleware"
 	runSvc "github.com/AnarCom/p-graph/internal/service/run"
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
@@ -52,11 +55,12 @@ func main() {
 	})
 	go worker.Run(ctx)
 
-	handler := schedulerHandler.NewSchedulerMux(schedulerHandler.NewSchedulerHandler())
-
 	srv := &http.Server{
-		Addr:    cfg.ListenAddr,
-		Handler: handler,
+		Addr: cfg.ListenAddr,
+		Handler: gen.HandlerFromMux(
+			gen.NewStrictHandler(schedulerHandler.NewSchedulerHandler(), nil),
+			handler.NewGorillaServeRouter(middleware.Logging, middleware.CORS),
+		),
 	}
 
 	log.Printf("scheduler listening on %s", cfg.ListenAddr)

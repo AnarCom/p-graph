@@ -62,7 +62,7 @@ describe('App', () => {
       );
       await screen.findByText('HTTP API');
       expect(fetchMock).toHaveBeenCalledWith(
-        'http://apiserver.local/pipelines/20000000-0000-4000-8000-000000000000/draft',
+        'http://apiserver.local/api/v1/pipelines/20000000-0000-4000-8000-000000000000/draft',
         expect.anything(),
       );
       expect(
@@ -74,7 +74,7 @@ describe('App', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
       await screen.findByText('Черновик сохранён на сервере');
       expect(fetchMock).toHaveBeenCalledWith(
-        'http://apiserver.local/pipelines/20000000-0000-4000-8000-000000000000/draft',
+        'http://apiserver.local/api/v1/pipelines/20000000-0000-4000-8000-000000000000/draft',
         expect.objectContaining({ method: 'PUT' }),
       );
       expect(

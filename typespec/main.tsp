@@ -16,7 +16,7 @@ using TypeSpec.OpenAPI;
   title: "p-graph Apiserver API",
 })
 @server(
-  "http://apiserver.local"
+  "/api/v1"
 )
 namespace apiserver {
   model HealthResponse {

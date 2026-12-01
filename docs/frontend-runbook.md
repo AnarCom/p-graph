@@ -3,7 +3,7 @@
 Инструкция относится к текущему mock-first frontend. Backend для работы
 редактора не требуется: каталог узлов, pipeline и сохранение черновика
 реализованы локально в браузере при `?mock=true`. Без параметров включён
-HTTP-режим из main, ожидающий API на `http://apiserver.local`.
+HTTP-режим из main, ожидающий API на `http://apiserver.local/api/v1`.
 
 ## Требования
 

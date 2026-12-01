@@ -11,7 +11,10 @@ type GorillaServeRouter struct {
 	router *mux.Router
 }
 
-func NewGorillaServeRouter(router *mux.Router) *GorillaServeRouter {
+func NewGorillaServeRouter(middlewares ...mux.MiddlewareFunc) *GorillaServeRouter {
+	router := mux.NewRouter()
+	router.Use(pathVarsToPathValue)
+	router.Use(middlewares...)
 	return &GorillaServeRouter{router: router}
 }
 
@@ -24,7 +27,7 @@ func (g *GorillaServeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.router.ServeHTTP(w, r)
 }
 
-func PathVarsToPathValue(next http.Handler) http.Handler {
+func pathVarsToPathValue(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for name, value := range mux.Vars(r) {
 			r.SetPathValue(name, value)
