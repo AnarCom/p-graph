@@ -7,9 +7,8 @@ import (
 
 func runToGen(run model.Run) gen.Run {
 	return gen.Run{
-		RunId:      run.RunID,
-		PipelineId: run.PipelineID,
-		Revision:   run.Revision,
-		Status:     gen.RunStatus(run.Status),
+		RunId:    run.RunID,
+		Revision: run.Revision,
+		Status:   gen.RunStatus(run.Status),
 	}
 }

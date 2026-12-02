@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/AnarCom/p-graph/internal/model"
+	statusSvc "github.com/AnarCom/p-graph/internal/service/status"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"github.com/gorilla/websocket"
@@ -37,6 +38,14 @@ func (h *StatusHandler) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 	runID, err := uuid.Parse(mux.Vars(r)["runId"])
 	if err != nil {
 		http.Error(w, "invalid run ID", http.StatusBadRequest)
+		return
+	}
+	if _, err := h.statusSvc.GetRunStatus(r.Context(), runID); err != nil {
+		if errors.Is(err, statusSvc.ErrRunNotFound) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		http.Error(w, "failed to get run status", http.StatusInternalServerError)
 		return
 	}
 

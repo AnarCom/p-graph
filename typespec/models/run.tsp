@@ -11,7 +11,6 @@ union RunStatus {
 
 model Run {
   runId: string;
-  pipelineId: string;
   revision: int32;
   status: RunStatus;
 }
