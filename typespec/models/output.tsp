@@ -1,12 +1,17 @@
 namespace apiserver {
 
+union RunOutputStatus {
+  "Ready",
+  "NotReady",
+  "Error",
+}
+
 model RunOutput {
   port: string;
-  status: string;
+  status: RunOutputStatus;
 }
 
 model RunOutputs {
-  status: string;
   outputs: RunOutput[];
 }
 

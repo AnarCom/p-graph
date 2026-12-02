@@ -112,6 +112,7 @@ CREATE TABLE runs (
     inputs        JSONB            NOT NULL DEFAULT '{}',
     status        execution_status NOT NULL DEFAULT 'Pending',
     created_at    TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ      NOT NULL DEFAULT now(),
     started_at    TIMESTAMPTZ,
     finished_at   TIMESTAMPTZ,
 
@@ -131,6 +132,7 @@ CREATE TABLE operations (
     log_key     TEXT,
     artifacts   JSONB,
     created_at  TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ      NOT NULL DEFAULT now(),
     started_at  TIMESTAMPTZ,
     finished_at TIMESTAMPTZ,
 

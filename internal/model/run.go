@@ -1,6 +1,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 )
 
@@ -37,4 +39,16 @@ type RunRow struct {
 	Inputs       map[string]string
 	WorkflowName string
 	Status       RunStatus
+}
+
+type RunSnapshot struct {
+	RunID      uuid.UUID
+	Status     RunStatus
+	UpdatedAt  time.Time
+	Operations []Operation
+}
+
+type RunListItem struct {
+	Run
+	CreatedAt time.Time
 }

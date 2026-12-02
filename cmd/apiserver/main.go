@@ -92,7 +92,7 @@ func main() {
 	pipelines := pipelineStorage.NewPipelinePostgresStorage(pool)
 	artifacts := artifactStorage.NewArtifactPostgresStorage(pool)
 	folders := folderStorage.NewFolderPostgresStorage(pool)
-	runs := runStorage.NewRunPostgresStorage(pool)
+	runs := runStorage.NewRunPostgresStorage()
 	argoClient := argo.NewArgoClient(cfg.Argo.ServerURL, cfg.Argo.Namespace)
 
 	httpServer := &httpServerHandler{
@@ -109,13 +109,13 @@ func main() {
 			logsSvc.NewLogService(runs, tx, argoClient, logsObjects),
 		),
 		RunHandler: runHandler.NewRunHandler(
-			runSvc.NewRunService(pipelines, artifacts, runs, tx),
+			runSvc.NewRunService(pipelines, artifacts, runs, tx), runs, tx,
 		),
 		OutputHandler: outputsHandler.NewOutputHandler(
 			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, inputsObjects, outputsObjects),
 		),
 		StatusHandler: statusHandler.NewStatusHandler(
-			statusSvc.NewStatusService(runs),
+			statusSvc.NewStatusService(runs, tx),
 			statusHandler.WebSocketConfig{
 				WriteWait:        time.Duration(cfg.WebSocket.WriteWaitSeconds) * time.Second,
 				PongWait:         time.Duration(cfg.WebSocket.PongWaitSeconds) * time.Second,

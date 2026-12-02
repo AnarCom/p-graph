@@ -7,11 +7,10 @@ import (
 
 func runOutputsToGen(outputs outputsSvc.RunOutputs) gen.GetRunOutputs200JSONResponse {
 	resp := gen.GetRunOutputs200JSONResponse{
-		Status:  outputs.Status,
 		Outputs: make([]gen.RunOutput, 0, len(outputs.Outputs)),
 	}
 	for _, out := range outputs.Outputs {
-		resp.Outputs = append(resp.Outputs, gen.RunOutput{Port: out.Port, Status: out.Status})
+		resp.Outputs = append(resp.Outputs, gen.RunOutput{Port: out.Port, Status: gen.RunOutputStatus(out.Status)})
 	}
 	return resp
 }

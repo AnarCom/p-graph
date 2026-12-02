@@ -54,7 +54,6 @@ type Output struct {
 }
 
 type RunOutputs struct {
-	Status  string
 	Outputs []Output
 }
 
@@ -81,27 +80,12 @@ func NewOutputService(runs RunRegistry, pipelines PipelineStore, artifacts Artif
 }
 
 func (s *OutputService) GetRunOutputs(ctx context.Context, runID string) (RunOutputs, error) {
-	row, def, _, err := s.collect(ctx, runID)
+	row, def, resolved, err := s.collect(ctx, runID)
 	if err != nil {
 		return RunOutputs{}, err
 	}
 
-	result := RunOutputs{Status: string(row.Status)}
-
-	var wf *argo.WorkflowStatus
-	if row.WorkflowName != "" {
-		status, err := s.argo.GetWorkflow(ctx, row.WorkflowName)
-		if errors.Is(err, argo.ErrWorkflowNotFound) {
-			return RunOutputs{}, fmt.Errorf("%w: %s", ErrRunNotFound, runID)
-		}
-		if err != nil {
-			return RunOutputs{}, err
-		}
-		wf = &status
-		if wf.Phase != "" {
-			result.Status = wf.Phase
-		}
-	}
+	result := RunOutputs{}
 
 	end := findEndNode(def)
 	if end == nil {
@@ -110,9 +94,23 @@ func (s *OutputService) GetRunOutputs(ctx context.Context, runID string) (RunOut
 
 	result.Outputs = make([]Output, 0, len(end.Inputs))
 	for _, port := range end.Inputs {
-		out := Output{Port: port.Name, Status: string(row.Status)}
-		if _, src, ok := findEdgeInto(def, end.ID, port.Name); ok {
-			out.Status = sourceStatus(string(row.Status), wf, src)
+		out := Output{Port: port.Name, Status: "NotReady"}
+		if edge, src, ok := findEdgeInto(def, end.ID, port.Name); ok {
+			key := ""
+			switch src.Type {
+			case nodeTypePython:
+				key = fmt.Sprintf("runs/%s/%s/%s", row.RunID, taskName(src.ID), edge.Source.Port)
+			case nodeTypeFileInput:
+				if name, ok := src.Config["inputName"].(string); ok { if artifact, exists := resolved[name]; exists { key = artifact.S3Key } }
+			case nodeTypeTextInput:
+				if content, exists, contentErr := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID); contentErr != nil { out.Status = "Error" } else if exists { key = content.S3Key }
+			}
+			if key != "" {
+				storage := s.outputs
+				if src.Type != nodeTypePython { storage = s.inputs }
+				exists, checkErr := storage.Exists(ctx, key)
+				if checkErr != nil { out.Status = "Error" } else if exists { out.Status = "Ready" }
+			}
 		}
 		result.Outputs = append(result.Outputs, out)
 	}
@@ -296,24 +294,6 @@ func (s *OutputService) collect(ctx context.Context, runID string) (model.RunRow
 		return model.RunRow{}, model.PipelineDefinition{}, nil, err
 	}
 	return row, def, resolved, nil
-}
-
-func sourceStatus(runStatus string, wf *argo.WorkflowStatus, src *model.PipelineNode) string {
-	if wf == nil {
-		return runStatus
-	}
-	switch src.Type {
-	case nodeTypePython:
-		node, ok := argo.FindPodNode(wf.Nodes, taskName(src.ID))
-		if !ok {
-			return "Pending"
-		}
-		return node.Phase
-	case nodeTypeFileInput, nodeTypeTextInput:
-		return "Succeeded"
-	default:
-		return runStatus
-	}
 }
 
 func artifactKey(node argo.WorkflowNode, name string) (string, bool) {

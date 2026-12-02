@@ -41,7 +41,7 @@ func (s *OperationPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.
 	}
 	tag, err := conn.Exec(ctx, `
 		UPDATE operations
-		SET status = $3::execution_status,
+		SET status = $3::execution_status, updated_at = now(),
 			started_at = CASE
 				WHEN $3::execution_status = 'Running'::execution_status AND started_at IS NULL THEN now()
 				ELSE started_at

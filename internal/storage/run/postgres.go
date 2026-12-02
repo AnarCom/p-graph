@@ -14,12 +14,10 @@ import (
 	"github.com/AnarCom/p-graph/internal/storage"
 )
 
-type RunPostgresStorage struct {
-	db storage.Conn
-}
+type RunPostgresStorage struct{}
 
-func NewRunPostgresStorage(db storage.Conn) *RunPostgresStorage {
-	return &RunPostgresStorage{db: db}
+func NewRunPostgresStorage() *RunPostgresStorage {
+	return &RunPostgresStorage{}
 }
 
 func (s *RunPostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string, status model.RunStatus) (uuid.UUID, error) {
@@ -111,7 +109,7 @@ func (s *RunPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.UUID, 
 	}
 
 	_, err = conn.Exec(ctx, `
-		UPDATE runs SET status = $2::execution_status,
+		UPDATE runs SET status = $2::execution_status, updated_at = now(),
 			started_at = CASE WHEN $2::execution_status = 'Running'::execution_status AND started_at IS NULL THEN now() ELSE started_at END,
 			finished_at = CASE WHEN $2::execution_status IN ('Succeeded'::execution_status, 'Failed'::execution_status, 'Error'::execution_status, 'Cancelled'::execution_status) THEN now() ELSE finished_at END
 		WHERE id = $1
@@ -121,6 +119,67 @@ func (s *RunPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.UUID, 
 		return fmt.Errorf("update run status: %w", storage.ErrStorage)
 	}
 	return nil
+}
+
+func (s *RunPostgresStorage) GetSnapshot(ctx context.Context, runID uuid.UUID) (model.RunSnapshot, bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return model.RunSnapshot{}, false, err
+	}
+	var snapshot model.RunSnapshot
+	err = conn.QueryRow(ctx, `SELECT id, status::text, updated_at FROM runs WHERE id = $1`, runID).Scan(&snapshot.RunID, &snapshot.Status, &snapshot.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.RunSnapshot{}, false, nil
+	}
+	if err != nil {
+		log.Printf("run storage: get snapshot %s: %v", runID, err)
+		return model.RunSnapshot{}, false, fmt.Errorf("get run snapshot: %w", storage.ErrStorage)
+	}
+	rows, err := conn.Query(ctx, `SELECT node_id, status::text, attempt, exit_code FROM operations WHERE run_id = $1 ORDER BY node_id`, runID)
+	if err != nil {
+		log.Printf("run storage: list snapshot operations %s: %v", runID, err)
+		return model.RunSnapshot{}, false, fmt.Errorf("list run operations: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+	snapshot.Operations = make([]model.Operation, 0)
+	for rows.Next() {
+		var operation model.Operation
+		var exitCode *int32
+		if err := rows.Scan(&operation.NodeID, &operation.Status, &operation.Attempt, &exitCode); err != nil {
+			return model.RunSnapshot{}, false, fmt.Errorf("scan run operation: %w", storage.ErrStorage)
+		}
+		operation.RunID = runID
+		operation.ExitCode = exitCode
+		snapshot.Operations = append(snapshot.Operations, operation)
+	}
+	if err := rows.Err(); err != nil {
+		return model.RunSnapshot{}, false, fmt.Errorf("list run operations: %w", storage.ErrStorage)
+	}
+	return snapshot, true, nil
+}
+
+func (s *RunPostgresStorage) ListByPipeline(ctx context.Context, pipelineID uuid.UUID) ([]model.RunListItem, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, `SELECT id, pipeline_id, revision, status::text, created_at FROM runs WHERE pipeline_id = $1 ORDER BY created_at DESC`, pipelineID)
+	if err != nil {
+		return nil, fmt.Errorf("list pipeline runs: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+	result := make([]model.RunListItem, 0)
+	for rows.Next() {
+		var item model.RunListItem
+		if err := rows.Scan(&item.RunID, &item.PipelineID, &item.Revision, &item.Status, &item.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan pipeline run: %w", storage.ErrStorage)
+		}
+		result = append(result, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list pipeline runs: %w", storage.ErrStorage)
+	}
+	return result, nil
 }
 
 func (s *RunPostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.RunRow, bool, error) {
@@ -155,8 +214,12 @@ func (s *RunPostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.Ru
 }
 
 func (s *RunPostgresStorage) GetStatus(ctx context.Context, runID uuid.UUID) (model.RunStatus, bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return "", false, err
+	}
 	var status model.RunStatus
-	err := s.db.QueryRow(ctx, `
+	err = conn.QueryRow(ctx, `
 		SELECT status::text
 		FROM runs
 		WHERE id = $1

@@ -15,6 +15,10 @@ model Run {
   status: RunStatus;
 }
 
+model PipelineRun extends Run {
+  createdAt: utcDateTime;
+}
+
 model RunPipelineRequest {
   revision: int32;
   inputs?: Record<string>;

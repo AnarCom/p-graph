@@ -70,3 +70,15 @@ func (s *ObjectStorage) Get(ctx context.Context, key string) (io.ReadCloser, err
 	}
 	return object, nil
 }
+
+func (s *ObjectStorage) Exists(ctx context.Context, key string) (bool, error) {
+	_, err := s.client.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{})
+	if err == nil {
+		return true, nil
+	}
+	response := minio.ToErrorResponse(err)
+	if response.Code == "NoSuchKey" || response.Code == "NoSuchObject" || response.Code == "NotFound" {
+		return false, nil
+	}
+	return false, fmt.Errorf("check object: %w", storage.ErrStorage)
+}

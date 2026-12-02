@@ -24,4 +24,11 @@ namespace apiserver {
     @path pipelineId: string;
     @body request: RunPipelineRequest;
   ): Run | InvalidRunRequest;
+
+  @operationId("listPipelineRuns")
+  @summary("Список запусков пайплайна")
+  @tag("Пайплайны")
+  @route("/pipelines/{pipelineId}/runs")
+  @get
+  op listPipelineRuns(@path pipelineId: string): PipelineRun[];
 }

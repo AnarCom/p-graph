@@ -2,6 +2,7 @@ package statusHandler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 type StatusService interface {
 	GetRunStatus(ctx context.Context, runID uuid.UUID) (model.RunStatus, error)
+	GetRunSnapshot(ctx context.Context, runID uuid.UUID) (model.RunSnapshot, error)
 }
 
 type StatusHandler struct {
@@ -40,11 +42,12 @@ func (h *StatusHandler) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid run ID", http.StatusBadRequest)
 		return
 	}
-	if _, err := h.statusSvc.GetRunStatus(r.Context(), runID); err != nil {
+	if _, err := h.statusSvc.GetRunSnapshot(r.Context(), runID); err != nil {
 		if errors.Is(err, statusSvc.ErrRunNotFound) {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
+		log.Printf("run status websocket initial snapshot %s: %v", runID, err)
 		http.Error(w, "failed to get run status", http.StatusInternalServerError)
 		return
 	}
@@ -115,14 +118,26 @@ func (h *StatusHandler) runStatusLoop(
 	for {
 		select {
 		case <-requests:
-			status, err := h.statusSvc.GetRunStatus(ctx, runID)
+			snapshot, err := h.statusSvc.GetRunSnapshot(ctx, runID)
 			if err != nil {
+				if errors.Is(err, statusSvc.ErrRunNotFound) {
+					payload, _ := json.Marshal(ErrorMessage{Type: "error", Code: "run_not_found"})
+					if writeErr := conn.WriteMessage(websocket.TextMessage, payload); writeErr != nil {
+						return websocket.CloseInternalServerErr, false, writeErr
+					}
+					continue
+				}
+				log.Printf("run status websocket snapshot %s: %v", runID, err)
 				return websocket.CloseInternalServerErr, false, err
 			}
 			if err := conn.SetWriteDeadline(time.Now().Add(h.websocket.WriteWait)); err != nil {
 				return websocket.CloseInternalServerErr, false, err
 			}
-			if err := conn.WriteMessage(websocket.TextMessage, []byte(status)); err != nil {
+			payload, err := json.Marshal(snapshotToMessage(snapshot))
+			if err != nil {
+				return websocket.CloseInternalServerErr, false, err
+			}
+			if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
 				return websocket.CloseInternalServerErr, false, err
 			}
 		case <-pings:

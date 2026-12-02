@@ -39,7 +39,7 @@ func main() {
 
 	pipelines := pipelineStorage.NewPipelinePostgresStorage(pool)
 	artifacts := artifactStorage.NewArtifactPostgresStorage(pool)
-	runs := runStorage.NewRunPostgresStorage(pool)
+	runs := runStorage.NewRunPostgresStorage()
 	operations := operationStorage.NewOperationPostgresStorage()
 	tx := storage.NewTransactor(pool)
 	statusUpdateService := statusupdate.NewStatusUpdateService(runs, operations, tx)
