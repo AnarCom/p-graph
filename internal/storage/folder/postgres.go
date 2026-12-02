@@ -14,15 +14,15 @@ import (
 	"github.com/AnarCom/p-graph/internal/storage"
 )
 
-type PostgresStorage struct {
+type FolderPostgresStorage struct {
 	db storage.Conn
 }
 
-func NewPostgresStorage(db storage.Conn) *PostgresStorage {
-	return &PostgresStorage{db: db}
+func NewFolderPostgresStorage(db storage.Conn) *FolderPostgresStorage {
+	return &FolderPostgresStorage{db: db}
 }
 
-func (s *PostgresStorage) Create(ctx context.Context, id uuid.UUID, f model.Folder) (model.Folder, error) {
+func (s *FolderPostgresStorage) Create(ctx context.Context, id uuid.UUID, f model.Folder) (model.Folder, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.Folder{}, err
@@ -41,7 +41,7 @@ func (s *PostgresStorage) Create(ctx context.Context, id uuid.UUID, f model.Fold
 	return f, nil
 }
 
-func (s *PostgresStorage) Get(ctx context.Context, id uuid.UUID) (model.Folder, bool, error) {
+func (s *FolderPostgresStorage) Get(ctx context.Context, id uuid.UUID) (model.Folder, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.Folder{}, false, err
@@ -63,7 +63,7 @@ func (s *PostgresStorage) Get(ctx context.Context, id uuid.UUID) (model.Folder, 
 	return f, true, nil
 }
 
-func (s *PostgresStorage) List(ctx context.Context, parentID *string) ([]model.Folder, error) {
+func (s *FolderPostgresStorage) List(ctx context.Context, parentID *string) ([]model.Folder, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -105,7 +105,7 @@ func (s *PostgresStorage) List(ctx context.Context, parentID *string) ([]model.F
 	return folders, nil
 }
 
-func (s *PostgresStorage) Update(ctx context.Context, id uuid.UUID, name *string, parentID *string) (model.Folder, bool, error) {
+func (s *FolderPostgresStorage) Update(ctx context.Context, id uuid.UUID, name *string, parentID *string) (model.Folder, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.Folder{}, false, err
@@ -129,7 +129,7 @@ func (s *PostgresStorage) Update(ctx context.Context, id uuid.UUID, name *string
 	return f, true, nil
 }
 
-func (s *PostgresStorage) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
+func (s *FolderPostgresStorage) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return false, err

@@ -16,15 +16,15 @@ import (
 	"github.com/AnarCom/p-graph/internal/storage"
 )
 
-type PostgresStorage struct {
+type PipelinePostgresStorage struct {
 	db storage.Conn
 }
 
-func NewPostgresStorage(db storage.Conn) *PostgresStorage {
-	return &PostgresStorage{db: db}
+func NewPipelinePostgresStorage(db storage.Conn) *PipelinePostgresStorage {
+	return &PipelinePostgresStorage{db: db}
 }
 
-func (s *PostgresStorage) CreatePipeline(ctx context.Context, id uuid.UUID, folderID *uuid.UUID, name string) (model.Pipeline, bool, error) {
+func (s *PipelinePostgresStorage) CreatePipeline(ctx context.Context, id uuid.UUID, folderID *uuid.UUID, name string) (model.Pipeline, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.Pipeline{}, false, err
@@ -51,7 +51,7 @@ func (s *PostgresStorage) CreatePipeline(ctx context.Context, id uuid.UUID, fold
 	return pipeline, true, nil
 }
 
-func (s *PostgresStorage) ListPipelines(ctx context.Context, folderID *string) ([]model.Pipeline, error) {
+func (s *PipelinePostgresStorage) ListPipelines(ctx context.Context, folderID *string) ([]model.Pipeline, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (s *PostgresStorage) ListPipelines(ctx context.Context, folderID *string) (
 	return pipelines, nil
 }
 
-func (s *PostgresStorage) DeletePipeline(ctx context.Context, pipelineID uuid.UUID) (bool, error) {
+func (s *PipelinePostgresStorage) DeletePipeline(ctx context.Context, pipelineID uuid.UUID) (bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return false, err
@@ -101,7 +101,7 @@ func (s *PostgresStorage) DeletePipeline(ctx context.Context, pipelineID uuid.UU
 	return tag.RowsAffected() > 0, nil
 }
 
-func (s *PostgresStorage) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {
+func (s *PipelinePostgresStorage) GetNodeCatalog(ctx context.Context, version *string) (model.NodeCatalog, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.NodeCatalog{}, err
@@ -182,7 +182,7 @@ func resolveCatalogVersion(ctx context.Context, conn storage.Conn, version *stri
 	return latest, nil
 }
 
-func (s *PostgresStorage) GetDraft(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error) {
+func (s *PipelinePostgresStorage) GetDraft(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.PipelineDraft{}, false, err
@@ -217,7 +217,7 @@ func (s *PostgresStorage) GetDraft(ctx context.Context, pipelineID uuid.UUID) (m
 	return draft, true, nil
 }
 
-func (s *PostgresStorage) GetLatestRevision(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error) {
+func (s *PipelinePostgresStorage) GetLatestRevision(ctx context.Context, pipelineID uuid.UUID) (model.PipelineDraft, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.PipelineDraft{}, false, err
@@ -250,7 +250,7 @@ func (s *PostgresStorage) GetLatestRevision(ctx context.Context, pipelineID uuid
 	return draft, true, nil
 }
 
-func (s *PostgresStorage) GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error) {
+func (s *PipelinePostgresStorage) GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.PipelineDraft{}, false, err
@@ -281,7 +281,7 @@ func (s *PostgresStorage) GetRevision(ctx context.Context, pipelineID uuid.UUID,
 	return draft, true, nil
 }
 
-func (s *PostgresStorage) ListRevisions(ctx context.Context, pipelineID uuid.UUID) ([]int32, error) {
+func (s *PipelinePostgresStorage) ListRevisions(ctx context.Context, pipelineID uuid.UUID) ([]int32, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -315,7 +315,7 @@ func (s *PostgresStorage) ListRevisions(ctx context.Context, pipelineID uuid.UUI
 	return revisions, nil
 }
 
-func (s *PostgresStorage) DeleteRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (bool, error) {
+func (s *PipelinePostgresStorage) DeleteRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return false, err
@@ -332,7 +332,7 @@ func (s *PostgresStorage) DeleteRevision(ctx context.Context, pipelineID uuid.UU
 	return tag.RowsAffected() > 0, nil
 }
 
-func (s *PostgresStorage) CreateRevision(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) (int32, error) {
+func (s *PipelinePostgresStorage) CreateRevision(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) (int32, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return 0, err
@@ -359,7 +359,7 @@ func (s *PostgresStorage) CreateRevision(ctx context.Context, pipelineID uuid.UU
 	return revision, nil
 }
 
-func (s *PostgresStorage) UpsertDraft(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) error {
+func (s *PipelinePostgresStorage) UpsertDraft(ctx context.Context, pipelineID uuid.UUID, draft model.PipelineDraft) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return err
@@ -394,7 +394,7 @@ func (s *PostgresStorage) UpsertDraft(ctx context.Context, pipelineID uuid.UUID,
 	return nil
 }
 
-func (s *PostgresStorage) DeleteDraft(ctx context.Context, pipelineID uuid.UUID) error {
+func (s *PipelinePostgresStorage) DeleteDraft(ctx context.Context, pipelineID uuid.UUID) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return err
@@ -410,7 +410,7 @@ func (s *PostgresStorage) DeleteDraft(ctx context.Context, pipelineID uuid.UUID)
 	return nil
 }
 
-func (s *PostgresStorage) PipelineExists(ctx context.Context, pipelineID uuid.UUID) (bool, error) {
+func (s *PipelinePostgresStorage) PipelineExists(ctx context.Context, pipelineID uuid.UUID) (bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return false, err
@@ -427,7 +427,7 @@ func (s *PostgresStorage) PipelineExists(ctx context.Context, pipelineID uuid.UU
 	return exists, nil
 }
 
-func (s *PostgresStorage) GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error) {
+func (s *PipelinePostgresStorage) GetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32) (map[string]string, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -460,7 +460,7 @@ func (s *PostgresStorage) GetRevisionInputs(ctx context.Context, pipelineID uuid
 	return inputs, nil
 }
 
-func (s *PostgresStorage) SetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) error {
+func (s *PipelinePostgresStorage) SetRevisionInputs(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return err
@@ -486,7 +486,7 @@ func (s *PostgresStorage) SetRevisionInputs(ctx context.Context, pipelineID uuid
 	return nil
 }
 
-func (s *PostgresStorage) GetNodeContent(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeContent, bool, error) {
+func (s *PipelinePostgresStorage) GetNodeContent(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeContent, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.NodeContent{}, false, err
@@ -508,7 +508,7 @@ func (s *PostgresStorage) GetNodeContent(ctx context.Context, pipelineID uuid.UU
 	return content, true, nil
 }
 
-func (s *PostgresStorage) UpsertNodeContent(ctx context.Context, content model.NodeContent) error {
+func (s *PipelinePostgresStorage) UpsertNodeContent(ctx context.Context, content model.NodeContent) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return err

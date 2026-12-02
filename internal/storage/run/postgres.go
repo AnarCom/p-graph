@@ -14,15 +14,15 @@ import (
 	"github.com/AnarCom/p-graph/internal/storage"
 )
 
-type PostgresStorage struct {
+type RunPostgresStorage struct {
 	db storage.Conn
 }
 
-func NewPostgresStorage(db storage.Conn) *PostgresStorage {
-	return &PostgresStorage{db: db}
+func NewRunPostgresStorage(db storage.Conn) *RunPostgresStorage {
+	return &RunPostgresStorage{db: db}
 }
 
-func (s *PostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string, status model.RunStatus) (uuid.UUID, error) {
+func (s *RunPostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string, status model.RunStatus) (uuid.UUID, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -46,7 +46,7 @@ func (s *PostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revi
 	return id, nil
 }
 
-func (s *PostgresStorage) ClaimPending(ctx context.Context, limit int) ([]model.PendingRun, error) {
+func (s *RunPostgresStorage) ClaimPending(ctx context.Context, limit int) ([]model.PendingRun, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func (s *PostgresStorage) ClaimPending(ctx context.Context, limit int) ([]model.
 	return runs, nil
 }
 
-func (s *PostgresStorage) MarkScheduled(ctx context.Context, runID uuid.UUID, workflowName string) error {
+func (s *RunPostgresStorage) MarkScheduled(ctx context.Context, runID uuid.UUID, workflowName string) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return err
@@ -104,24 +104,26 @@ func (s *PostgresStorage) MarkScheduled(ctx context.Context, runID uuid.UUID, wo
 	return nil
 }
 
-func (s *PostgresStorage) MarkFailed(ctx context.Context, runID uuid.UUID) error {
+func (s *RunPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.UUID, status model.RunStatus) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return err
 	}
 
 	_, err = conn.Exec(ctx, `
-		UPDATE runs SET status = 'Failed', finished_at = now()
+		UPDATE runs SET status = $2::execution_status,
+			started_at = CASE WHEN $2::execution_status = 'Running'::execution_status AND started_at IS NULL THEN now() ELSE started_at END,
+			finished_at = CASE WHEN $2::execution_status IN ('Succeeded'::execution_status, 'Failed'::execution_status, 'Error'::execution_status, 'Cancelled'::execution_status) THEN now() ELSE finished_at END
 		WHERE id = $1
-	`, runID)
+	`, runID, status)
 	if err != nil {
-		log.Printf("run storage: mark failed %s: %v", runID, err)
-		return fmt.Errorf("mark run failed: %w", storage.ErrStorage)
+		log.Printf("run storage: update status %s: %v", runID, err)
+		return fmt.Errorf("update run status: %w", storage.ErrStorage)
 	}
 	return nil
 }
 
-func (s *PostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.RunRow, bool, error) {
+func (s *RunPostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.RunRow, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.RunRow{}, false, err
@@ -152,7 +154,7 @@ func (s *PostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.RunRo
 	return run, true, nil
 }
 
-func (s *PostgresStorage) GetStatus(ctx context.Context, runID uuid.UUID) (model.RunStatus, bool, error) {
+func (s *RunPostgresStorage) GetStatus(ctx context.Context, runID uuid.UUID) (model.RunStatus, bool, error) {
 	var status model.RunStatus
 	err := s.db.QueryRow(ctx, `
 		SELECT status::text
@@ -169,7 +171,7 @@ func (s *PostgresStorage) GetStatus(ctx context.Context, runID uuid.UUID) (model
 	return status, true, nil
 }
 
-func (s *PostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUID) (string, bool, error) {
+func (s *RunPostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUID) (string, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return "", false, err

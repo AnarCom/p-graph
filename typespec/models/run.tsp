@@ -5,6 +5,7 @@ union RunStatus {
   "Running",
   "Succeeded",
   "Failed",
+  "Error",
   "Cancelled",
 }
 

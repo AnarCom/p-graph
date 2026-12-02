@@ -3,10 +3,17 @@ package runSvc
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 
 	"github.com/AnarCom/p-graph/internal/model"
+)
+
+const (
+	nodeTypeFileInput = "builtin.file-input"
+	nodeTypeTextInput = "builtin.text-input"
+	nodeTypePython    = "builtin.python"
 )
 
 type RunStore interface {
@@ -47,17 +54,17 @@ func (s *RunService) CreateRun(ctx context.Context, pipelineID string, revision 
 
 	var runID uuid.UUID
 	err = s.tx.Do(ctx, func(ctx context.Context) error {
-		res, err := resolveRun(ctx, s.store, s.artifacts, id, revision, inputs)
+		res, err := ResolveRun(ctx, s.store, s.artifacts, id, revision, inputs)
 		if err != nil {
 			return err
 		}
 
-		runID, err = s.runs.Create(ctx, id, revision, res.effective, model.RunStatusPending)
+		runID, err = s.runs.Create(ctx, id, revision, res.Effective, model.RunStatusPending)
 		if err != nil {
 			return err
 		}
 
-		return s.store.SetRevisionInputs(ctx, id, revision, res.effective)
+		return s.store.SetRevisionInputs(ctx, id, revision, res.Effective)
 	})
 	if err != nil {
 		return model.Run{}, err
@@ -71,72 +78,89 @@ func (s *RunService) CreateRun(ctx context.Context, pipelineID string, revision 
 	}, nil
 }
 
-type resolvedRun struct {
-	definition model.PipelineDefinition
-	resolved   map[string]model.Artifact
-	effective  map[string]string
-	contents   map[string]model.NodeContent
+type ResolvedRun struct {
+	Definition model.PipelineDefinition
+	Resolved   map[string]model.Artifact
+	Effective  map[string]string
+	Contents   map[string]model.NodeContent
 }
 
-func resolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id uuid.UUID, revision int32, inputs map[string]string) (resolvedRun, error) {
+func ResolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id uuid.UUID, revision int32, inputs map[string]string) (ResolvedRun, error) {
 	draft, ok, err := store.GetRevision(ctx, id, revision)
 	if err != nil {
-		return resolvedRun{}, err
+		return ResolvedRun{}, err
 	}
 	if !ok {
-		return resolvedRun{}, ErrPipelineNotFound
+		return ResolvedRun{}, ErrPipelineNotFound
 	}
-	res := resolvedRun{definition: draft.Definition}
+	res := ResolvedRun{Definition: draft.Definition}
 
-	names, err := inputNames(res.definition)
+	names, err := inputNames(res.Definition)
 	if err != nil {
-		return resolvedRun{}, err
+		return ResolvedRun{}, err
 	}
 
 	saved, err := store.GetRevisionInputs(ctx, id, revision)
 	if err != nil {
-		return resolvedRun{}, err
+		return ResolvedRun{}, err
 	}
 
-	res.resolved = make(map[string]model.Artifact, len(names))
-	res.effective = make(map[string]string, len(names))
+	res.Resolved = make(map[string]model.Artifact, len(names))
+	res.Effective = make(map[string]string, len(names))
 	for _, name := range names {
 		raw, ok := inputs[name]
 		if !ok {
 			raw, ok = saved[name]
 		}
 		if !ok {
-			return resolvedRun{}, fmt.Errorf("%w: %s", ErrMissingInput, name)
+			return ResolvedRun{}, fmt.Errorf("%w: %s", ErrMissingInput, name)
 		}
 		artifactID, err := uuid.Parse(raw)
 		if err != nil {
-			return resolvedRun{}, fmt.Errorf("%w: %s", ErrInvalidInput, name)
+			return ResolvedRun{}, fmt.Errorf("%w: %s", ErrInvalidInput, name)
 		}
 		artifact, ok, err := artifacts.GetArtifact(ctx, artifactID)
 		if err != nil {
-			return resolvedRun{}, err
+			return ResolvedRun{}, err
 		}
 		if !ok {
-			return resolvedRun{}, fmt.Errorf("%w: %s", ErrArtifactNotFound, raw)
+			return ResolvedRun{}, fmt.Errorf("%w: %s", ErrArtifactNotFound, raw)
 		}
-		res.resolved[name] = artifact
-		res.effective[name] = raw
+		res.Resolved[name] = artifact
+		res.Effective[name] = raw
 	}
 
-	res.contents = make(map[string]model.NodeContent)
-	for _, node := range res.definition.Nodes {
+	res.Contents = make(map[string]model.NodeContent)
+	for _, node := range res.Definition.Nodes {
 		if node.Type != nodeTypePython && node.Type != nodeTypeTextInput {
 			continue
 		}
 		content, ok, err := store.GetNodeContent(ctx, id, node.ID)
 		if err != nil {
-			return resolvedRun{}, err
+			return ResolvedRun{}, err
 		}
 		if !ok {
-			return resolvedRun{}, fmt.Errorf("%w: %s", ErrNodeContentNotFound, node.ID)
+			return ResolvedRun{}, fmt.Errorf("%w: %s", ErrNodeContentNotFound, node.ID)
 		}
-		res.contents[node.ID] = content
+		res.Contents[node.ID] = content
 	}
 
 	return res, nil
+}
+
+func inputNames(def model.PipelineDefinition) ([]string, error) {
+	var names []string
+	for _, node := range def.Nodes {
+		if node.Type != nodeTypeFileInput {
+			continue
+		}
+		name, ok := node.Config["inputName"].(string)
+		if !ok {
+			return nil, fmt.Errorf("node %q has no inputName config", node.ID)
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }

@@ -12,11 +12,13 @@ import (
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
 	"github.com/AnarCom/p-graph/internal/middleware"
-	runSvc "github.com/AnarCom/p-graph/internal/service/run"
+	"github.com/AnarCom/p-graph/internal/service/statusupdate"
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
+	operationStorage "github.com/AnarCom/p-graph/internal/storage/operation"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 	runStorage "github.com/AnarCom/p-graph/internal/storage/run"
+	workerSvc "github.com/AnarCom/p-graph/internal/worker"
 )
 
 func main() {
@@ -35,20 +37,23 @@ func main() {
 
 	argoClient := argo.NewArgoClient(cfg.Argo.ServerURL, cfg.Argo.Namespace)
 
-	pipelines := pipelineStorage.NewPostgresStorage(pool)
-	artifacts := artifactStorage.NewPostgresStorage(pool)
-	runs := runStorage.NewPostgresStorage(pool)
+	pipelines := pipelineStorage.NewPipelinePostgresStorage(pool)
+	artifacts := artifactStorage.NewArtifactPostgresStorage(pool)
+	runs := runStorage.NewRunPostgresStorage(pool)
+	operations := operationStorage.NewOperationPostgresStorage()
 	tx := storage.NewTransactor(pool)
+	statusUpdateService := statusupdate.NewStatusUpdateService(runs, operations, tx)
 
-	sources := runSvc.S3Sources{
-		Endpoint:      cfg.S3.Endpoint,
-		Insecure:      !cfg.S3.UseSSL,
-		CodeBucket:    cfg.S3.CodeBucket,
-		InputsBucket:  cfg.S3.InputsBucket,
-		OutputsBucket: cfg.S3.OutputsBucket,
+	sources := workerSvc.S3Sources{
+		Endpoint:        cfg.S3.Endpoint,
+		Insecure:        !cfg.S3.UseSSL,
+		CodeBucket:      cfg.S3.CodeBucket,
+		InputsBucket:    cfg.S3.InputsBucket,
+		OutputsBucket:   cfg.S3.OutputsBucket,
+		CallbackBaseURL: cfg.CallbackBaseURL,
 	}
 
-	worker := runSvc.NewWorker(pipelines, artifacts, runs, tx, argoClient, sources, runSvc.WorkerConfig{
+	worker := workerSvc.NewWorker(pipelines, artifacts, runs, statusUpdateService, tx, argoClient, sources, workerSvc.WorkerConfig{
 		PollInterval: time.Duration(cfg.Worker.PollIntervalSeconds) * time.Second,
 		BatchSize:    cfg.Worker.BatchSize,
 		Concurrency:  cfg.Worker.Concurrency,
@@ -58,7 +63,7 @@ func main() {
 	srv := &http.Server{
 		Addr: cfg.ListenAddr,
 		Handler: gen.HandlerFromMux(
-			gen.NewStrictHandler(schedulerHandler.NewSchedulerHandler(), nil),
+			gen.NewStrictHandler(schedulerHandler.NewSchedulerHandler(statusUpdateService), nil),
 			handler.NewGorillaServeRouter(middleware.Logging, middleware.CORS),
 		),
 	}

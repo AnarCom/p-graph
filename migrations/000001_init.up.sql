@@ -4,6 +4,7 @@ CREATE TYPE execution_status AS ENUM (
     'Running',
     'Succeeded',
     'Failed',
+    'Error',
     'Cancelled'
 );
 

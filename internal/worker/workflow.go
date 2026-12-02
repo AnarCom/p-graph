@@ -1,14 +1,16 @@
-package runSvc
+package worker
 
 import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/AnarCom/p-graph/internal/model"
+	runSvc "github.com/AnarCom/p-graph/internal/service/run"
 )
 
 const (
@@ -31,11 +33,12 @@ const (
 )
 
 type S3Sources struct {
-	Endpoint      string
-	Insecure      bool
-	CodeBucket    string
-	InputsBucket  string
-	OutputsBucket string
+	Endpoint        string
+	Insecure        bool
+	CodeBucket      string
+	InputsBucket    string
+	OutputsBucket   string
+	CallbackBaseURL string
 }
 
 type workflow struct {
@@ -51,9 +54,37 @@ type workflowMetadata struct {
 }
 
 type workflowSpec struct {
-	ServiceAccountName string             `json:"serviceAccountName"`
-	Entrypoint         string             `json:"entrypoint"`
-	Templates          []workflowTemplate `json:"templates"`
+	ServiceAccountName string                  `json:"serviceAccountName"`
+	Entrypoint         string                  `json:"entrypoint"`
+	Templates          []workflowTemplate      `json:"templates"`
+	Hooks              map[string]workflowHook `json:"hooks,omitempty"`
+}
+
+type workflowHook struct {
+	Expression string `json:"expression,omitempty"`
+	Template   string `json:"template"`
+}
+type templateParameter struct {
+	Name  string `json:"name"`
+	Value string `json:"value,omitempty"`
+}
+type taskHook struct {
+	Expression string        `json:"expression"`
+	Template   string        `json:"template"`
+	Arguments  hookArguments `json:"arguments"`
+}
+type hookArguments struct {
+	Parameters []templateParameter `json:"parameters"`
+}
+type httpSpec struct {
+	Method  string       `json:"method"`
+	URL     string       `json:"url"`
+	Body    string       `json:"body"`
+	Headers []httpHeader `json:"headers"`
+}
+type httpHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 type workflowArtifact struct {
@@ -89,6 +120,7 @@ type workflowTemplate struct {
 	Outputs   *templateIO    `json:"outputs,omitempty"`
 	Container *containerSpec `json:"container,omitempty"`
 	DAG       *dagSpec       `json:"dag,omitempty"`
+	HTTP      *httpSpec      `json:"http,omitempty"`
 }
 
 type dagSpec struct {
@@ -96,14 +128,16 @@ type dagSpec struct {
 }
 
 type dagTask struct {
-	Name         string      `json:"name"`
-	Dependencies []string    `json:"dependencies,omitempty"`
-	Template     string      `json:"template"`
-	Arguments    *templateIO `json:"arguments,omitempty"`
+	Name         string              `json:"name"`
+	Dependencies []string            `json:"dependencies,omitempty"`
+	Template     string              `json:"template"`
+	Arguments    *templateIO         `json:"arguments,omitempty"`
+	Hooks        map[string]taskHook `json:"hooks,omitempty"`
 }
 
 type templateIO struct {
-	Artifacts []workflowArtifact `json:"artifacts"`
+	Artifacts  []workflowArtifact  `json:"artifacts"`
+	Parameters []templateParameter `json:"parameters,omitempty"`
 }
 
 type containerSpec struct {
@@ -116,23 +150,6 @@ var taskNameRe = regexp.MustCompile(`[^a-zA-Z0-9-]`)
 
 func taskName(nodeID string) string {
 	return taskNameRe.ReplaceAllString(nodeID, "-")
-}
-
-func inputNames(def model.PipelineDefinition) ([]string, error) {
-	var names []string
-	for _, node := range def.Nodes {
-		if node.Type != nodeTypeFileInput {
-			continue
-		}
-		name, ok := node.Config["inputName"].(string)
-		if !ok {
-			return nil, fmt.Errorf("node %q has no inputName config", node.ID)
-		}
-		if !slices.Contains(names, name) {
-			names = append(names, name)
-		}
-	}
-	return names, nil
 }
 
 func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int32, runID string, inputs map[string]model.Artifact, contents map[string]model.NodeContent, sources S3Sources) (json.RawMessage, error) {
@@ -149,7 +166,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		case nodeTypeEnd:
 			endCount++
 			if endCount > 1 {
-				return nil, fmt.Errorf("%w: pipeline has more than one end node", ErrInvalidPipeline)
+				return nil, fmt.Errorf("%w: pipeline has more than one end node", runSvc.ErrInvalidPipeline)
 			}
 		case nodeTypeConsolePrint:
 			if !consolePrintAdded {
@@ -160,12 +177,13 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				Name:      taskName(node.ID),
 				Template:  consolePrintTemplateName,
 				Arguments: &templateIO{},
+				Hooks:     nodeHooks(taskName(node.ID), node.ID),
 			})
 			taskIndex[node.ID] = len(tasks) - 1
 		case nodeTypePython:
 			content, ok := contents[node.ID]
 			if !ok {
-				return nil, fmt.Errorf("%w: %s", ErrNodeContentNotFound, node.ID)
+				return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, node.ID)
 			}
 			template, err := pythonTemplate("node-"+taskName(node.ID), runID, node, sources)
 			if err != nil {
@@ -176,15 +194,16 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				Name:      taskName(node.ID),
 				Template:  "node-" + taskName(node.ID),
 				Arguments: &templateIO{Artifacts: []workflowArtifact{codeArtifact(sources, content)}},
+				Hooks:     nodeHooks(taskName(node.ID), node.ID),
 			})
 			taskIndex[node.ID] = len(tasks) - 1
 		default:
-			return nil, fmt.Errorf("%w: %s", ErrUnsupportedNodeType, node.Type)
+			return nil, fmt.Errorf("%w: %s", runSvc.ErrUnsupportedNodeType, node.Type)
 		}
 	}
 
 	if len(tasks) == 0 {
-		return nil, fmt.Errorf("%w: pipeline has no runnable nodes", ErrInvalidPipeline)
+		return nil, fmt.Errorf("%w: pipeline has no runnable nodes", runSvc.ErrInvalidPipeline)
 	}
 
 	connected := make(map[string]bool)
@@ -200,18 +219,18 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 
 		portKey := dst.ID + "/" + edge.Target.Port
 		if connected[portKey] {
-			return nil, fmt.Errorf("%w: port %q of node %q already connected", ErrInvalidPipeline, edge.Target.Port, dst.ID)
+			return nil, fmt.Errorf("%w: port %q of node %q already connected", runSvc.ErrInvalidPipeline, edge.Target.Port, dst.ID)
 		}
 		connected[portKey] = true
 
 		if dst.Type == nodeTypeEnd {
 			if !hasInput(dst, edge.Target.Port) {
-				return nil, fmt.Errorf("%w: node %q has no input %q", ErrInvalidPipeline, dst.ID, edge.Target.Port)
+				return nil, fmt.Errorf("%w: node %q has no input %q", runSvc.ErrInvalidPipeline, dst.ID, edge.Target.Port)
 			}
 			switch src.Type {
 			case nodeTypePython:
 				if !hasOutput(src, edge.Source.Port) {
-					return nil, fmt.Errorf("%w: node %q has no output %q", ErrInvalidPipeline, src.ID, edge.Source.Port)
+					return nil, fmt.Errorf("%w: node %q has no output %q", runSvc.ErrInvalidPipeline, src.ID, edge.Source.Port)
 				}
 			case nodeTypeFileInput:
 				if _, ok := src.Config["inputName"].(string); !ok {
@@ -219,17 +238,17 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				}
 			case nodeTypeTextInput:
 				if _, ok := contents[src.ID]; !ok {
-					return nil, fmt.Errorf("%w: %s", ErrNodeContentNotFound, src.ID)
+					return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, src.ID)
 				}
 			default:
-				return nil, fmt.Errorf("%w: end node %q accepts only artifact sources, got %q", ErrInvalidPipeline, dst.ID, src.Type)
+				return nil, fmt.Errorf("%w: end node %q accepts only artifact sources, got %q", runSvc.ErrInvalidPipeline, dst.ID, src.Type)
 			}
 			continue
 		}
 
 		idx, ok := taskIndex[dst.ID]
 		if !ok {
-			return nil, fmt.Errorf("%w: edge %q targets non-runnable node %q", ErrInvalidPipeline, edge.ID, dst.ID)
+			return nil, fmt.Errorf("%w: edge %q targets non-runnable node %q", runSvc.ErrInvalidPipeline, edge.ID, dst.ID)
 		}
 		task := &tasks[idx]
 
@@ -241,7 +260,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			}
 			artifact, ok := inputs[inputName]
 			if !ok {
-				return nil, fmt.Errorf("%w: %s", ErrMissingInput, inputName)
+				return nil, fmt.Errorf("%w: %s", runSvc.ErrMissingInput, inputName)
 			}
 			task.Arguments.Artifacts = append(task.Arguments.Artifacts, workflowArtifact{
 				Name: edge.Target.Port,
@@ -250,7 +269,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		case nodeTypeTextInput:
 			content, ok := contents[src.ID]
 			if !ok {
-				return nil, fmt.Errorf("%w: %s", ErrNodeContentNotFound, src.ID)
+				return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, src.ID)
 			}
 			task.Arguments.Artifacts = append(task.Arguments.Artifacts, workflowArtifact{
 				Name: edge.Target.Port,
@@ -258,7 +277,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			})
 		case nodeTypePython:
 			if !hasOutput(src, edge.Source.Port) {
-				return nil, fmt.Errorf("%w: node %q has no output %q", ErrInvalidPipeline, src.ID, edge.Source.Port)
+				return nil, fmt.Errorf("%w: node %q has no output %q", runSvc.ErrInvalidPipeline, src.ID, edge.Source.Port)
 			}
 			addDependency(task, src.ID)
 			task.Arguments.Artifacts = append(task.Arguments.Artifacts, workflowArtifact{
@@ -268,9 +287,9 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		case nodeTypeConsolePrint:
 			addDependency(task, src.ID)
 		case nodeTypeEnd:
-			return nil, fmt.Errorf("%w: connections from outputs of end node %q are not allowed", ErrInvalidPipeline, src.ID)
+			return nil, fmt.Errorf("%w: connections from outputs of end node %q are not allowed", runSvc.ErrInvalidPipeline, src.ID)
 		default:
-			return nil, fmt.Errorf("%w: %s", ErrUnsupportedNodeType, src.Type)
+			return nil, fmt.Errorf("%w: %s", runSvc.ErrUnsupportedNodeType, src.Type)
 		}
 	}
 
@@ -278,17 +297,18 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		switch node.Type {
 		case nodeTypeConsolePrint:
 			if !connected[node.ID+"/text"] {
-				return nil, fmt.Errorf("%w: input %q of node %q is not connected", ErrInvalidPipeline, "text", node.ID)
+				return nil, fmt.Errorf("%w: input %q of node %q is not connected", runSvc.ErrInvalidPipeline, "text", node.ID)
 			}
 		case nodeTypePython, nodeTypeEnd:
 			for _, port := range node.Inputs {
 				if !connected[node.ID+"/"+port.Name] {
-					return nil, fmt.Errorf("%w: input %q of node %q is not connected", ErrInvalidPipeline, port.Name, node.ID)
+					return nil, fmt.Errorf("%w: input %q of node %q is not connected", runSvc.ErrInvalidPipeline, port.Name, node.ID)
 				}
 			}
 		}
 	}
 
+	templates = append(templates, nodeNotifyTemplate(sources.CallbackBaseURL, runID), runNotifyTemplate(sources.CallbackBaseURL, runID))
 	templates = append(templates, workflowTemplate{
 		Name: mainTemplateName,
 		DAG:  &dagSpec{Tasks: tasks},
@@ -308,10 +328,35 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			ServiceAccountName: "argo",
 			Entrypoint:         mainTemplateName,
 			Templates:          templates,
+			Hooks: map[string]workflowHook{
+				"running": {Expression: `workflow.status == "Running"`, Template: "notify-run"},
+				"exit":    {Template: "notify-run"},
+			},
 		},
 	}
 
 	return json.Marshal(wf)
+}
+
+func nodeHooks(task, nodeID string) map[string]taskHook {
+	hooks := make(map[string]taskHook, 4)
+	for _, status := range []string{"Running", "Succeeded", "Failed", "Error"} {
+		key := strings.ToLower(status)
+		hooks[key] = taskHook{
+			Expression: fmt.Sprintf(`tasks["%s"].status == "%s"`, task, status),
+			Template:   "notify-node",
+			Arguments:  hookArguments{Parameters: []templateParameter{{Name: "nodeId", Value: nodeID}, {Name: "status", Value: status}}},
+		}
+	}
+	return hooks
+}
+
+func nodeNotifyTemplate(baseURL, runID string) workflowTemplate {
+	return workflowTemplate{Name: "notify-node", Inputs: &templateIO{Parameters: []templateParameter{{Name: "nodeId"}, {Name: "status"}}}, HTTP: &httpSpec{Method: "POST", URL: strings.TrimRight(baseURL, "/") + "/internal/runs/" + runID + "/nodes/{{inputs.parameters.nodeId}}/status", Body: `{"status":"{{inputs.parameters.status}}"}`, Headers: []httpHeader{{Name: "Content-Type", Value: "application/json"}}}}
+}
+
+func runNotifyTemplate(baseURL, runID string) workflowTemplate {
+	return workflowTemplate{Name: "notify-run", HTTP: &httpSpec{Method: "POST", URL: strings.TrimRight(baseURL, "/") + "/internal/runs/" + url.PathEscape(runID) + "/status", Body: `{"status":"{{workflow.status}}"}`, Headers: []httpHeader{{Name: "Content-Type", Value: "application/json"}}}}
 }
 
 func s3Spec(sources S3Sources, bucket, key string) *s3Artifact {
@@ -375,7 +420,7 @@ func pythonImage(node model.PipelineNode) (string, error) {
 	if raw, ok := node.Config["pythonVersion"]; ok && raw != nil {
 		v, ok := raw.(string)
 		if !ok {
-			return "", fmt.Errorf("%w: node %q: pythonVersion must be a string", ErrInvalidPipeline, node.ID)
+			return "", fmt.Errorf("%w: node %q: pythonVersion must be a string", runSvc.ErrInvalidPipeline, node.ID)
 		}
 		version = v
 	}
@@ -389,13 +434,13 @@ func nodeRequirements(node model.PipelineNode) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%w: node %q: requirements must be an array", ErrInvalidPipeline, node.ID)
+		return nil, fmt.Errorf("%w: node %q: requirements must be an array", runSvc.ErrInvalidPipeline, node.ID)
 	}
 	requirements := make([]string, 0, len(items))
 	for _, item := range items {
 		requirement, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("%w: node %q: requirements must be strings", ErrInvalidPipeline, node.ID)
+			return nil, fmt.Errorf("%w: node %q: requirements must be strings", runSvc.ErrInvalidPipeline, node.ID)
 		}
 		requirements = append(requirements, requirement)
 	}

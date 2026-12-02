@@ -16,15 +16,15 @@ import (
 
 var ErrFolderNotFound = errors.New("folder not found")
 
-type PostgresStorage struct {
+type ArtifactPostgresStorage struct {
 	db storage.Conn
 }
 
-func NewPostgresStorage(db storage.Conn) *PostgresStorage {
-	return &PostgresStorage{db: db}
+func NewArtifactPostgresStorage(db storage.Conn) *ArtifactPostgresStorage {
+	return &ArtifactPostgresStorage{db: db}
 }
 
-func (s *PostgresStorage) Create(ctx context.Context, id uuid.UUID, a model.Artifact) (model.Artifact, error) {
+func (s *ArtifactPostgresStorage) Create(ctx context.Context, id uuid.UUID, a model.Artifact) (model.Artifact, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.Artifact{}, err
@@ -45,7 +45,7 @@ func (s *PostgresStorage) Create(ctx context.Context, id uuid.UUID, a model.Arti
 	return a, nil
 }
 
-func (s *PostgresStorage) GetArtifact(ctx context.Context, id uuid.UUID) (model.Artifact, bool, error) {
+func (s *ArtifactPostgresStorage) GetArtifact(ctx context.Context, id uuid.UUID) (model.Artifact, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.Artifact{}, false, err
@@ -67,7 +67,7 @@ func (s *PostgresStorage) GetArtifact(ctx context.Context, id uuid.UUID) (model.
 	return a, true, nil
 }
 
-func (s *PostgresStorage) List(ctx context.Context, folderID *string) ([]model.Artifact, error) {
+func (s *ArtifactPostgresStorage) List(ctx context.Context, folderID *string) ([]model.Artifact, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func (s *PostgresStorage) List(ctx context.Context, folderID *string) ([]model.A
 	return artifacts, nil
 }
 
-func (s *PostgresStorage) UpdateFolder(ctx context.Context, id uuid.UUID, folderID *string) (model.Artifact, bool, error) {
+func (s *ArtifactPostgresStorage) UpdateFolder(ctx context.Context, id uuid.UUID, folderID *string) (model.Artifact, bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return model.Artifact{}, false, err
@@ -135,7 +135,7 @@ func (s *PostgresStorage) UpdateFolder(ctx context.Context, id uuid.UUID, folder
 	return a, true, nil
 }
 
-func (s *PostgresStorage) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
+func (s *ArtifactPostgresStorage) Delete(ctx context.Context, id uuid.UUID) (bool, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return false, err

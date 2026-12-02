@@ -12,6 +12,7 @@ const (
 	RunStatusRunning   RunStatus = "Running"
 	RunStatusSucceeded RunStatus = "Succeeded"
 	RunStatusFailed    RunStatus = "Failed"
+	RunStatusError     RunStatus = "Error"
 	RunStatusCancelled RunStatus = "Cancelled"
 )
 

@@ -1,4 +1,4 @@
-package runSvc
+package worker
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/AnarCom/p-graph/internal/model"
+	runSvc "github.com/AnarCom/p-graph/internal/service/run"
+	"github.com/AnarCom/p-graph/internal/service/statusupdate"
 )
 
 type WorkflowSubmitter interface {
@@ -19,7 +21,6 @@ type WorkflowSubmitter interface {
 type RunWorkerRegistry interface {
 	ClaimPending(ctx context.Context, limit int) ([]model.PendingRun, error)
 	MarkScheduled(ctx context.Context, runID uuid.UUID, workflowName string) error
-	MarkFailed(ctx context.Context, runID uuid.UUID) error
 }
 
 type WorkerConfig struct {
@@ -29,17 +30,18 @@ type WorkerConfig struct {
 }
 
 type Worker struct {
-	store     RunStore
-	artifacts ArtifactStore
-	runs      RunWorkerRegistry
-	tx        Transactor
-	argo      WorkflowSubmitter
-	sources   S3Sources
-	cfg       WorkerConfig
+	store               runSvc.RunStore
+	artifacts           runSvc.ArtifactStore
+	runs                RunWorkerRegistry
+	statusUpdateService *statusupdate.StatusUpdateService
+	tx                  runSvc.Transactor
+	argo                WorkflowSubmitter
+	sources             S3Sources
+	cfg                 WorkerConfig
 }
 
-func NewWorker(store RunStore, artifacts ArtifactStore, runs RunWorkerRegistry, tx Transactor, argo WorkflowSubmitter, sources S3Sources, cfg WorkerConfig) *Worker {
-	return &Worker{store: store, artifacts: artifacts, runs: runs, tx: tx, argo: argo, sources: sources, cfg: cfg}
+func NewWorker(store runSvc.RunStore, artifacts runSvc.ArtifactStore, runs RunWorkerRegistry, statusUpdateService *statusupdate.StatusUpdateService, tx runSvc.Transactor, argo WorkflowSubmitter, sources S3Sources, cfg WorkerConfig) *Worker {
+	return &Worker{store: store, artifacts: artifacts, runs: runs, statusUpdateService: statusUpdateService, tx: tx, argo: argo, sources: sources, cfg: cfg}
 }
 
 func (w *Worker) Run(ctx context.Context) {
@@ -95,16 +97,23 @@ func (w *Worker) claim(ctx context.Context) ([]model.PendingRun, error) {
 func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 	var workflowName string
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
-		res, err := resolveRun(ctx, w.store, w.artifacts, run.PipelineID, run.Revision, run.Inputs)
+		res, err := runSvc.ResolveRun(ctx, w.store, w.artifacts, run.PipelineID, run.Revision, run.Inputs)
 		if err != nil {
 			return w.fail(ctx, run.RunID, err)
 		}
 
-		workflow, err := buildWorkflow(res.definition, run.PipelineID.String(), run.Revision, run.RunID.String(), res.resolved, res.contents, w.sources)
+		workflow, err := buildWorkflow(res.Definition, run.PipelineID.String(), run.Revision, run.RunID.String(), res.Resolved, res.Contents, w.sources)
 		if err != nil {
 			return w.fail(ctx, run.RunID, err)
 		}
 
+		for _, node := range res.Definition.Nodes {
+			if node.Type == nodeTypePython || node.Type == nodeTypeConsolePrint {
+				if err := w.statusUpdateService.CreateNode(ctx, run.RunID.String(), node.ID, model.RunStatusScheduled); err != nil {
+					return w.fail(ctx, run.RunID, err)
+				}
+			}
+		}
 		name, err := w.argo.SubmitWorkflow(ctx, workflow)
 		if err != nil {
 			return w.fail(ctx, run.RunID, err)
@@ -122,7 +131,7 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 }
 
 func (w *Worker) fail(ctx context.Context, runID uuid.UUID, cause error) error {
-	if err := w.runs.MarkFailed(ctx, runID); err != nil {
+	if err := w.statusUpdateService.Run(ctx, runID.String(), model.RunStatusFailed); err != nil {
 		return err
 	}
 	log.Printf("run worker: run %s failed: %v", runID, cause)

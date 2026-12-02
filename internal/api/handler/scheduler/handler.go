@@ -2,14 +2,50 @@ package schedulerHandler
 
 import (
 	"context"
+	"log"
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/scheduler"
+	"github.com/AnarCom/p-graph/internal/model"
+	"github.com/AnarCom/p-graph/internal/service/statusupdate"
 )
 
-type SchedulerHandler struct{}
+type SchedulerHandler struct {
+	writer *statusupdate.StatusUpdateService
+}
 
-func NewSchedulerHandler() *SchedulerHandler {
-	return &SchedulerHandler{}
+func NewSchedulerHandler(writer *statusupdate.StatusUpdateService) *SchedulerHandler {
+	return &SchedulerHandler{writer: writer}
+}
+
+func (h *SchedulerHandler) UpdateRunStatus(ctx context.Context, request gen.UpdateRunStatusRequestObject) (gen.UpdateRunStatusResponseObject, error) {
+	accepted := request.Body != nil && validStatus(string(request.Body.Status))
+	if accepted {
+		if err := h.writer.Run(ctx, request.RunId, model.RunStatus(request.Body.Status)); err != nil {
+			log.Printf("scheduler callback: update run %s: %v", request.RunId, err)
+			accepted = false
+		}
+	}
+	return gen.UpdateRunStatus200JSONResponse{Accepted: accepted}, nil
+}
+
+func (h *SchedulerHandler) UpdateNodeStatus(ctx context.Context, request gen.UpdateNodeStatusRequestObject) (gen.UpdateNodeStatusResponseObject, error) {
+	accepted := request.Body != nil && validStatus(string(request.Body.Status))
+	if accepted {
+		if err := h.writer.Node(ctx, request.RunId, request.NodeId, model.RunStatus(request.Body.Status)); err != nil {
+			log.Printf("scheduler callback: update node %s/%s: %v", request.RunId, request.NodeId, err)
+			accepted = false
+		}
+	}
+	return gen.UpdateNodeStatus200JSONResponse{Accepted: accepted}, nil
+}
+
+func validStatus(status string) bool {
+	switch model.RunStatus(status) {
+	case model.RunStatusRunning, model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusError:
+		return true
+	default:
+		return false
+	}
 }
 
 func (h *SchedulerHandler) Health(_ context.Context, _ gen.HealthRequestObject) (gen.HealthResponseObject, error) {

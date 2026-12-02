@@ -37,12 +37,13 @@ type WebSocketConfig struct {
 }
 
 type Config struct {
-	ListenAddr  string          `mapstructure:"listen_addr"`
-	DatabaseURL string          `mapstructure:"database_url"`
-	Argo        ArgoConfig      `mapstructure:"argo"`
-	S3          S3Config        `mapstructure:"s3"`
-	Worker      WorkerConfig    `mapstructure:"worker"`
-	WebSocket   WebSocketConfig `mapstructure:"websocket"`
+	ListenAddr      string          `mapstructure:"listen_addr"`
+	CallbackBaseURL string          `mapstructure:"callback_base_url"`
+	DatabaseURL     string          `mapstructure:"database_url"`
+	Argo            ArgoConfig      `mapstructure:"argo"`
+	S3              S3Config        `mapstructure:"s3"`
+	Worker          WorkerConfig    `mapstructure:"worker"`
+	WebSocket       WebSocketConfig `mapstructure:"websocket"`
 }
 
 func Load() (*Config, error) {

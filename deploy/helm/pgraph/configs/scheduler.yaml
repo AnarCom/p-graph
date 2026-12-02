@@ -1,4 +1,5 @@
 listen_addr: ":8080"
+callback_base_url: http://scheduler-service.pgraph.svc.cluster.local:8081
 database_url: postgres://pgraph:pgraph-dev-password@postgres.pgraph.svc:5432/pgraph?sslmode=disable
 argo:
   server_url: https://argo-server.pgraph:2746

@@ -8,6 +8,7 @@ import "./operations/folder.tsp";
 import "./operations/run.tsp";
 import "./operations/logs.tsp";
 import "./operations/outputs.tsp";
+import "./operations/scheduler.tsp";
 
 using TypeSpec.Http;
 using TypeSpec.OpenAPI;

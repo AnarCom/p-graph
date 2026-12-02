@@ -89,10 +89,10 @@ func main() {
 	logsObjects := newStorage(cfg.S3.LogsBucket)
 
 	tx := storage.NewTransactor(pool)
-	pipelines := pipelineStorage.NewPostgresStorage(pool)
-	artifacts := artifactStorage.NewPostgresStorage(pool)
-	folders := folderStorage.NewPostgresStorage(pool)
-	runs := runStorage.NewPostgresStorage(pool)
+	pipelines := pipelineStorage.NewPipelinePostgresStorage(pool)
+	artifacts := artifactStorage.NewArtifactPostgresStorage(pool)
+	folders := folderStorage.NewFolderPostgresStorage(pool)
+	runs := runStorage.NewRunPostgresStorage(pool)
 	argoClient := argo.NewArgoClient(cfg.Argo.ServerURL, cfg.Argo.Namespace)
 
 	httpServer := &httpServerHandler{
