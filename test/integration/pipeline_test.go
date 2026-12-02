@@ -3,6 +3,7 @@ package integration
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	genapi "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
+	"github.com/gorilla/websocket"
 )
 
 const (
@@ -168,6 +170,7 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 	}
 
 	var outputs *genapi.RunOutputs
+	lastStatus := genapi.RunOutputStatus("NotReady")
 	for {
 		response, requestErr := client.GetRunOutputsWithResponse(ctx, runID)
 		if requestErr != nil {
@@ -177,15 +180,21 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 			t.Fatalf("get run status: status %d, body %s", response.StatusCode(), response.GetBody())
 		}
 		outputs = response.JSON200
-		switch outputs.Status {
-		case "Succeeded":
-			goto completed
-		case "Failed", "Cancelled", "Error":
-			t.Fatalf("pipeline run %s ended with status %q", runID, outputs.Status)
+		for _, output := range outputs.Outputs {
+			if output.Port != endPort {
+				continue
+			}
+			lastStatus = output.Status
+			switch output.Status {
+			case "Ready":
+				goto completed
+			case "Error":
+				t.Fatalf("pipeline output %q failed", endPort)
+			}
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("timed out waiting for run %s; last status %q", runID, outputs.Status)
+			t.Fatalf("timed out waiting for run %s; last output status %q", runID, lastStatus)
 		case <-time.After(2 * time.Second):
 		}
 	}
@@ -194,13 +203,15 @@ completed:
 	portStatus := ""
 	for _, output := range outputs.Outputs {
 		if output.Port == endPort {
-			portStatus = output.Status
+			portStatus = string(output.Status)
 			break
 		}
 	}
-	if portStatus != "Succeeded" {
-		t.Fatalf("end port %q status = %q, want Succeeded (outputs: %+v)", endPort, portStatus, outputs.Outputs)
+	if portStatus != "Ready" {
+		t.Fatalf("end port %q status = %q, want Ready (outputs: %+v)", endPort, portStatus, outputs.Outputs)
 	}
+
+	waitForNodeCompletion(t, ctx, baseURL, runID, pythonNodeID)
 
 	logs, err := client.GetNodeLogsWithResponse(ctx, runID, pythonNodeID)
 	if err != nil {
@@ -216,6 +227,74 @@ completed:
 	}
 	if result.StatusCode() != http.StatusOK || string(result.Body) != "HELLO WORLD" {
 		t.Fatalf("pipeline output: status %d, content %q; want HELLO WORLD", result.StatusCode(), string(result.Body))
+	}
+}
+
+func waitForNodeCompletion(t *testing.T, ctx context.Context, baseURL, runID, nodeID string) {
+	t.Helper()
+	websocketURL := strings.Replace(baseURL, "https://", "wss://", 1)
+	websocketURL = strings.Replace(websocketURL, "http://", "ws://", 1)
+	websocketURL += "/runs/" + runID + "/status"
+
+	conn, response, err := websocket.DefaultDialer.DialContext(ctx, websocketURL, nil)
+	if err != nil {
+		if response != nil {
+			t.Fatalf("connect run status websocket: %v (HTTP status %s)", err, response.Status)
+		}
+		t.Fatalf("connect run status websocket: %v", err)
+	}
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Errorf("close run status websocket: %v", err)
+		}
+	}()
+	if deadline, ok := ctx.Deadline(); ok {
+		if err := conn.SetReadDeadline(deadline); err != nil {
+			t.Fatalf("set run status websocket deadline: %v", err)
+		}
+	}
+
+	for {
+		if err := conn.WriteMessage(websocket.TextMessage, []byte("{}")); err != nil {
+			t.Fatalf("request run status snapshot: %v", err)
+		}
+		_, message, err := conn.ReadMessage()
+		if err != nil {
+			t.Fatalf("read run status snapshot: %v", err)
+		}
+		var snapshot struct {
+			Status string `json:"status"`
+			Nodes  []struct {
+				NodeID string `json:"nodeId"`
+				Status string `json:"status"`
+			} `json:"nodes"`
+		}
+		if err := json.Unmarshal(message, &snapshot); err != nil {
+			t.Fatalf("decode run status snapshot: %v", err)
+		}
+		nodeSucceeded := false
+		for _, node := range snapshot.Nodes {
+			if node.NodeID != nodeID {
+				continue
+			}
+			switch node.Status {
+			case "Succeeded":
+				nodeSucceeded = true
+			case "Failed", "Error", "Cancelled":
+				t.Fatalf("Python node ended with status %q", node.Status)
+			}
+		}
+		if snapshot.Status == "Failed" || snapshot.Status == "Error" || snapshot.Status == "Cancelled" {
+			t.Fatalf("pipeline run ended with status %q before node %q completed", snapshot.Status, nodeID)
+		}
+		if snapshot.Status == "Succeeded" && nodeSucceeded {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for node %q: %v", nodeID, ctx.Err())
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 }
 
