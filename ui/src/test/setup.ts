@@ -36,3 +36,7 @@ Object.defineProperty(window, 'DOMMatrixReadOnly', {
     m22 = 1;
   },
 });
+
+// CodeMirror measures selection ranges; jsdom does not implement their geometry.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => new DOMRect();

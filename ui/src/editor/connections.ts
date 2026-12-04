@@ -28,7 +28,12 @@ export function canConnect(
   if (
     !output ||
     !input ||
-    !arePortTypesCompatible(output.dataType, input.dataType)
+    !(
+      arePortTypesCompatible(output.dataType, input.dataType) ||
+      (catalog.runtime &&
+        output.dataType === 'artifact.file' &&
+        input.dataType === 'text')
+    )
   )
     return false;
   if (
@@ -46,7 +51,10 @@ export function canConnect(
     (edge) =>
       edge.target.nodeId === targetId && edge.target.port === targetName,
   ).length;
-  if (input.maxConnections != null && count >= input.maxConnections)
+  if (
+    (catalog.runtime && count >= 1) ||
+    (input.maxConnections != null && count >= input.maxConnections)
+  )
     return false;
   const pending = [targetId];
   const seen = new Set<string>();

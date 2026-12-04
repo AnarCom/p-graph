@@ -9,13 +9,21 @@ import {
 } from '@mui/material';
 import type { NodeLogs } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
+import type { NodeStatus } from '../runtime/types';
+import { statusLabel } from '../runtime/types';
 import { demoRunId } from '../mocks/nodeLogs';
 
 export function NodeLogsPanel({
   nodeId,
   repository,
+  runId = demoRunId,
+  runtime = false,
+  nodeStatus,
 }: {
   nodeId: string;
+  runId?: string;
+  runtime?: boolean;
+  nodeStatus?: NodeStatus;
   repository: PipelineRepository;
 }) {
   const [logs, setLogs] = useState<NodeLogs | null>(null);
@@ -28,7 +36,7 @@ export function NodeLogsPanel({
     setLogs(null);
     setError(false);
     repository
-      .getNodeLogs(demoRunId, nodeId)
+      .getNodeLogs(runId, nodeId)
       .then((result) => {
         if (active) setLogs(result);
       })
@@ -41,13 +49,14 @@ export function NodeLogsPanel({
     return () => {
       active = false;
     };
-  }, [nodeId, repository, refresh]);
+  }, [nodeId, runId, repository, refresh, nodeStatus?.status]);
 
   return (
     <Stack spacing={1.5} sx={{ p: 2 }}>
       <Alert severity="info">
-        Демонстрационные логи запуска {demoRunId}. Изменение кода не запускает
-        кубик.
+        {runtime
+          ? `Логи запуска ${runId}. Логи могут появиться после завершения кубика.`
+          : `Демонстрационные логи запуска ${demoRunId}. Изменение кода не запускает кубик.`}
       </Alert>
       <Button onClick={() => setRefresh((value) => value + 1)}>
         Обновить логи
@@ -58,12 +67,16 @@ export function NodeLogsPanel({
         <Alert severity="error">
           Не удалось загрузить логи. Попробуйте обновить.
         </Alert>
-      ) : !logs || !logs.entries.length ? (
+      ) : !logs || !(logs.text || logs.entries.length) ? (
         <Alert severity="info">Для этого кубика логов пока нет.</Alert>
       ) : (
         <>
           <Typography variant="caption">
-            {logs.status} · попытка {logs.attempt}
+            {nodeStatus
+              ? `${statusLabel[nodeStatus.status]} · попытка ${nodeStatus.attempt}${nodeStatus.exitCode === undefined ? '' : ` · код ${nodeStatus.exitCode}`}`
+              : logs.status
+                ? `${logs.status} · попытка ${logs.attempt}`
+                : 'Вывод контейнера'}
           </Typography>
           <Box
             role="log"
@@ -78,6 +91,11 @@ export function NodeLogsPanel({
               fontSize: 12,
             }}
           >
+            {logs.text !== undefined && (
+              <Box sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {logs.text}
+              </Box>
+            )}
             {logs.entries.map((entry, index) => (
               <Box
                 key={index}

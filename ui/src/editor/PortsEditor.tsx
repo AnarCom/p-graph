@@ -28,9 +28,16 @@ interface Props {
   ports: PortDefinition[];
   returnInputs?: PortDefinition[];
   onSave: (ports: PortDefinition[], renamed: Record<string, string>) => void;
+  runtime?: boolean;
 }
 
-export function PortsEditor({ direction, ports, returnInputs, onSave }: Props) {
+export function PortsEditor({
+  direction,
+  ports,
+  returnInputs,
+  onSave,
+  runtime = false,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<
     { original?: string; port: PortDefinition }[]
@@ -83,7 +90,9 @@ export function PortsEditor({ direction, ports, returnInputs, onSave }: Props) {
               Имена: латинские буквы, цифры и _. Удаление порта удалит его
               связи. Переименование сохранит связи.
               {input &&
-                ' Для нескольких стрелок оставьте максимум пустым; значение передаётся списком.'}
+                (runtime
+                  ? ' Для запуска каждый вход требует одну связь. Разветвление выхода на разные входы разрешено.'
+                  : ' Для нескольких стрелок оставьте максимум пустым; значение передаётся списком.')}
               {returnInputs &&
                 ' Выходы return возвращают значения выбранных входов как результаты pipeline.'}
             </Alert>
@@ -156,8 +165,9 @@ export function PortsEditor({ direction, ports, returnInputs, onSave }: Props) {
                     <TextField
                       size="small"
                       type="number"
+                      disabled={runtime}
                       label="Минимум связей"
-                      value={port.minConnections ?? 0}
+                      value={runtime ? 1 : (port.minConnections ?? 0)}
                       onChange={(event) =>
                         update(index, {
                           minConnections: Number(event.target.value),
@@ -167,8 +177,9 @@ export function PortsEditor({ direction, ports, returnInputs, onSave }: Props) {
                     <TextField
                       size="small"
                       type="number"
+                      disabled={runtime}
                       label="Максимум связей"
-                      value={port.maxConnections ?? ''}
+                      value={runtime ? 1 : (port.maxConnections ?? '')}
                       helperText="Пусто — без ограничения"
                       onChange={(event) =>
                         update(index, {
@@ -239,7 +250,10 @@ export function PortsEditor({ direction, ports, returnInputs, onSave }: Props) {
                       title: `Параметр ${number}`,
                       dataType: source?.dataType ?? 'text',
                       ...(input
-                        ? { minConnections: 1, maxConnections: null }
+                        ? {
+                            minConnections: 1,
+                            maxConnections: runtime ? 1 : null,
+                          }
                         : {}),
                       ...(source ? { sourcePort: source.name } : {}),
                     },

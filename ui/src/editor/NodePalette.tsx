@@ -15,6 +15,8 @@ const categoryNames: Record<string, string> = {
   text: 'Текст',
   flow: 'Управление',
   code: 'Свои кубики',
+  compute: 'Вычисления',
+  output: 'Результаты',
 };
 
 interface NodePaletteProps {

@@ -20,6 +20,11 @@ function issue(
 }
 
 function valueMatches(value: unknown, property: ConfigPropertySchema): boolean {
+  if (property.type === 'array')
+    return (
+      Array.isArray(value) &&
+      value.every((item) => typeof item === (property.items?.type ?? 'string'))
+    );
   if (property.type === 'integer') {
     return typeof value === 'number' && Number.isInteger(value);
   }

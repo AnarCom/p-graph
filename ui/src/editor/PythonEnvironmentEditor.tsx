@@ -35,7 +35,7 @@ export function PythonEnvironmentEditor({
         label="Версия Python"
         value={version}
         error={errors.some((issue) => issue.code === 'INVALID_PYTHON_VERSION')}
-        helperText="Запрашиваемая версия окружения для будущего запуска"
+        helperText="Версия окружения для запуска"
         onChange={(event) => onChange({ pythonVersion: event.target.value })}
       >
         {suggestedPythonVersions.map((item) => (
@@ -68,8 +68,8 @@ export function PythonEnvironmentEditor({
         sx={{ '& textarea': { fontFamily: 'monospace' } }}
       />
       <Typography variant="caption" color="text.secondary">
-        Настройки сохраняются в JSON. Установка пакетов и выполнение кода пока
-        не подключены.
+        Пакеты устанавливаются при запуске на сервере. В локальном режиме
+        настройки только сохраняются.
       </Typography>
     </Stack>
   );

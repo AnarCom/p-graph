@@ -13,6 +13,8 @@ import { useEditorStore } from '../editor/store';
 import { EditorView } from '@codemirror/view';
 import { LocalPipelineRepository } from '../repository/LocalPipelineRepository';
 import { sampleDraft } from '../mocks/sampleDraft';
+import { pythonContent } from '../runtime/pythonAdapter';
+import { backendDefinition } from '../runtime/contract';
 import { mockNodeCatalog } from '../mocks/nodeCatalog';
 
 describe('App', () => {
@@ -38,18 +40,26 @@ describe('App', () => {
   });
 
   it('keeps HTTP API as the default mode after integration with main', async () => {
-    window.history.replaceState({}, '', '/');
+    window.history.replaceState(
+      {},
+      '',
+      '/?pipelineId=20000000-0000-4000-8000-000000000000',
+    );
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (input) => {
         const url = String(input);
+        if (url.endsWith('/content'))
+          return new Response(pythonContent(sampleDraft.definition.nodes[1]!));
+        if (url.endsWith('/runs')) return new Response('[]');
+        if (url.endsWith('/revisions')) return new Response('{"revisions":[]}');
         return new Response(
           JSON.stringify(
             url.includes('/node-catalog')
               ? mockNodeCatalog
               : {
-                  ...sampleDraft,
-                  pipelineId: '20000000-0000-4000-8000-000000000000',
+                  baseRevision: null,
+                  definition: backendDefinition(sampleDraft.definition),
                 },
           ),
         );

@@ -40,7 +40,7 @@ export function JsonPreviewDialog({
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>Backend JSON</DialogTitle>
+      <DialogTitle>JSON графа редактора</DialogTitle>
       <DialogContent>
         <TextField
           value={json}
@@ -79,4 +79,3 @@ export function JsonPreviewDialog({
     </Dialog>
   );
 }
-

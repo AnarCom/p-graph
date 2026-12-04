@@ -70,13 +70,15 @@ export interface PortDefinition {
   maxConnections?: number | null;
 }
 
-export type ConfigValueType = 'string' | 'number' | 'integer' | 'boolean';
+export type ConfigValueType =
+  'string' | 'number' | 'integer' | 'boolean' | 'array';
 
 export interface ConfigPropertySchema {
   type: ConfigValueType;
   title?: string;
   description?: string;
-  default?: string | number | boolean;
+  default?: string | string[] | number | boolean;
+  items?: { type: ConfigValueType };
   enum?: Array<string | number | boolean>;
 }
 
@@ -105,6 +107,7 @@ export interface NodeTypeDefinition {
 export interface NodeCatalog {
   catalogVersion: string;
   nodeTypes: NodeTypeDefinition[];
+  runtime?: boolean;
 }
 
 export type ValidationLocationKind =
@@ -135,13 +138,15 @@ export interface PythonImplementation {
   code: string;
   pythonVersion?: string;
   requirements?: string[];
+  mode?: 'function' | 'script';
 }
 
 export interface NodeLogs {
   runId: string;
   nodeId: string;
   attempt: number;
-  status: 'Succeeded' | 'Failed' | 'Running';
+  status?: 'Succeeded' | 'Failed' | 'Running';
+  text?: string;
   entries: {
     timestamp: string;
     stream: 'stdout' | 'stderr';

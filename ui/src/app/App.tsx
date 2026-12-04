@@ -1,5 +1,5 @@
 import { resolveNodeType } from '../editor/nodePorts';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   AppBar,
@@ -30,8 +30,16 @@ import { NodePalette } from '../editor/NodePalette';
 import { serializeDefinition, toBackendJson } from '../editor/serialization';
 import { useEditorStore } from '../editor/store';
 import { localPipelineRepository } from '../repository/LocalPipelineRepository';
-import { httpPipelineRepository } from '../repository/HttpPipelineRepository';
+import {
+  ApiError,
+  httpPipelineRepository,
+} from '../repository/HttpPipelineRepository';
 import { controlFlowDraft } from '../mocks/controlFlowDraft';
+
+import { BackendPanel } from '../runtime/BackendPanel';
+import { ResourceBrowser } from '../runtime/ResourceBrowser';
+import { runtimeIssues } from '../runtime/contract';
+import { useRunStatus } from '../runtime/useRunStatus';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -47,11 +55,44 @@ export function App() {
     isControlExample ||
     new URLSearchParams(window.location.search).get('mock') === 'true';
   const repository = isMock ? localPipelineRepository : httpPipelineRepository;
+  const [httpPipelineId, setHttpPipelineId] = useState(
+    () => new URLSearchParams(window.location.search).get('pipelineId') ?? '',
+  );
   const pipelineId = isControlExample
     ? controlFlowDraft.pipelineId
     : isMock
       ? 'pipeline-print-file'
-      : '20000000-0000-4000-8000-000000000000';
+      : httpPipelineId;
+  const [pipelinesOpen, setPipelinesOpen] = useState(!isMock && !pipelineId);
+  const [pendingPipeline, setPendingPipeline] = useState<string | null>(null);
+  const [loadedPipelineId, setLoadedPipelineId] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const [runtimeBusy, setRuntimeBusy] = useState(false);
+  const [baseRevision, setBaseRevision] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const operationLock = useRef(false);
+  const [runId, setRunId] = useState<string | null>(null);
+  const { snapshot, connection } = useRunStatus(
+    httpPipelineRepository,
+    isMock ? null : runId,
+  );
+  const changePipeline = (id: string) => {
+    setPipelinesOpen(false);
+    if (id === pipelineId) return;
+    if (loadedPipelineId === pipelineId && useEditorStore.getState().dirty) {
+      setPendingPipeline(id);
+      return;
+    }
+    openPipeline(id);
+  };
+  const openPipeline = (id: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('pipelineId', id);
+    window.history.replaceState({}, '', url);
+    setRunId(null);
+    setHttpPipelineId(id);
+    setPendingPipeline(null);
+  };
   const definition = useEditorStore((state) => state.definition);
   const catalog = useEditorStore((state) => state.catalog);
   const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
@@ -76,6 +117,7 @@ export function App() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [jsonOpen, setJsonOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [inspectorMode, setInspectorMode] = useState<InspectorMode>('settings');
   const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(
@@ -83,11 +125,26 @@ export function App() {
   );
 
   useEffect(() => {
+    if (!pipelineId) {
+      setLoading(false);
+      return;
+    }
     let active = true;
+    setLoading(true);
+    setLoadError(null);
+    setSaveStatus('idle');
 
     Promise.all([repository.getDraft(pipelineId), repository.getNodeCatalog()])
-      .then(([draft, nextCatalog]) => {
-        if (active) hydrate(draft.definition, nextCatalog);
+      .then(async ([draft, nextCatalog]) => {
+        if (nextCatalog.catalogVersion !== draft.definition.nodeCatalogVersion)
+          nextCatalog = await repository.getNodeCatalog(
+            draft.definition.nodeCatalogVersion,
+          );
+        if (active) {
+          hydrate(draft.definition, nextCatalog);
+          setBaseRevision(draft.baseRevision);
+          setLoadedPipelineId(pipelineId);
+        }
       })
       .catch((error: unknown) => {
         if (active) {
@@ -105,7 +162,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [hydrate, pipelineId, repository]);
+  }, [hydrate, pipelineId, repository, reload]);
 
   useEffect(() => {
     if (dirty) setSaveStatus('idle');
@@ -127,63 +184,163 @@ export function App() {
     [definition],
   );
 
-  const save = useCallback(async () => {
-    if (!definition) return;
-    setSaveStatus('saving');
-
-    try {
-      await repository.saveDraft({
+  const execute = useCallback(
+    async (action: 'save' | 'validate' | 'run'): Promise<number | null> => {
+      if (!definition || !catalog || operationLock.current) return null;
+      operationLock.current = true;
+      setBusy(true);
+      setSaveStatus('saving');
+      const draft = {
         pipelineId,
-        baseRevision: null,
+        baseRevision,
         definition: serializeDefinition(definition),
-      });
-      markSaved();
-      setSaveStatus('saved');
-      setToast({
-        message: isMock
-          ? 'Черновик сохранён в localStorage'
-          : 'Черновик сохранён на сервере',
-      });
-    } catch {
-      setSaveStatus('error');
-      setToast({ message: 'Не удалось сохранить черновик' });
-    }
-  }, [definition, markSaved, pipelineId, repository, isMock]);
-
-  const validate = useCallback(async () => {
-    if (!definition) return;
-
-    const result = await repository.validateDraft({
-      pipelineId,
-      baseRevision: null,
+      };
+      try {
+        await repository.saveDraft(draft);
+        if (useEditorStore.getState().definition === definition) markSaved();
+        setSaveStatus('saved');
+        if (action === 'save') {
+          setToast({
+            message: isMock
+              ? 'Черновик сохранён в localStorage'
+              : 'Черновик сохранён на сервере',
+          });
+          return null;
+        }
+        const localIssues = isMock ? [] : runtimeIssues(definition, catalog);
+        const result = await repository.validateDraft(draft);
+        const nextIssues = [...localIssues, ...result.issues];
+        setIssues(nextIssues);
+        if (nextIssues.length || !result.valid) {
+          setInspectorMode('issues');
+          setToast({
+            message: `Найдено проблем: ${nextIssues.length}`,
+            opensIssues: true,
+          });
+          return null;
+        }
+        if (action === 'run') {
+          const published = await httpPipelineRepository.publish(pipelineId);
+          setBaseRevision(published.revision);
+          return published.revision;
+        }
+        setToast({ message: 'Граф готов к запуску' });
+        return null;
+      } catch (error) {
+        setSaveStatus('error');
+        if (error instanceof ApiError && error.issues.length) {
+          setIssues(error.issues);
+          setInspectorMode('issues');
+        }
+        setToast({
+          message:
+            error instanceof ApiError && error.status === 409
+              ? 'Черновик изменён на сервере. Ваши правки сохранены в редакторе; откройте серверную версию в другой вкладке для сравнения.'
+              : error instanceof Error
+                ? error.message
+                : 'Операция не выполнена',
+          opensIssues: error instanceof ApiError && error.issues.length > 0,
+        });
+        return null;
+      } finally {
+        operationLock.current = false;
+        setBusy(false);
+      }
+    },
+    [
       definition,
-    });
-    setIssues(result.issues);
-    if (!result.valid) setInspectorMode('issues');
-    setToast({
-      message: result.valid
-        ? 'Граф готов к запуску'
-        : `Найдено проблем: ${result.issues.length}`,
-      opensIssues: !result.valid,
-    });
-  }, [definition, setIssues, pipelineId, repository]);
+      catalog,
+      pipelineId,
+      baseRevision,
+      repository,
+      markSaved,
+      setIssues,
+      isMock,
+    ],
+  );
+  const save = () => execute('save');
+  const validate = () => execute('validate');
 
   const reset = useCallback(async () => {
-    const [draft, nextCatalog] = await Promise.all([
-      repository.resetDraft(pipelineId),
-      repository.getNodeCatalog(),
-    ]);
-    hydrate(draft.definition, nextCatalog);
-    setResetOpen(false);
-    setSaveStatus('idle');
-    setInspectorMode('settings');
-    setFocusRequest(null);
-    setToast({
-      message: isMock ? 'Демо-граф восстановлен' : 'Черновик сброшен',
-    });
+    if (operationLock.current) return;
+    operationLock.current = true;
+    setBusy(true);
+    try {
+      const [draft, nextCatalog] = await Promise.all([
+        repository.resetDraft(pipelineId),
+        repository.getNodeCatalog(),
+      ]);
+      hydrate(draft.definition, nextCatalog);
+      setBaseRevision(draft.baseRevision);
+      setResetOpen(false);
+      setSaveStatus('idle');
+      setInspectorMode('settings');
+      setFocusRequest(null);
+      setToast({
+        message: isMock ? 'Демо-граф восстановлен' : 'Черновик сброшен',
+      });
+    } catch (error) {
+      setToast({
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Не удалось сбросить черновик',
+      });
+    } finally {
+      operationLock.current = false;
+      setBusy(false);
+    }
   }, [hydrate, pipelineId, repository, isMock]);
 
-  if (loading) {
+  const pipelineBrowser = (
+    <ResourceBrowser
+      repository={httpPipelineRepository}
+      mode="pipelines"
+      open={pipelinesOpen}
+      onClose={() => setPipelinesOpen(false)}
+      onPipeline={(pipeline) => changePipeline(pipeline.pipelineId)}
+    />
+  );
+  const switchDialog = (
+    <Dialog
+      open={pendingPipeline !== null}
+      onClose={() => setPendingPipeline(null)}
+    >
+      <DialogTitle>Открыть другой pipeline?</DialogTitle>
+      <DialogContent>
+        В редакторе есть несохранённые изменения. Сохраните их перед
+        переключением или подтвердите переход с потерей этих изменений.
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setPendingPipeline(null)}>Остаться</Button>
+        <Button
+          color="warning"
+          onClick={() => pendingPipeline && openPipeline(pendingPipeline)}
+        >
+          Перейти без сохранения
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+
+  if (!isMock && !pipelineId)
+    return (
+      <Box className="center-screen">
+        <Stack spacing={2}>
+          <Typography variant="h5">p-graph</Typography>
+          <Button variant="contained" onClick={() => setPipelinesOpen(true)}>
+            Выбрать или создать pipeline
+          </Button>
+          <Button component="a" href="?mock=true">
+            Локальный редактор
+          </Button>
+          {pipelineBrowser}
+          {switchDialog}
+        </Stack>
+      </Box>
+    );
+
+  if (loading || (loadedPipelineId !== pipelineId && !loadError)) {
     return (
       <Box className="center-screen">
         <Stack spacing={2} sx={{ alignItems: 'center' }}>
@@ -199,6 +356,16 @@ export function App() {
       <Box className="center-screen">
         <Stack spacing={2}>
           <Alert severity="error">{loadError ?? 'Нет данных редактора'}</Alert>
+          <Button onClick={() => setReload((n) => n + 1)}>
+            Повторить загрузку
+          </Button>
+          {!isMock && (
+            <Button onClick={() => setPipelinesOpen(true)}>
+              Выбрать другой pipeline
+            </Button>
+          )}
+          {pipelineBrowser}
+          {switchDialog}
           {!isMock && (
             <Button variant="outlined" component="a" href="?mock=true">
               Открыть локальный редактор
@@ -222,7 +389,14 @@ export function App() {
           backdropFilter: 'blur(16px)',
         }}
       >
-        <Toolbar sx={{ minHeight: '64px !important', gap: 1.5 }}>
+        <Toolbar
+          sx={{
+            minHeight: '64px !important',
+            gap: 1.5,
+            flexWrap: 'wrap',
+            py: 1,
+          }}
+        >
           <Box
             sx={{
               display: 'grid',
@@ -259,6 +433,23 @@ export function App() {
           <Box sx={{ flex: 1 }} />
 
           {!isMock && (
+            <>
+              <Button
+                disabled={busy || runtimeBusy}
+                onClick={() => setPipelinesOpen(true)}
+              >
+                Pipeline
+              </Button>
+              <Button
+                disabled={busy || runtimeBusy}
+                aria-label="Импорт локального черновика"
+                onClick={() => setImportOpen(true)}
+              >
+                Импорт
+              </Button>
+            </>
+          )}
+          {!isMock && (
             <Button
               color="inherit"
               component="a"
@@ -269,7 +460,7 @@ export function App() {
               Локальный редактор
             </Button>
           )}
-          {!isControlExample && (
+          {isMock && !isControlExample && (
             <Button
               color="inherit"
               component="a"
@@ -309,6 +500,7 @@ export function App() {
             <Button
               color="inherit"
               startIcon={<RestartAltRoundedIcon />}
+              disabled={busy || runtimeBusy}
               onClick={() => setResetOpen(true)}
             >
               Сбросить
@@ -324,6 +516,7 @@ export function App() {
           <Button
             variant="outlined"
             startIcon={<CheckCircleOutlineRoundedIcon />}
+            disabled={busy || runtimeBusy}
             onClick={() => void validate()}
           >
             Проверить
@@ -331,7 +524,7 @@ export function App() {
           <Button
             variant="contained"
             startIcon={<SaveRoundedIcon />}
-            disabled={!dirty || saveStatus === 'saving'}
+            disabled={!dirty || busy || runtimeBusy}
             onClick={() => void save()}
           >
             Сохранить
@@ -339,12 +532,8 @@ export function App() {
         </Toolbar>
       </AppBar>
 
-      {!isMock && definition.schemaVersion !== '0.2' && (
-        <Alert severity="info">
-          Для Python-кубиков и редактируемых портов формата 0.2 откройте
-          «Локальный редактор». Текущий граф сервера сохраняет свой формат.
-        </Alert>
-      )}
+      {pipelineBrowser}
+      {switchDialog}
       {isControlExample && (
         <Alert severity="info">
           Пример control: «Напечатать текст» отправляет сигнал done → printed.
@@ -354,7 +543,15 @@ export function App() {
         </Alert>
       )}
 
-      <Box className="editor-layout">
+      <Box
+        className="editor-layout"
+        sx={
+          busy || runtimeBusy
+            ? { pointerEvents: 'none', opacity: 0.65 }
+            : undefined
+        }
+        inert={busy || runtimeBusy || undefined}
+      >
         <NodePalette
           nodeTypes={catalog.nodeTypes}
           onAdd={(nodeType) => {
@@ -365,25 +562,54 @@ export function App() {
 
         <Box component="main" className="canvas-wrap">
           <GraphCanvas
+            statuses={snapshot?.nodes}
             focusRequest={focusRequest}
             onInvalidConnection={() =>
               setToast({ message: 'Эти порты нельзя соединить' })
             }
             onOpenSettings={() => setInspectorMode('settings')}
           />
+          {!isMock && (
+            <BackendPanel
+              key={pipelineId}
+              repository={httpPipelineRepository}
+              pipelineId={pipelineId}
+              definition={definition}
+              disabled={busy}
+              onBusyChange={setRuntimeBusy}
+              prepareRun={() => execute('run')}
+              runId={runId}
+              onRun={setRunId}
+              snapshot={snapshot}
+              connection={connection}
+            />
+          )}
           {issues.length > 0 && (
             <Chip
               color="error"
               label={`Проблемы: ${issues.length}`}
               onClick={() => setInspectorMode('issues')}
-              sx={{ position: 'absolute', left: 18, top: 18 }}
+              sx={{ position: 'absolute', right: 18, top: 18 }}
             />
           )}
         </Box>
 
         <NodeInspector
           repository={repository}
-          logsAvailable={isMock}
+          logsAvailable={isMock || Boolean(runId)}
+          runId={isMock ? undefined : (runId ?? undefined)}
+          runtime={!isMock}
+          nodeStatus={snapshot?.nodes.find(
+            (status) => status.nodeId === selectedNodeId,
+          )}
+          onTextChange={(text) => {
+            if (selectedNodeId)
+              useEditorStore.getState().updateNodeText(selectedNodeId, text);
+          }}
+          onPythonModeChange={(mode) => {
+            if (selectedNodeId)
+              useEditorStore.getState().updateNodeMode(selectedNodeId, mode);
+          }}
           onEnvironmentChange={(patch) => {
             if (selectedNodeId) updateNodeEnvironment(selectedNodeId, patch);
           }}
@@ -438,6 +664,54 @@ export function App() {
         onCopied={() => setToast({ message: 'JSON скопирован' })}
       />
 
+      <Dialog open={importOpen} onClose={() => setImportOpen(false)}>
+        <DialogTitle>Перенести локальный черновик в этот pipeline?</DialogTitle>
+        <DialogContent>
+          Граф редактора будет заменён локальным черновиком, включая Python-код
+          и порты. Локальная копия останется доступна. Сервер обновится только
+          после сохранения. Неподдерживаемые исполнителем связи будут отмечены
+          при проверке.
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setImportOpen(false)}>Отмена</Button>
+          <Button
+            disabled={busy || runtimeBusy}
+            onClick={() => {
+              setImportOpen(false);
+              void localPipelineRepository
+                .getDraft('pipeline-print-file')
+                .then((draft) => {
+                  const imported = structuredClone(draft.definition);
+                  imported.nodeCatalogVersion = catalog.catalogVersion;
+                  imported.nodes = imported.nodes.map((node) => {
+                    const current = catalog.nodeTypes.find(
+                      (type) => type.type === node.type,
+                    );
+                    return current
+                      ? { ...node, typeVersion: current.version }
+                      : node;
+                  });
+                  hydrate(imported, catalog);
+                  useEditorStore.setState({ dirty: true });
+                  setToast({
+                    message:
+                      'Локальный черновик перенесён в редактор. Проверьте и сохраните его.',
+                  });
+                })
+                .catch((error: unknown) =>
+                  setToast({
+                    message:
+                      error instanceof Error
+                        ? error.message
+                        : 'Не удалось прочитать локальный черновик',
+                  }),
+                );
+            }}
+          >
+            Перенести в редактор
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={resetOpen} onClose={() => setResetOpen(false)}>
         <DialogTitle>
           {isMock
@@ -451,7 +725,11 @@ export function App() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setResetOpen(false)}>Отмена</Button>
-          <Button color="error" onClick={() => void reset()}>
+          <Button
+            color="error"
+            disabled={busy || runtimeBusy}
+            onClick={() => void reset()}
+          >
             Сбросить
           </Button>
         </DialogActions>

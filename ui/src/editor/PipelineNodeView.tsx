@@ -21,8 +21,12 @@ import type {
   ValidationIssue,
 } from '../domain/pipeline';
 
+import type { NodeStatus } from '../runtime/types';
+import { statusLabel } from '../runtime/types';
+
 export interface PipelineNodeData extends Record<string, unknown> {
   node: PipelineNode;
+  status?: NodeStatus;
   nodeType?: NodeTypeDefinition;
   issues: ValidationIssue[];
 }
@@ -34,6 +38,8 @@ const categoryColors: Record<string, string> = {
   text: '#a78bfa',
   flow: '#34d399',
   code: '#fbbf24',
+  compute: '#fbbf24',
+  output: '#34d399',
 };
 
 function dataTypeLabel(dataType: string) {
@@ -47,7 +53,11 @@ export function PipelineNodeView({
 }: NodeProps<PipelineFlowNode>) {
   const { node, nodeType, issues } = data;
   const updateNodeInternals = useUpdateNodeInternals();
-  const portSignature = JSON.stringify([nodeType?.inputs, nodeType?.outputs]);
+  const portSignature = JSON.stringify([
+    nodeType?.inputs,
+    nodeType?.outputs,
+    Boolean(data.status),
+  ]);
   useEffect(() => {
     updateNodeInternals(node.id);
   }, [node.id, portSignature, updateNodeInternals]);
@@ -105,6 +115,20 @@ export function PipelineNodeView({
         </Stack>
       </Box>
 
+      {data.status && (
+        <Chip
+          size="small"
+          sx={{ mx: 1.5, mb: 1 }}
+          color={
+            data.status.status === 'Succeeded'
+              ? 'success'
+              : ['Failed', 'Error'].includes(data.status.status)
+                ? 'error'
+                : 'default'
+          }
+          label={statusLabel[data.status.status]}
+        />
+      )}
       <Divider />
 
       {!nodeType ? (
@@ -121,14 +145,15 @@ export function PipelineNodeView({
           sx={{ justifyContent: 'space-between', p: 1.25 }}
         >
           <Stack spacing={0} sx={{ alignItems: 'flex-start' }}>
-            {nodeType.inputs.map((port, index) => (
-              <Box key={port.name} sx={{ height: 28 }}>
+            {nodeType.inputs.map((port) => (
+              <Box key={port.name} sx={{ height: 28, position: 'relative' }}>
                 <Handle
                   id={`input:${port.name}`}
                   type="target"
                   position={HandlePosition.Left}
                   style={{
-                    top: 78 + index * 28,
+                    top: 14,
+                    left: -10,
                     width: 10,
                     height: 10,
                     border: '2px solid #0b1020',
@@ -146,15 +171,16 @@ export function PipelineNodeView({
           </Stack>
 
           <Stack spacing={0} sx={{ alignItems: 'flex-end' }}>
-            {nodeType.outputs.map((port, index) => (
-              <Box key={port.name} sx={{ height: 28 }}>
+            {nodeType.outputs.map((port) => (
+              <Box key={port.name} sx={{ height: 28, position: 'relative' }}>
                 <Handle
                   id={`output:${port.name}`}
                   type="source"
                   isConnectable={node.type !== 'builtin.return'}
                   position={HandlePosition.Right}
                   style={{
-                    top: 78 + index * 28,
+                    top: 14,
+                    right: -10,
                     width: 10,
                     height: 10,
                     border: '2px solid #0b1020',

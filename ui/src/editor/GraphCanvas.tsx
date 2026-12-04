@@ -38,7 +38,10 @@ function handlePort(handleId: string | null | undefined): string | null {
   return handleId.split(':').slice(1).join(':') || null;
 }
 
+import type { NodeStatus } from '../runtime/types';
+
 interface GraphCanvasProps {
+  statuses?: NodeStatus[];
   onInvalidConnection: () => void;
   onOpenSettings: () => void;
   focusRequest: NodeFocusRequest | null;
@@ -53,6 +56,7 @@ export function GraphCanvas({
   onInvalidConnection,
   onOpenSettings,
   focusRequest,
+  statuses,
 }: GraphCanvasProps) {
   const [instance, setInstance] = useState<
     ReactFlowInstance<PipelineFlowNode, Edge> | undefined
@@ -90,20 +94,21 @@ export function GraphCanvas({
 
   const nodes = useMemo<PipelineFlowNode[]>(
     () =>
-      (definition?.nodes ?? []).map((node) => ({
+      (definition?.nodes ?? []).map((node, index) => ({
         id: node.id,
         type: 'pipeline',
-        position: node.ui?.position ?? { x: 80, y: 80 },
+        position: node.ui?.position ?? { x: 80 + index * 280, y: 80 },
         selected: selectedNodeId === node.id,
         data: {
           node,
+          status: statuses?.find((status) => status.nodeId === node.id),
           nodeType: catalog ? resolveNodeType(catalog, node) : undefined,
           issues: issues.filter(
             (current) => current.location.nodeId === node.id,
           ),
         },
       })),
-    [catalog, definition?.nodes, issues, selectedNodeId],
+    [catalog, definition?.nodes, issues, selectedNodeId, statuses],
   );
 
   const edges = useMemo<Edge[]>(

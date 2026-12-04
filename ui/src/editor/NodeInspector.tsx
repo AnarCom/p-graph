@@ -1,3 +1,5 @@
+import type { NodeStatus } from '../runtime/types';
+import { statusLabel } from '../runtime/types';
 import { PythonEnvironmentEditor } from './PythonEnvironmentEditor';
 import { PortsEditor } from './PortsEditor';
 import { lazy, Suspense } from 'react';
@@ -43,6 +45,11 @@ interface NodeInspectorProps {
   onConfigChange: (name: string, value: unknown) => void;
   repository: PipelineRepository;
   logsAvailable?: boolean;
+  runId?: string;
+  runtime?: boolean;
+  nodeStatus?: NodeStatus;
+  onTextChange?: (text: string) => void;
+  onPythonModeChange?: (mode: 'function' | 'script') => void;
   onCodeChange: (code: string) => void;
   onEnvironmentChange: (
     patch: Pick<PythonImplementation, 'pythonVersion' | 'requirements'>,
@@ -78,6 +85,20 @@ function ConfigField({
   onChange: (value: unknown) => void;
 }) {
   const label = schema.title ?? name;
+
+  if (schema.type === 'array')
+    return (
+      <TextField
+        multiline
+        size="small"
+        fullWidth
+        label={label}
+        value={Array.isArray(value) ? value.join('\n') : ''}
+        error={Boolean(error)}
+        helperText={error ?? 'По одному значению в строке'}
+        onChange={(e) => onChange(e.target.value.split('\n').filter(Boolean))}
+      />
+    );
 
   if (schema.type === 'boolean') {
     return (
@@ -147,6 +168,11 @@ export function NodeInspector({
   onPortsChange,
   repository,
   logsAvailable = true,
+  runId,
+  runtime = false,
+  nodeStatus,
+  onTextChange,
+  onPythonModeChange,
   onModeChange,
   onIssueClick,
 }: NodeInspectorProps) {
@@ -171,14 +197,54 @@ export function NodeInspector({
       <Tabs
         value={mode}
         onChange={(_, value: InspectorMode) => onModeChange(value)}
-        variant="fullWidth"
-        sx={{ minHeight: 56 }}
+        variant="standard"
+        sx={{
+          minHeight: 56,
+          '& .MuiTab-root': {
+            minWidth: 0,
+            flex: '1 1 auto',
+            px: 1,
+            whiteSpace: 'nowrap',
+          },
+        }}
       >
         <Tab value="settings" label="Настройки" />
         <Tab value="logs" label="Логи" />
         <Tab
           value="issues"
-          label={`Проблемы${allIssues.length ? ` · ${allIssues.length}` : ''}`}
+          aria-label={
+            allIssues.length ? `Проблемы: ${allIssues.length}` : 'Проблемы'
+          }
+          label={
+            <Box
+              component="span"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.5,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Проблемы
+              {allIssues.length > 0 && (
+                <Box
+                  component="span"
+                  sx={{
+                    px: 0.5,
+                    minWidth: 16,
+                    border: '1px solid',
+                    borderColor: 'currentColor',
+                    borderRadius: 1,
+                    fontSize: 11,
+                    lineHeight: 1.4,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {allIssues.length}
+                </Box>
+              )}
+            </Box>
+          }
         />
       </Tabs>
       <Divider />
@@ -239,14 +305,16 @@ export function NodeInspector({
       ) : mode === 'logs' && node ? (
         logsAvailable ? (
           <NodeLogsPanel
-            key={node.id}
+            key={`${node.id}-${runId}`}
+            runId={runId}
+            runtime={runtime}
+            nodeStatus={nodeStatus}
             nodeId={node.id}
             repository={repository}
           />
         ) : (
           <Alert severity="info" sx={{ m: 2 }}>
-            Просмотр логов HTTP API пока не подключён. Демонстрационные логи
-            доступны в локальном редакторе.
+            Выберите запуск в панели над графом, чтобы посмотреть логи кубика.
           </Alert>
         )
       ) : !node ? (
@@ -283,9 +351,39 @@ export function NodeInspector({
             </Typography>
           </Box>
 
+          {nodeStatus && (
+            <Chip
+              label={`${statusLabel[nodeStatus.status]} · попытка ${nodeStatus.attempt}${nodeStatus.exitCode === undefined ? '' : ` · код ${nodeStatus.exitCode}`}`}
+            />
+          )}
+          {runtime && node.type === 'builtin.text-input' && (
+            <TextField
+              label="Текст на входе"
+              multiline
+              minRows={5}
+              value={String(node.ui?.textContent ?? '')}
+              onChange={(e) => onTextChange?.(e.target.value)}
+            />
+          )}
+          {runtime && node.type === 'builtin.python' && (
+            <TextField
+              select
+              size="small"
+              label="Способ исполнения"
+              value={node.implementation?.mode ?? 'function'}
+              onChange={(e) =>
+                onPythonModeChange?.(e.target.value as 'function' | 'script')
+              }
+              helperText="Смена режима сохраняет текст кода. Проверьте его соответствие выбранному способу исполнения."
+            >
+              <MenuItem value="function">Функция run(inputs)</MenuItem>
+              <MenuItem value="script">Python-скрипт</MenuItem>
+            </TextField>
+          )}
           {nodeType?.editablePorts && (
             <>
               <PortsEditor
+                runtime={runtime}
                 direction="inputs"
                 ports={nodeType.inputs}
                 onSave={(ports, renamed) =>
@@ -293,6 +391,7 @@ export function NodeInspector({
                 }
               />
               <PortsEditor
+                runtime={runtime}
                 direction="outputs"
                 ports={nodeType.outputs}
                 returnInputs={
@@ -315,6 +414,7 @@ export function NodeInspector({
             <Suspense fallback={<Typography>Загрузка редактора…</Typography>}>
               <PythonEditor
                 key={node.id}
+                mode={node.implementation?.mode}
                 code={node.implementation?.code ?? ''}
                 onChange={onCodeChange}
               />
@@ -322,8 +422,15 @@ export function NodeInspector({
           )}
 
           {nodeType &&
-            Object.entries(nodeType.configSchema.properties).map(
-              ([name, schema]) => {
+            Object.entries(nodeType.configSchema.properties)
+              .filter(
+                ([name]) =>
+                  !(
+                    node.type === 'builtin.python' &&
+                    ['pythonVersion', 'requirements'].includes(name)
+                  ),
+              )
+              .map(([name, schema]) => {
                 const fieldIssue = issues.find(
                   (current) => current.location.configPath === `/${name}`,
                 );
@@ -337,8 +444,7 @@ export function NodeInspector({
                     onChange={(value) => onConfigChange(name, value)}
                   />
                 );
-              },
-            )}
+              })}
 
           {issues.length > 0 && (
             <Stack spacing={1}>

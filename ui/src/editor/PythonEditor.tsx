@@ -86,10 +86,12 @@ function PythonCodeField({
 }
 
 export function PythonEditor({
+  mode = 'function',
   code,
   onChange,
 }: {
   code: string;
+  mode?: 'function' | 'script';
   onChange: (code: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -99,7 +101,8 @@ export function PythonEditor({
         Редактировать Python-код
       </Button>
       <Typography variant="caption" color="text.secondary">
-        Python · run(inputs) · {code.split('\n').length} строк
+        Python · {mode === 'script' ? 'скрипт' : 'run(inputs)'} ·{' '}
+        {code.split('\n').length} строк
       </Typography>
       <Dialog
         open={open}
@@ -111,10 +114,9 @@ export function PythonEditor({
         <DialogContent>
           <Stack spacing={2}>
             <Alert severity="info">
-              Опишите def run(inputs): входы доступны по имени в словаре inputs.
-              Верните словарь с именами выходов. print() пишет в stdout.
-              Множественный вход передаётся списком. Код сохраняется в
-              черновике; выполнение появится при подключении backend.
+              {mode === 'script'
+                ? 'Скрипт исполняется целиком. Читайте входы из /inputs/<имя порта> и записывайте результаты в /outputs/<имя порта>. print() попадает в логи.'
+                : 'Опишите def run(inputs): входы доступны по имени в словаре inputs. Файл передаётся локальным путём, текст — строкой, JSON и числа — значениями. Верните словарь с именами выходов. Для файлового выхода верните путь к созданному файлу. print() попадает в логи. В HTTP-режиме на каждый вход допускается одна связь.'}
             </Alert>
             {open && <PythonCodeField code={code} onChange={onChange} />}
             <Typography variant="caption" color="text.secondary">
