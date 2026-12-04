@@ -11,10 +11,9 @@ type GorillaServeRouter struct {
 	router *mux.Router
 }
 
-func NewGorillaServeRouter(middlewares ...mux.MiddlewareFunc) *GorillaServeRouter {
+func NewGorillaServeRouter() *GorillaServeRouter {
 	router := mux.NewRouter()
 	router.Use(pathVarsToPathValue)
-	router.Use(middlewares...)
 	return &GorillaServeRouter{router: router}
 }
 

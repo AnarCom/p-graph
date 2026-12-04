@@ -126,12 +126,13 @@ func main() {
 	}
 
 	root := mux.NewRouter()
+	root.Use(middleware.Logging, middleware.CORS)
 	docs.Register(root)
 	root.HandleFunc(APIBasePath+"/runs/{runId}/status", httpServer.StatusHandler.GetRunStatus).Methods(http.MethodGet)
 	root.PathPrefix("/").Handler(
 		gen.HandlerFromMuxWithBaseURL(
 			gen.NewStrictHandler(httpServer, nil),
-			handler.NewGorillaServeRouter(middleware.Logging, middleware.CORS),
+			handler.NewGorillaServeRouter(),
 			APIBasePath,
 		),
 	)

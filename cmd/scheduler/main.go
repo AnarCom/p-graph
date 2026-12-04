@@ -19,6 +19,7 @@ import (
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 	runStorage "github.com/AnarCom/p-graph/internal/storage/run"
 	workerSvc "github.com/AnarCom/p-graph/internal/worker"
+	"github.com/gorilla/mux"
 )
 
 func main() {
@@ -60,12 +61,18 @@ func main() {
 	})
 	go worker.Run(ctx)
 
+	root := mux.NewRouter()
+	root.Use(middleware.Logging, middleware.CORS)
+	root.PathPrefix("/").Handler(
+		gen.HandlerFromMux(
+			gen.NewStrictHandler(schedulerHandler.NewSchedulerHandler(statusUpdateService), nil),
+			handler.NewGorillaServeRouter(),
+		),
+	)
+
 	srv := &http.Server{
 		Addr: cfg.ListenAddr,
-		Handler: gen.HandlerFromMux(
-			gen.NewStrictHandler(schedulerHandler.NewSchedulerHandler(statusUpdateService), nil),
-			handler.NewGorillaServeRouter(middleware.Logging, middleware.CORS),
-		),
+		Handler: root,
 	}
 
 	log.Printf("scheduler listening on %s", cfg.ListenAddr)
