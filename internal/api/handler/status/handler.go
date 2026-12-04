@@ -8,12 +8,17 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/AnarCom/p-graph/internal/middleware"
 	"github.com/AnarCom/p-graph/internal/model"
 	statusSvc "github.com/AnarCom/p-graph/internal/service/status"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"github.com/gorilla/websocket"
 )
+
+var upgrader = websocket.Upgrader{
+	CheckOrigin: middleware.CheckOrigin,
+}
 
 type StatusService interface {
 	GetRunStatus(ctx context.Context, runID uuid.UUID) (model.RunStatus, error)
