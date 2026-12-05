@@ -1,6 +1,9 @@
 package statusHandler
 
-import "github.com/AnarCom/p-graph/internal/model"
+import (
+	"github.com/AnarCom/p-graph/internal/model"
+	statusSvc "github.com/AnarCom/p-graph/internal/service/status"
+)
 
 type RunStatusMessage struct {
 	Type      string          `json:"type"`
@@ -21,10 +24,20 @@ type ErrorMessage struct {
 	Code string `json:"code"`
 }
 
-func snapshotToMessage(snapshot model.RunSnapshot) RunStatusMessage {
-	message := RunStatusMessage{Type: "run_status", Status: snapshot.Status, UpdatedAt: snapshot.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"), Nodes: make([]NodeStatus, 0, len(snapshot.Operations))}
-	for _, operation := range snapshot.Operations {
-		message.Nodes = append(message.Nodes, NodeStatus{NodeID: operation.NodeID, Status: operation.Status, Attempt: operation.Attempt, ExitCode: operation.ExitCode})
+func stateToMessage(state statusSvc.RunState) RunStatusMessage {
+	message := RunStatusMessage{
+		Type:      "run_status",
+		Status:    state.Status,
+		UpdatedAt: state.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
+		Nodes:     make([]NodeStatus, 0, len(state.Nodes)),
+	}
+	for _, node := range state.Nodes {
+		message.Nodes = append(message.Nodes, NodeStatus{
+			NodeID:   node.NodeID,
+			Status:   node.Status,
+			Attempt:  node.Attempt,
+			ExitCode: node.ExitCode,
+		})
 	}
 	return message
 }

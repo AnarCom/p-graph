@@ -15,3 +15,7 @@ s3:
   outputs_bucket: outputs
   logs_bucket: logs
   use_ssl: false
+kafka:
+  brokers:
+    - kafka-service.pgraph.svc:9092
+  topic: run-status

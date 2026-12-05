@@ -18,6 +18,7 @@ import (
 	statusHandler "github.com/AnarCom/p-graph/internal/api/handler/status"
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
+	"github.com/AnarCom/p-graph/internal/kafka"
 	"github.com/AnarCom/p-graph/internal/middleware"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
 	folderSvc "github.com/AnarCom/p-graph/internal/service/folder"
@@ -95,6 +96,16 @@ func main() {
 	runs := runStorage.NewRunPostgresStorage()
 	argoClient := argo.NewArgoClient(cfg.Argo.ServerURL, cfg.Argo.Namespace)
 
+	view := statusSvc.NewView()
+	broadcaster := statusSvc.NewBroadcaster()
+	consumer := kafka.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.Topic, cfg.Kafka.ConsumerGroup, view, broadcaster)
+	defer func() {
+		if err := consumer.Close(); err != nil {
+			log.Printf("status consumer close: %v", err)
+		}
+	}()
+	go consumer.Run(ctx)
+
 	httpServer := &httpServerHandler{
 		PipelineHandler: pipelineHandler.NewPipelineHandler(
 			pipelineSvc.NewPipelineService(pipelines, tx, codeObjects, inputsObjects),
@@ -115,18 +126,18 @@ func main() {
 			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, inputsObjects, outputsObjects),
 		),
 		StatusHandler: statusHandler.NewStatusHandler(
-			statusSvc.NewStatusService(runs, tx),
+			statusSvc.NewStatusService(runs, tx, view, broadcaster),
 			statusHandler.WebSocketConfig{
 				WriteWait:        time.Duration(cfg.WebSocket.WriteWaitSeconds) * time.Second,
 				PongWait:         time.Duration(cfg.WebSocket.PongWaitSeconds) * time.Second,
 				PingPeriod:       time.Duration(cfg.WebSocket.PingPeriodSeconds) * time.Second,
 				CloseGracePeriod: time.Duration(cfg.WebSocket.CloseGracePeriodSeconds) * time.Second,
+				MaxConnection:    time.Duration(cfg.WebSocket.MaxConnectionSeconds) * time.Second,
 			},
 		),
 	}
 
 	root := mux.NewRouter()
-	root.Use(middleware.Logging, middleware.CORS)
 	docs.Register(root)
 	root.HandleFunc(APIBasePath+"/runs/{runId}/status", httpServer.StatusHandler.GetRunStatus).Methods(http.MethodGet)
 

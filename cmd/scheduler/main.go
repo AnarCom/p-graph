@@ -11,6 +11,7 @@ import (
 	schedulerHandler "github.com/AnarCom/p-graph/internal/api/handler/scheduler"
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
+	"github.com/AnarCom/p-graph/internal/kafka"
 	"github.com/AnarCom/p-graph/internal/middleware"
 	"github.com/AnarCom/p-graph/internal/service/statusupdate"
 	"github.com/AnarCom/p-graph/internal/storage"
@@ -21,6 +22,21 @@ import (
 	workerSvc "github.com/AnarCom/p-graph/internal/worker"
 	"github.com/gorilla/mux"
 )
+
+func ensureTopic(ctx context.Context, brokers []string, topic string) {
+	for {
+		if err := kafka.EnsureTopic(ctx, brokers, topic); err == nil {
+			return
+		} else {
+			log.Printf("kafka ensure topic: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(10 * time.Second):
+		}
+	}
+}
 
 func main() {
 	cfg, err := config.Load()
@@ -43,7 +59,14 @@ func main() {
 	runs := runStorage.NewRunPostgresStorage()
 	operations := operationStorage.NewOperationPostgresStorage()
 	tx := storage.NewTransactor(pool)
-	statusUpdateService := statusupdate.NewStatusUpdateService(runs, operations, tx)
+	producer := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
+	defer func() {
+		if err := producer.Close(); err != nil {
+			log.Printf("kafka producer close: %v", err)
+		}
+	}()
+	go ensureTopic(ctx, cfg.Kafka.Brokers, cfg.Kafka.Topic)
+	statusUpdateService := statusupdate.NewStatusUpdateService(runs, operations, tx, producer)
 
 	sources := workerSvc.S3Sources{
 		Endpoint:        cfg.S3.Endpoint,

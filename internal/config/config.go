@@ -30,10 +30,17 @@ type WorkerConfig struct {
 }
 
 type WebSocketConfig struct {
-	WriteWaitSeconds        int `mapstructure:"write_wait_seconds"`
-	PongWaitSeconds         int `mapstructure:"pong_wait_seconds"`
-	PingPeriodSeconds       int `mapstructure:"ping_period_seconds"`
-	CloseGracePeriodSeconds int `mapstructure:"close_grace_period_seconds"`
+	WriteWaitSeconds          int `mapstructure:"write_wait_seconds"`
+	PongWaitSeconds           int `mapstructure:"pong_wait_seconds"`
+	PingPeriodSeconds         int `mapstructure:"ping_period_seconds"`
+	CloseGracePeriodSeconds   int `mapstructure:"close_grace_period_seconds"`
+	MaxConnectionSeconds      int `mapstructure:"max_connection_seconds"`
+}
+
+type KafkaConfig struct {
+	Brokers       []string `mapstructure:"brokers"`
+	Topic         string   `mapstructure:"topic"`
+	ConsumerGroup string   `mapstructure:"consumer_group"`
 }
 
 type Config struct {
@@ -44,6 +51,7 @@ type Config struct {
 	S3              S3Config        `mapstructure:"s3"`
 	Worker          WorkerConfig    `mapstructure:"worker"`
 	WebSocket       WebSocketConfig `mapstructure:"websocket"`
+	Kafka           KafkaConfig     `mapstructure:"kafka"`
 }
 
 func Load() (*Config, error) {
@@ -75,6 +83,7 @@ func (cfg WebSocketConfig) Validate() error {
 		{name: "pong_wait_seconds", value: cfg.PongWaitSeconds},
 		{name: "ping_period_seconds", value: cfg.PingPeriodSeconds},
 		{name: "close_grace_period_seconds", value: cfg.CloseGracePeriodSeconds},
+		{name: "max_connection_seconds", value: cfg.MaxConnectionSeconds},
 	} {
 		if field.value <= 0 {
 			return fmt.Errorf("websocket.%s must be greater than zero", field.name)

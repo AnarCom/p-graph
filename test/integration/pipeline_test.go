@@ -255,12 +255,9 @@ func waitForNodeCompletion(t *testing.T, ctx context.Context, baseURL, runID, no
 	}
 
 	for {
-		if err := conn.WriteMessage(websocket.TextMessage, []byte("{}")); err != nil {
-			t.Fatalf("request run status snapshot: %v", err)
-		}
 		_, message, err := conn.ReadMessage()
 		if err != nil {
-			t.Fatalf("read run status snapshot: %v", err)
+			t.Fatalf("read run status frame: %v", err)
 		}
 		var snapshot struct {
 			Status string `json:"status"`
@@ -289,11 +286,6 @@ func waitForNodeCompletion(t *testing.T, ctx context.Context, baseURL, runID, no
 		}
 		if snapshot.Status == "Succeeded" && nodeSucceeded {
 			return
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("timed out waiting for node %q: %v", nodeID, ctx.Err())
-		case <-time.After(500 * time.Millisecond):
 		}
 	}
 }

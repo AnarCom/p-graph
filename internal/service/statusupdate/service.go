@@ -3,6 +3,7 @@ package statusupdate
 import (
 	"context"
 	"fmt"
+	"log"
 
 	"github.com/AnarCom/p-graph/internal/model"
 	"github.com/google/uuid"
@@ -21,14 +22,20 @@ type Transactor interface {
 	Do(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+type StatusPublisher interface {
+	PublishRunStatus(ctx context.Context, runID string, status model.RunStatus) error
+	PublishNodeStatus(ctx context.Context, runID, nodeID string, status model.RunStatus) error
+}
+
 type StatusUpdateService struct {
 	runs       RunStatusStore
 	operations OperationStatusStore
 	tx         Transactor
+	publisher  StatusPublisher
 }
 
-func NewStatusUpdateService(runs RunStatusStore, operations OperationStatusStore, tx Transactor) *StatusUpdateService {
-	return &StatusUpdateService{runs: runs, operations: operations, tx: tx}
+func NewStatusUpdateService(runs RunStatusStore, operations OperationStatusStore, tx Transactor, publisher StatusPublisher) *StatusUpdateService {
+	return &StatusUpdateService{runs: runs, operations: operations, tx: tx, publisher: publisher}
 }
 
 func (w *StatusUpdateService) Run(ctx context.Context, runID string, status model.RunStatus) error {
@@ -36,7 +43,11 @@ func (w *StatusUpdateService) Run(ctx context.Context, runID string, status mode
 	if err != nil {
 		return fmt.Errorf("invalid run id: %w", err)
 	}
-	return w.tx.Do(ctx, func(ctx context.Context) error { return w.runs.UpdateStatus(ctx, id, status) })
+	if err := w.tx.Do(ctx, func(ctx context.Context) error { return w.runs.UpdateStatus(ctx, id, status) }); err != nil {
+		return err
+	}
+	w.publishRunStatus(ctx, runID, status)
+	return nil
 }
 
 func (w *StatusUpdateService) Node(ctx context.Context, runID, nodeID string, status model.RunStatus) error {
@@ -44,9 +55,13 @@ func (w *StatusUpdateService) Node(ctx context.Context, runID, nodeID string, st
 	if err != nil {
 		return fmt.Errorf("invalid run id: %w", err)
 	}
-	return w.tx.Do(ctx, func(ctx context.Context) error {
+	if err := w.tx.Do(ctx, func(ctx context.Context) error {
 		return w.operations.UpdateStatus(ctx, id, nodeID, status)
-	})
+	}); err != nil {
+		return err
+	}
+	w.publishNodeStatus(ctx, runID, nodeID, status)
+	return nil
 }
 
 func (w *StatusUpdateService) CreateNode(ctx context.Context, runID, nodeID string, status model.RunStatus) error {
@@ -54,7 +69,29 @@ func (w *StatusUpdateService) CreateNode(ctx context.Context, runID, nodeID stri
 	if err != nil {
 		return fmt.Errorf("invalid run id: %w", err)
 	}
-	return w.tx.Do(ctx, func(ctx context.Context) error {
+	if err := w.tx.Do(ctx, func(ctx context.Context) error {
 		return w.operations.Create(ctx, id, nodeID, status)
-	})
+	}); err != nil {
+		return err
+	}
+	w.publishNodeStatus(ctx, runID, nodeID, status)
+	return nil
+}
+
+func (w *StatusUpdateService) publishRunStatus(ctx context.Context, runID string, status model.RunStatus) {
+	if w.publisher == nil {
+		return
+	}
+	if err := w.publisher.PublishRunStatus(ctx, runID, status); err != nil {
+		log.Printf("status publish: run %s: %v", runID, err)
+	}
+}
+
+func (w *StatusUpdateService) publishNodeStatus(ctx context.Context, runID, nodeID string, status model.RunStatus) {
+	if w.publisher == nil {
+		return
+	}
+	if err := w.publisher.PublishNodeStatus(ctx, runID, nodeID, status); err != nil {
+		log.Printf("status publish: run %s node %s: %v", runID, nodeID, err)
+	}
 }

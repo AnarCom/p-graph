@@ -18,6 +18,7 @@ spec:
       serviceAccountName: pgraph-services
       initContainers:
         {{- include "pgraph.waitForMigrations" . | nindent 8 }}
+        {{- include "pgraph.waitForKafka" . | nindent 8 }}
       containers:
         - image: {{ .Values.scheduler.image }}
           imagePullPolicy: IfNotPresent

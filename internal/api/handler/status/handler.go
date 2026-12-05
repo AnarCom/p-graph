@@ -25,8 +25,12 @@ type StatusService interface {
 	GetRunSnapshot(ctx context.Context, runID uuid.UUID) (model.RunSnapshot, error)
 }
 
+type StatusStreamer interface {
+	Stream(ctx context.Context, runID uuid.UUID) <-chan statusSvc.StreamEvent
+}
+
 type StatusHandler struct {
-	statusSvc StatusService
+	statuses  StatusStreamer
 	websocket WebSocketConfig
 }
 
@@ -35,25 +39,17 @@ type WebSocketConfig struct {
 	PongWait         time.Duration
 	PingPeriod       time.Duration
 	CloseGracePeriod time.Duration
+	MaxConnection    time.Duration
 }
 
-func NewStatusHandler(statuses StatusService, websocketConfig WebSocketConfig) *StatusHandler {
-	return &StatusHandler{statusSvc: statuses, websocket: websocketConfig}
+func NewStatusHandler(statuses StatusStreamer, websocketConfig WebSocketConfig) *StatusHandler {
+	return &StatusHandler{statuses: statuses, websocket: websocketConfig}
 }
 
 func (h *StatusHandler) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 	runID, err := uuid.Parse(mux.Vars(r)["runId"])
 	if err != nil {
 		http.Error(w, "invalid run ID", http.StatusBadRequest)
-		return
-	}
-	if _, err := h.statusSvc.GetRunSnapshot(r.Context(), runID); err != nil {
-		if errors.Is(err, statusSvc.ErrRunNotFound) {
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		}
-		log.Printf("run status websocket initial snapshot %s: %v", runID, err)
-		http.Error(w, "failed to get run status", http.StatusInternalServerError)
 		return
 	}
 
@@ -63,7 +59,11 @@ func (h *StatusHandler) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			log.Printf("run status websocket: close conn: %v", err)
+		}
+	}()
 
 	if err := conn.SetReadDeadline(time.Now().Add(h.websocket.PongWait)); err != nil {
 		log.Println(err)
@@ -76,7 +76,8 @@ func (h *StatusHandler) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
-	requests := make(chan struct{}, 16)
+	events := h.statuses.Stream(ctx, runID)
+
 	readErr := make(chan error, 1)
 	readerDone := make(chan struct{})
 	go func() {
@@ -86,77 +87,114 @@ func (h *StatusHandler) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 				readErr <- err
 				return
 			}
-			select {
-			case requests <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
 		}
 	}()
 
 	ticker := time.NewTicker(h.websocket.PingPeriod)
 	defer ticker.Stop()
-	closeCode, peerClosed, err := h.runStatusLoop(ctx, conn, runID, requests, readErr, ticker.C)
-	cancel()
-	if err != nil {
-		log.Printf("run status websocket: %v", err)
+	lifetime := time.NewTimer(h.websocket.MaxConnection)
+	defer lifetime.Stop()
+
+	var closeCode int
+	peerClosed := false
+	closeSent := false
+loop:
+	for {
+		select {
+		case event, ok := <-events:
+			if !ok {
+				closeCode = websocket.CloseGoingAway
+				break loop
+			}
+			if event.Err != nil {
+				if !errors.Is(event.Err, statusSvc.ErrRunNotFound) {
+					log.Printf("run status websocket %s: %v", runID, event.Err)
+				}
+				h.writeErrorAndClose(conn, errorCode(event.Err))
+				closeSent = true
+				break loop
+			}
+			if err := h.writeFrame(conn, event.State); err != nil {
+				log.Printf("run status websocket frame %s: %v", runID, err)
+				closeCode = websocket.CloseInternalServerErr
+				break loop
+			}
+		case <-ticker.C:
+			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(h.websocket.WriteWait)); err != nil {
+				closeCode = websocket.CloseGoingAway
+				break loop
+			}
+		case <-lifetime.C:
+			closeCode = websocket.CloseNormalClosure
+			break loop
+		case err := <-readErr:
+			var closeErr *websocket.CloseError
+			if errors.As(err, &closeErr) {
+				closeCode = closeErr.Code
+				peerClosed = true
+			} else {
+				closeCode = websocket.CloseGoingAway
+			}
+			break loop
+		case <-ctx.Done():
+			closeCode = websocket.CloseGoingAway
+			break loop
+		}
 	}
-	if !peerClosed {
-		_ = conn.WriteControl(
+	cancel()
+
+	if !peerClosed && !closeSent {
+		if err := conn.WriteControl(
 			websocket.CloseMessage,
 			websocket.FormatCloseMessage(closeCode, ""),
 			time.Now().Add(h.websocket.WriteWait),
-		)
-		_ = conn.SetReadDeadline(time.Now().Add(h.websocket.CloseGracePeriod))
+		); err != nil {
+			log.Printf("run status websocket: write close: %v", err)
+		}
+		if err := conn.SetReadDeadline(time.Now().Add(h.websocket.CloseGracePeriod)); err != nil {
+			log.Printf("run status websocket: set read deadline: %v", err)
+		}
 	}
 	<-readerDone
 }
 
-func (h *StatusHandler) runStatusLoop(
-	ctx context.Context,
-	conn *websocket.Conn,
-	runID uuid.UUID,
-	requests <-chan struct{},
-	readErr <-chan error,
-	pings <-chan time.Time,
-) (int, bool, error) {
-	for {
-		select {
-		case <-requests:
-			snapshot, err := h.statusSvc.GetRunSnapshot(ctx, runID)
-			if err != nil {
-				if errors.Is(err, statusSvc.ErrRunNotFound) {
-					payload, _ := json.Marshal(ErrorMessage{Type: "error", Code: "run_not_found"})
-					if writeErr := conn.WriteMessage(websocket.TextMessage, payload); writeErr != nil {
-						return websocket.CloseInternalServerErr, false, writeErr
-					}
-					continue
-				}
-				log.Printf("run status websocket snapshot %s: %v", runID, err)
-				return websocket.CloseInternalServerErr, false, err
-			}
-			if err := conn.SetWriteDeadline(time.Now().Add(h.websocket.WriteWait)); err != nil {
-				return websocket.CloseInternalServerErr, false, err
-			}
-			payload, err := json.Marshal(snapshotToMessage(snapshot))
-			if err != nil {
-				return websocket.CloseInternalServerErr, false, err
-			}
-			if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
-				return websocket.CloseInternalServerErr, false, err
-			}
-		case <-pings:
-			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(h.websocket.WriteWait)); err != nil {
-				return websocket.CloseGoingAway, false, err
-			}
-		case err := <-readErr:
-			var closeErr *websocket.CloseError
-			if errors.As(err, &closeErr) {
-				return closeErr.Code, true, nil
-			}
-			return websocket.CloseGoingAway, false, err
-		case <-ctx.Done():
-			return websocket.CloseGoingAway, false, nil
-		}
+func errorCode(err error) string {
+	if errors.Is(err, statusSvc.ErrRunNotFound) {
+		return "run_not_found"
+	}
+	return "internal_error"
+}
+
+func (h *StatusHandler) writeFrame(conn *websocket.Conn, state statusSvc.RunState) error {
+	if err := conn.SetWriteDeadline(time.Now().Add(h.websocket.WriteWait)); err != nil {
+		return err
+	}
+	payload, err := json.Marshal(stateToMessage(state))
+	if err != nil {
+		return err
+	}
+	return conn.WriteMessage(websocket.TextMessage, payload)
+}
+
+func (h *StatusHandler) writeErrorAndClose(conn *websocket.Conn, code string) {
+	payload, err := json.Marshal(ErrorMessage{Type: "error", Code: code})
+	if err != nil {
+		log.Printf("run status websocket: marshal error frame: %v", err)
+		return
+	}
+	if err := conn.SetWriteDeadline(time.Now().Add(h.websocket.WriteWait)); err != nil {
+		log.Printf("run status websocket: set write deadline: %v", err)
+		return
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+		log.Printf("run status websocket: write error frame: %v", err)
+		return
+	}
+	if err := conn.WriteControl(
+		websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
+		time.Now().Add(h.websocket.WriteWait),
+	); err != nil {
+		log.Printf("run status websocket: write close: %v", err)
 	}
 }
