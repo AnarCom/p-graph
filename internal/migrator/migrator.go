@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/AnarCom/p-graph/migrations"
 	"github.com/golang-migrate/migrate/v4"
@@ -76,6 +77,36 @@ func Apply(dsn string) error {
 
 	if err := m.Apply(db); err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
+	}
+
+	if err := applySeeds(cfg); err != nil {
+		return fmt.Errorf("apply seeds: %w", err)
+	}
+
+	return nil
+}
+
+func applySeeds(cfg *pgx.ConnConfig) error {
+	db := stdlib.OpenDB(*cfg)
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+
+	entries, err := fs.ReadDir(migrations.FS, "seed")
+	if err != nil {
+		return fmt.Errorf("read seed dir: %w", err)
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		query, err := migrations.FS.ReadFile("seed/" + entry.Name())
+		if err != nil {
+			return fmt.Errorf("read seed file %s: %w", entry.Name(), err)
+		}
+		if _, err := db.Exec(string(query)); err != nil {
+			return fmt.Errorf("exec seed file %s: %w", entry.Name(), err)
+		}
 	}
 
 	return nil
