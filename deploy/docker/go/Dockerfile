@@ -4,8 +4,11 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 
-COPY . .
 ARG SERVICE
+COPY internal/ internal/
+COPY cmd/${SERVICE}/ cmd/${SERVICE}/
+COPY api/ api/
+COPY migrations/ migrations/
 RUN CGO_ENABLED=0 go build -o bin/service ./cmd/${SERVICE}
 
 FROM alpine:3.20

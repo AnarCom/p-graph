@@ -9,3 +9,9 @@ deploy
 Makefile
 README.md
 LICENSE
+test
+examples
+.env.test
+.golangci.yml
+.gitignore
+**/*_test.go
