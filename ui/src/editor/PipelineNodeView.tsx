@@ -22,7 +22,7 @@ import type {
 } from '../domain/pipeline';
 
 import type { NodeStatus } from '../runtime/types';
-import { statusLabel } from '../runtime/types';
+import { statusColor, statusLabel } from '../runtime/types';
 
 export interface PipelineNodeData extends Record<string, unknown> {
   node: PipelineNode;
@@ -119,13 +119,7 @@ export function PipelineNodeView({
         <Chip
           size="small"
           sx={{ mx: 1.5, mb: 1 }}
-          color={
-            data.status.status === 'Succeeded'
-              ? 'success'
-              : ['Failed', 'Error'].includes(data.status.status)
-                ? 'error'
-                : 'default'
-          }
+          color={statusColor[data.status.status]}
           label={statusLabel[data.status.status]}
         />
       )}

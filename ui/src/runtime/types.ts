@@ -56,6 +56,19 @@ export interface RunOutput {
 export const terminalStatus = (status: RunStatus) =>
   ['Succeeded', 'Failed', 'Error', 'Cancelled'].includes(status);
 
+export type StatusColor = 'default' | 'error' | 'info' | 'success' | 'warning';
+
+export const statusColor: Record<RunStatus, StatusColor> = {
+  Created: 'default',
+  Pending: 'warning',
+  Scheduled: 'default',
+  Running: 'info',
+  Succeeded: 'success',
+  Failed: 'error',
+  Error: 'error',
+  Cancelled: 'default',
+};
+
 export const statusLabel: Record<RunStatus, string> = {
   Created: 'Создано',
   Pending: 'В очереди',

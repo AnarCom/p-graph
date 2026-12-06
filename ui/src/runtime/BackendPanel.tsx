@@ -19,7 +19,11 @@ import {
 import type { PipelineDefinition } from '../domain/pipeline';
 import type { HttpPipelineRepository } from '../repository/HttpPipelineRepository';
 import type { Artifact, Run, RunOutput, RunSnapshot } from './types';
-import { statusLabel, terminalStatus } from './types';
+import {
+  statusColor as statusColorByState,
+  statusLabel,
+  terminalStatus,
+} from './types';
 import { ResourceBrowser } from './ResourceBrowser';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
@@ -249,12 +253,9 @@ export function BackendPanel({
     setPicker(null);
   };
   const currentRun = runs.find((run) => run.runId === runId);
-  const statusColor =
-    selectedStatus === 'Succeeded'
-      ? 'success'
-      : selectedStatus && ['Failed', 'Error'].includes(selectedStatus)
-        ? 'error'
-        : 'default';
+  const selectedStatusColor = selectedStatus
+    ? statusColorByState[selectedStatus]
+    : 'default';
   const panelTitle =
     panel === 'inputs' ? 'Файлы для запуска' : 'Запуски и результаты';
   const start = () =>
@@ -382,7 +383,7 @@ export function BackendPanel({
           <Tooltip title={connection || 'Открыть выбранный запуск'}>
             <Chip
               size="small"
-              color={statusColor}
+              color={selectedStatusColor}
               label={
                 selectedStatus
                   ? statusLabel[selectedStatus]
@@ -589,7 +590,7 @@ export function BackendPanel({
                     >
                       <Chip
                         size="small"
-                        color={statusColor}
+                        color={selectedStatusColor}
                         label={
                           selectedStatus
                             ? statusLabel[selectedStatus]
@@ -627,7 +628,11 @@ export function BackendPanel({
                         <Tooltip
                           title={`Попытка ${node.attempt}${node.exitCode === undefined ? '' : ` · код ${node.exitCode}`}`}
                         >
-                          <Chip size="small" label={statusLabel[node.status]} />
+                          <Chip
+                            size="small"
+                            color={statusColorByState[node.status]}
+                            label={statusLabel[node.status]}
+                          />
                         </Tooltip>
                       </Stack>
                     ))}
