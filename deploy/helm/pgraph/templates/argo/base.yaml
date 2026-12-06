@@ -1137,7 +1137,7 @@ spec:
         - {{ .Values.argo.workflowNamespace | quote }}
         - --auth-mode=server
         env: []
-        image: quay.io/argoproj/argocli:v3.4.6
+        image: quay.io/argoproj/argocli:v3.5.0
         name: argo-server
         ports:
         - containerPort: 2746
@@ -1188,12 +1188,14 @@ spec:
         command:
         - workflow-controller
         env:
+        - name: DEFAULT_REQUEUE_TIME
+          value: 500ms
         - name: LEADER_ELECTION_IDENTITY
           valueFrom:
             fieldRef:
               apiVersion: v1
               fieldPath: metadata.name
-        image: quay.io/argoproj/workflow-controller:v3.4.6
+        image: quay.io/argoproj/workflow-controller:v3.5.0
         livenessProbe:
           failureThreshold: 3
           httpGet:
