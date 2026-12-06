@@ -7,6 +7,7 @@
 [![React](https://img.shields.io/badge/React-TypeScript-61DAFB?logo=react&logoColor=white)](https://react.dev)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-minikube-326CE5?logo=kubernetes&logoColor=white)](https://minikube.sigs.k8s.io)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Kafka](https://img.shields.io/badge/Kafka-события_статусов-231F20?logo=apachekafka&logoColor=white)](https://kafka.apache.org)
 [![MinIO](https://img.shields.io/badge/MinIO-S3%20артефакты-C72E49?logo=minio&logoColor=white)](https://min.io)
 
 ## Общая карта компонентов
@@ -16,38 +17,44 @@ flowchart LR
     Client["Client"]
 
     UI["Frontend"]
-    
-    subgraph K8s["Kubernetes"]
-        API["API Server<br/>• CRUD pipelines<br/>• валидация DAG (при сохранении)<br/>"]
-        
-        Sched["Scheduler<br/>• Распределение подов на ноды<br/>• Формирование workflows"]
-        
-        Oper["Argo Workflows<br/>• топологическая сортировка<br/>• параллельный запуск операций<br/>• создание K8s Job, watch<br/>• сбор логов Pod'ов"]
 
-        subgraph Jobs["Jobs"]
-            JOB1["Job → Pod<br/>операция A"]
-            JOB2["Job → Pod<br/>операция B"]
-            JOBN["Job → Pod<br/>операция N"]
+    subgraph K8s["Kubernetes (namespace pgraph)"]
+        API["API Server<br/>• REST: pipelines, артефакты, папки, runs<br/>• WebSocket: статусы run'а и операций<br/>• консьюмер Kafka → in-memory view"]
+
+        Sched["Scheduler<br/>• worker: claim Created-run'ов из БД<br/>• сборка Argo Workflow (DAG + hooks)<br/>• внутренний API: колбэки статусов"]
+
+        Oper["Argo Workflows<br/>• топологическая сортировка<br/>• параллельный запуск операций<br/>• lifecycle-hooks → HTTP-колбэки<br/>• сохранение логов подов в S3"]
+
+        subgraph WF["namespace workflow"]
+            POD1["Pod — операция A"]
+            POD2["Pod — операция B"]
+            PODN["Pod — операция N"]
         end
-        
+
         subgraph Data["Хранилища"]
-            PG[("PostgreSQL<br/>графы, runs, статусы,<br/>метаданные логов")]
-            S3[("S3 / MinIO<br/>артефакты данных<br/>+ логи операций")]
+            PG[("PostgreSQL<br/>пipelines, runs, операции,<br/>артефакты, папки")]
+            KAFKA["Kafka<br/>• topic run-status<br/>(log compaction)"]
+            S3[("S3 / MinIO<br/>бакеты: code, inputs,<br/>outputs, logs")]
         end
     end
-    
+
     Client --> UI
-    UI -- "REST<br/>(CRUD)" --> API
+    UI -- "REST" --> API
     UI <-. "WebSocket<br/>(статусы)" .-> API
-    API -- "REST<br/>(start / cancel / restart)" --> Sched
-    API -- "получение путей файлов" --> PG
-    API <-. "мониторинг статусов job" .-> PG
-    API -- "получение логов и артефактов" --> S3
-    Sched -- "готовый workflow" --> Oper
-    Oper -- запись путей файлов --> PG
-    Oper -- "создание" --> Jobs
-    Oper -- "сбор логов" --> Jobs
-    Oper -- "сохранение логов и артефактов" --> S3
+    API -- "CRUD" --> PG
+    API -- "чтение артефактов и логов" --> S3
+    API -- "Argo API:<br/>метаданные workflow" --> Oper
+
+    Sched -- "worker: опрос БД" --> PG
+    Sched -- "submit workflow" --> Oper
+    Oper -- "HTTP-колбэки статусов<br/>(hooks узлов и workflow)" --> Sched
+    Sched -- "обновление статусов" --> PG
+    Sched -- "статусы job и run" --> KAFKA
+    KAFKA -- "статусы" --> API
+
+    Oper -- "создание подов" --> WF
+    Oper -- "запись логов подов" --> S3
+    WF -- "чтение кода и входов,<br/>запись выходов" --> S3
 ```
 
 ## Структура репозитория
@@ -57,32 +64,48 @@ flowchart LR
 ```
 p-graph/
 ├── cmd/                        # точки входа (по сервису на каталог)
-│   ├── apiserver/              #   API Server: REST + WebSocket/SSE
-│   └── orchestrator/           #   Orchestrator: планировщик, K8s watch
+│   ├── apiserver/              #   API Server: REST + WebSocket
+│   ├── scheduler/              #   Scheduler: worker + внутренний API колбэков
+│   └── migrator/               #   Migrator: применение миграций (Job)
 ├── internal/
 │   ├── model/                  # доменные типы: Pipeline, Run, Operation, статусы
-│   ├── api/                    # HTTP-хендлеры API Server
-│   │   └── gen/                #   код, сгенерированный oapi-codegen (не править руками)
-│   ├── orchestrator/           # ядро исполнения: планирование run'ов
-│   ├── storage/                # PostgreSQL: доступ к данным
+│   ├── api/                    # роутер, middleware, Swagger UI
+│   │   ├── gen/                #   код, сгенерированный oapi-codegen (не править руками)
+│   │   │   ├── apiserver/      #     контракт API Server
+│   │   │   └── scheduler/      #     контракт внутреннего API Scheduler
+│   │   ├── handler/            #   HTTP-хендлеры по доменам
+│   │   │   └── ...             #     pipeline, artifact, folder, run, logs, outputs, status, scheduler
+│   │   └── docs/               #   Swagger UI
+│   ├── client/argo/            # клиент Argo Workflows API
+│   ├── config/                 # загрузка конфигов сервисов
+│   ├── kafka/                  # producer/consumer событий статусов (topic run-status)
+│   ├── logging/                # настройка slog
+│   ├── middleware/             # HTTP-мидлвари (логирование, CORS)
 │   ├── migrator/               # применение миграций БД
-│   ├── artifacts/              # S3/MinIO клиент: artifacts/{run_id}/{node_id}, логи
-│   └── k8s/                    # создание Job, watch, сбор логов Pod'ов
+│   ├── service/                # бизнес-логика: pipeline, run, artifact, folder,
+│   │   └── ...                 #   logs, outputs, status (view + broadcaster), statusupdate
+│   ├── storage/                # доступ к данным
+│   │   └── ...                 #   postgres: pipeline, run, operation, artifact, folder; s3/minio
+│   └── worker/                 # worker Scheduler: claim run'ов, сборка Argo Workflow
 ├── typespec/                   # TypeSpec-описание API (источник контракта)
-├── api/                        # сгенерированный OpenAPI + конфиг oapi-codegen
+├── api/                        # OpenAPI (apiserver + scheduler) + конфиги oapi-codegen
 ├── migrations/                 # SQL-миграции, схема БД меняется только через них
 ├── deploy/
-│   ├── docker/                 # Dockerfiles сервисов
+│   ├── docker/                 # Dockerfile сервисов (один на Go-сервисы, SERVICE=arg)
 │   └── helm/
 │       └── pgraph/              # Helm-чарт
 │           ├── configs/        #   конфиги сервисов (попадают в ConfigMap'ы)
 │           └── templates/      #   манифесты: каталог = приложение
 │               ├── postgres/   #     БД (statefulset, service, pvc)
 │               ├── minio/      #     S3-хранилище (pod, service, ingress)
+│               ├── kafka/      #     Kafka (pod, service)
 │               ├── apiserver/  #     API Server (deployment, service, ingress)
 │               ├── scheduler/  #     Scheduler (deployment, service)
+│               ├── migrator/   #     Job применения миграций
 │               ├── argo/       #     Argo Workflows (base, configmap, ingress)
-│               └── configs/    #     ConfigMap'ы из файлов конфигов
+│               └── workflow/   #     namespace workflow: SA, RBAC, artifacts
+├── ui/                         # Frontend: React + React Flow
+├── docs/                       # документация (runbook'и, формат графа, WebSocket)
 ├── go.mod                      # module github.com/AnarCom/p-graph
 ├── CLAUDE.md                   # соглашения проекта
 ├── LICENSE                     # Apache License 2.0
@@ -111,11 +134,13 @@ p-graph/
 minikube start --driver=docker
 minikube addons enable ingress
 
-# 2. Собрать образы и загрузить их в minikube
+# 2. Собрать образы и загрузить их в minikube (или make minikube-images-load)
 docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=apiserver -t pgraph-apiserver:v1 .
 minikube image load pgraph-apiserver:v1
 docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=scheduler -t pgraph-scheduler:v1 .
 minikube image load pgraph-scheduler:v1
+docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=migrator -t pgraph-migrator:v1 .
+minikube image load pgraph-migrator:v1
 
 # 3. Установить chart (namespace pgraph и namespace workflow создаются автоматически)
 helm install pgraph deploy/helm/pgraph -n pgraph --create-namespace
@@ -150,26 +175,7 @@ http://apiserver.local/docs
 
 ## Генерация API-контракта (TypeSpec → OpenAPI → Go)
 
-Контракт между frontend и backend описывается в **TypeSpec** (`typespec/main.tsp`) и меняется только там — это единственный источник правды для API. Цепочка генерации:
-
-```
-typespec/main.tsp  ──(tsp compile)──▶  api/openapi.yaml  ──(oapi-codegen)──▶  internal/api/gen/api.gen.go
-```
-
-- `api/openapi.yaml` — OpenAPI 3.0, генерируется из TypeSpec; коммитится в репозиторий (по нему работает и фронтенд);
-- `internal/api/gen/api.gen.go` — Go-типы и серверные интерфейсы (`strict-server`, стандартный `net/http`); **не редактируется руками** — только перегенерацией.
-
-### Как добавить новый эндпоинт
-
-1. Убедиться, что зависимости установлены (см. выше; достаточно один раз).
-2. Описать модель и операцию в `typespec/main.tsp` (см. тестовый метод `GET /health`).
-3. `make api` — перегенерировать OpenAPI и Go-код.
-4. Реализовать сгенерированный интерфейс `StrictServerInterface` в хендлере `internal/api/`.
-
-Полная backend-интеграция включает три файла: `typespec/main.tsp`,
-`api/openapi.yaml`, `internal/api/gen/api.gen.go`. Для текущего frontend-этапа
-обновляются общий TypeSpec/OpenAPI-контракт и frontend-модели; перегенерация
-серверного Go-кода и реализация исполнения остаются задачами backend-команды.
+Контракт API описывается в **TypeSpec** (`typespec/`) и меняется только там. `make api` генерирует из него два OpenAPI-контракта и Go-код: `api/openapi-apiserver.yaml` → `internal/api/gen/apiserver/`, `api/openapi-scheduler.yaml` → `internal/api/gen/scheduler/`. Сгенерированный код не редактируется руками.
 
 ## Жизненный цикл запуска pipeline
 
@@ -180,82 +186,61 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Sched as Scheduler
     participant ARGO as Argo Workflows
-    participant K8s as Kubernetes (Jobs)
+    participant K as Kafka
     participant S3 as MinIO
 
-    UI->>API: POST /pipelines (граф)
-    API->>API: валидация DAG (циклы — при сохранении)
-    API->>DB: сохранить pipeline
+    UI->>API: POST /pipelines/{id}/run (входы)
+    API->>DB: создать run (Created)
 
-    UI->>API: POST /runs (запуск)
-    API->>DB: создать run (Pending)
-    API->>Sched: REST: start run
-
-    Sched->>DB: загрузить граф
-    Sched->>Sched: сформировать Argo Workflow (DAG-шаблон)
-    Sched->>DB: операции → Scheduled
-    Sched->>ARGO: отправить готовый workflow
-
-    ARGO->>ARGO: топологическая сортировка
-    ARGO->>K8s: создать Job'ы (готовые операции, параллельно)
-    ARGO->>DB: операции → Running
-
-    loop пока есть незавершённые операции
-        K8s-->>ARGO: статус Job (watch)
-        alt успех
-            ARGO->>DB: операция → Succeeded
-            ARGO->>K8s: забрать полный лог пода
-            ARGO->>S3: записать logs/attempt-{N}.log
-            ARGO->>DB: manifest артефактов + ссылка на лог
-            ARGO->>K8s: создать Job'ы следующих операций
-        else ошибка (exit code ≠ 0)
-            ARGO->>K8s: забрать полный лог пода
-            ARGO->>S3: записать logs/attempt-{N}.log
-            ARGO->>DB: операция → Failed (exit code, ссылка на лог)
-            ARGO->>DB: незапущенные операции → Cancelled
-            ARGO->>DB: run → Failed
-            API-->>UI: уведомление: операция упала, граф остановлен
-        end
+    loop worker: опрос БД
+        Sched->>DB: claim Created-run'ов → Scheduled
+        Sched->>K: событие run → Scheduled
     end
+    Sched->>DB: резолв входов, создать операции (Scheduled)
+    Sched->>Sched: собрать Argo Workflow (DAG, S3-артефакты, hooks)
+    Sched->>ARGO: submit workflow
+    Sched->>DB: привязать имя workflow к run'у
 
-    ARGO->>DB: run → Succeeded | Failed
+    ARGO->>ARGO: топологическая сортировка, параллельный запуск
+    ARGO->>S3: поды: чтение кода и входов, запись выходов; логи подов
 
-    loop статусы → UI
-        DB-->>API: обновления (LISTEN/NOTIFY / polling)
-        API-->>UI: WebSocket/SSE
-    end
+    ARGO-->>Sched: HTTP-колбэк: статус узла / run'а (lifecycle hooks)
+    Sched->>DB: обновить статус
+    Sched->>K: событие node / run
 
-    UI->>API: GET логи (после завершения операции)
-    API->>S3: GET logs/attempt-{N}.log
-    S3-->>API: лог
+    K-->>API: консьюмер событий
+    API-->>UI: WebSocket: снимок + обновления статусов
+
+    UI->>API: GET логи операции
+    API->>ARGO: метаданные workflow (артефакт main-logs)
+    API->>S3: прочитать лог
     API-->>UI: логи
 ```
 
-## Машина состояний операции
+## Машина состояний
+
+Единая модель статусов run'а и операций: `Created, Pending, Scheduled, Running, Succeeded, Failed, Error, Cancelled`.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: run создан
-    Pending --> Scheduled: Scheduler сформировал workflow
-    Scheduled --> Running: Argo создал K8s Job
+    [*] --> Created: run создан (API)
+    Created --> Scheduled: worker забрал run
+    Scheduled --> Failed: ошибка планирования
+    Scheduled --> Pending: Argo принял workflow
+    Pending --> Running: операции запущены
     Running --> Succeeded: exit code = 0
     Running --> Failed: exit code ≠ 0
-    Running --> Cancelled: отмена run
-    Failed --> Scheduled: ручной re-run (новая попытка)
+    Running --> Error: инфраструктурная ошибка
     Succeeded --> [*]
     Failed --> [*]
-    Cancelled --> [*]
+    Error --> [*]
 ```
 
-Единая модель статусов для БД, Kubernetes и UI.
+Семантика:
 
-Семантика ошибок:
-
-- **Автоматических retry нет.** Ошибка пользовательского кода (exit code ≠ 0) → операция сразу `Failed`, исполнение графа останавливается.
-- При этом незапущенные операции графа переводятся в `Cancelled`, run — в `Failed`; пользователь получает статус (WebSocket/SSE) и логи упавшей операции — этого достаточно, чтобы понять причину.
-- **Единственный способ повторить — ручной re-run** узла (после исправления): операция возвращается в `Scheduled`, начинается новая попытка.
-- Инфраструктурные сбои платформы (рестарт API/Scheduler) статусов не меняют — состояние восстанавливается из БД (reconcile). Состояние самих workflow живёт в Argo (etcd) и также восстанавливается reconcile-циклом Argo.
-- K8s Job создаётся с `backoffLimit: 0` и `restartPolicy: Never` — один под на попытку, чтобы Kubernetes не делал скрытых ретраитов за нашей спиной.
+- **Автоматических retry нет.** Ошибка пользовательского кода (exit code ≠ 0) → операция сразу `Failed`, исполнение графа останавливается. Повторить можно только новым запуском pipeline.
+- Инфраструктурные сбои платформы (рестарт API Server / Scheduler) статусов не меняют: источник правды — PostgreSQL, состояние workflow живёт в Argo, in-memory view API Server'а восстанавливается снимком из БД и догоняется по Kafka-топику.
+- Kubernetes не делает скрытых ретраев: под на операцию один, повторная попытка — только новый запуск.
 
 ## License
 
