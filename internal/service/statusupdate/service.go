@@ -3,7 +3,7 @@ package statusupdate
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/AnarCom/p-graph/internal/model"
 	"github.com/google/uuid"
@@ -83,7 +83,7 @@ func (w *StatusUpdateService) publishRunStatus(ctx context.Context, runID string
 		return
 	}
 	if err := w.publisher.PublishRunStatus(ctx, runID, status); err != nil {
-		log.Printf("status publish: run %s: %v", runID, err)
+		slog.Error("status publish: run", "run_id", runID, "error", err)
 	}
 }
 
@@ -92,6 +92,6 @@ func (w *StatusUpdateService) publishNodeStatus(ctx context.Context, runID, node
 		return
 	}
 	if err := w.publisher.PublishNodeStatus(ctx, runID, nodeID, status); err != nil {
-		log.Printf("status publish: run %s node %s: %v", runID, nodeID, err)
+		slog.Error("status publish: node", "run_id", runID, "node_id", nodeID, "error", err)
 	}
 }

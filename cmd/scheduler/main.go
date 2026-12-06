@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -12,6 +12,7 @@ import (
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
 	"github.com/AnarCom/p-graph/internal/kafka"
+	"github.com/AnarCom/p-graph/internal/logging"
 	"github.com/AnarCom/p-graph/internal/middleware"
 	"github.com/AnarCom/p-graph/internal/service/statusupdate"
 	"github.com/AnarCom/p-graph/internal/storage"
@@ -28,7 +29,7 @@ func ensureTopic(ctx context.Context, brokers []string, topic string) {
 		if err := kafka.EnsureTopic(ctx, brokers, topic); err == nil {
 			return
 		} else {
-			log.Printf("kafka ensure topic: %v", err)
+			slog.Warn("kafka ensure topic", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -41,14 +42,15 @@ func ensureTopic(ctx context.Context, brokers []string, topic string) {
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal(err)
+		logging.Fatal("scheduler: load config", "error", err)
 	}
+	logging.Setup(cfg.Logging)
 
 	ctx := context.Background()
 
 	pool, err := storage.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatal(err)
+		logging.Fatal("scheduler: create pool", "error", err)
 	}
 	defer pool.Close()
 
@@ -62,7 +64,7 @@ func main() {
 	producer := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
 	defer func() {
 		if err := producer.Close(); err != nil {
-			log.Printf("kafka producer close: %v", err)
+			slog.Warn("kafka producer close", "error", err)
 		}
 	}()
 	go ensureTopic(ctx, cfg.Kafka.Brokers, cfg.Kafka.Topic)
@@ -98,8 +100,8 @@ func main() {
 		Handler: root,
 	}
 
-	log.Printf("scheduler listening on %s", cfg.ListenAddr)
+	slog.Info("scheduler listening", "addr", cfg.ListenAddr)
 	if err := srv.ListenAndServe(); err != nil {
-		log.Fatal(err)
+		logging.Fatal("scheduler: serve", "error", err)
 	}
 }

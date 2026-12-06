@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -35,7 +35,7 @@ func (s *FolderPostgresStorage) Create(ctx context.Context, id uuid.UUID, f mode
 		RETURNING created_at
 	`, id, f.ParentID, f.Name).Scan(&f.CreatedAt)
 	if err != nil {
-		log.Printf("folder storage: create %s: %v", id, err)
+		slog.Error("folder storage: create", "folder_id", id, "error", err)
 		return model.Folder{}, fmt.Errorf("create folder: %w", storage.ErrStorage)
 	}
 	return f, nil
@@ -57,7 +57,7 @@ func (s *FolderPostgresStorage) Get(ctx context.Context, id uuid.UUID) (model.Fo
 		return model.Folder{}, false, nil
 	}
 	if err != nil {
-		log.Printf("folder storage: get %s: %v", id, err)
+		slog.Error("folder storage: get", "folder_id", id, "error", err)
 		return model.Folder{}, false, fmt.Errorf("get folder: %w", storage.ErrStorage)
 	}
 	return f, true, nil
@@ -84,7 +84,7 @@ func (s *FolderPostgresStorage) List(ctx context.Context, parentID *string) ([]m
 
 	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
-		log.Printf("folder storage: list: %v", err)
+		slog.Error("folder storage: list", "error", err)
 		return nil, fmt.Errorf("list folders: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -93,13 +93,13 @@ func (s *FolderPostgresStorage) List(ctx context.Context, parentID *string) ([]m
 	for rows.Next() {
 		var f model.Folder
 		if err := rows.Scan(&f.FolderID, &f.ParentID, &f.Name, &f.CreatedAt); err != nil {
-			log.Printf("folder storage: scan: %v", err)
+			slog.Error("folder storage: scan", "error", err)
 			return nil, fmt.Errorf("list folders: %w", storage.ErrStorage)
 		}
 		folders = append(folders, f)
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("folder storage: iterate: %v", err)
+		slog.Error("folder storage: iterate", "error", err)
 		return nil, fmt.Errorf("list folders: %w", storage.ErrStorage)
 	}
 	return folders, nil
@@ -123,7 +123,7 @@ func (s *FolderPostgresStorage) Update(ctx context.Context, id uuid.UUID, name *
 		return model.Folder{}, false, nil
 	}
 	if err != nil {
-		log.Printf("folder storage: update %s: %v", id, err)
+		slog.Error("folder storage: update", "folder_id", id, "error", err)
 		return model.Folder{}, false, fmt.Errorf("update folder: %w", storage.ErrStorage)
 	}
 	return f, true, nil
@@ -140,7 +140,7 @@ func (s *FolderPostgresStorage) Delete(ctx context.Context, id uuid.UUID) (bool,
 		return false, ErrFolderInUse
 	}
 	if err != nil {
-		log.Printf("folder storage: delete %s: %v", id, err)
+		slog.Error("folder storage: delete", "folder_id", id, "error", err)
 		return false, fmt.Errorf("delete folder: %w", storage.ErrStorage)
 	}
 	return tag.RowsAffected() > 0, nil

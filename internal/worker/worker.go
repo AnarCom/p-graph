@@ -3,7 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -61,14 +61,14 @@ func (w *Worker) Run(ctx context.Context) {
 func (w *Worker) tick(ctx context.Context) {
 	batch, err := w.claim(ctx)
 	if err != nil {
-		log.Printf("run worker: claim: %v", err)
+		slog.Warn("run worker: claim", "error", err)
 		return
 	}
 	if len(batch) == 0 {
 		return
 	}
 
-	log.Printf("run worker: claimed %d pending runs", len(batch))
+	slog.Info("run worker: claimed pending runs", "count", len(batch))
 
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, w.cfg.Concurrency)
@@ -123,17 +123,17 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 		return w.runs.MarkScheduled(ctx, run.RunID, name)
 	})
 	if err != nil {
-		log.Printf("run worker: run %s: %v", run.RunID, err)
+		slog.Error("run worker: process run", "run_id", run.RunID, "error", err)
 		return
 	}
 
-	log.Printf("run worker: run %s scheduled as %s", run.RunID, workflowName)
+	slog.Info("run worker: run scheduled", "run_id", run.RunID, "workflow", workflowName)
 }
 
 func (w *Worker) fail(ctx context.Context, runID uuid.UUID, cause error) error {
 	if err := w.statusUpdateService.Run(ctx, runID.String(), model.RunStatusFailed); err != nil {
 		return err
 	}
-	log.Printf("run worker: run %s failed: %v", runID, cause)
+	slog.Error("run worker: run failed", "run_id", runID, "error", cause)
 	return nil
 }

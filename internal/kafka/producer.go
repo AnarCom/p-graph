@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -80,7 +80,7 @@ func EnsureTopic(ctx context.Context, brokers []string, topic string) error {
 	}
 	defer func() {
 		if err := conn.Close(); err != nil {
-			log.Printf("kafka conn close: %v", err)
+			slog.Warn("kafka conn close", "error", err)
 		}
 	}()
 

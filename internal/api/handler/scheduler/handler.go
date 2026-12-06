@@ -2,7 +2,7 @@ package schedulerHandler
 
 import (
 	"context"
-	"log"
+	"log/slog"
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/scheduler"
 	"github.com/AnarCom/p-graph/internal/model"
@@ -21,7 +21,7 @@ func (h *SchedulerHandler) UpdateRunStatus(ctx context.Context, request gen.Upda
 	accepted := request.Body != nil && validStatus(string(request.Body.Status))
 	if accepted {
 		if err := h.writer.Run(ctx, request.RunId, model.RunStatus(request.Body.Status)); err != nil {
-			log.Printf("scheduler callback: update run %s: %v", request.RunId, err)
+			slog.Error("scheduler callback: update run", "run_id", request.RunId, "error", err)
 			accepted = false
 		}
 	}
@@ -32,7 +32,7 @@ func (h *SchedulerHandler) UpdateNodeStatus(ctx context.Context, request gen.Upd
 	accepted := request.Body != nil && validStatus(string(request.Body.Status))
 	if accepted {
 		if err := h.writer.Node(ctx, request.RunId, request.NodeId, model.RunStatus(request.Body.Status)); err != nil {
-			log.Printf("scheduler callback: update node %s/%s: %v", request.RunId, request.NodeId, err)
+			slog.Error("scheduler callback: update node", "run_id", request.RunId, "node_id", request.NodeId, "error", err)
 			accepted = false
 		}
 	}

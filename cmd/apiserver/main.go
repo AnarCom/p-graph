@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -19,6 +19,7 @@ import (
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/config"
 	"github.com/AnarCom/p-graph/internal/kafka"
+	"github.com/AnarCom/p-graph/internal/logging"
 	"github.com/AnarCom/p-graph/internal/middleware"
 	artifactSvc "github.com/AnarCom/p-graph/internal/service/artifact"
 	folderSvc "github.com/AnarCom/p-graph/internal/service/folder"
@@ -53,17 +54,18 @@ var _ gen.StrictServerInterface = (*httpServerHandler)(nil)
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal(err)
+		logging.Fatal("apiserver: load config", "error", err)
 	}
+	logging.Setup(cfg.Logging)
 	if err := cfg.WebSocket.Validate(); err != nil {
-		log.Fatal(err)
+		logging.Fatal("apiserver: validate websocket config", "error", err)
 	}
 
 	ctx := context.Background()
 
 	pool, err := storage.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatal(err)
+		logging.Fatal("apiserver: create pool", "error", err)
 	}
 	defer pool.Close()
 
@@ -76,10 +78,10 @@ func main() {
 			cfg.S3.UseSSL,
 		)
 		if err != nil {
-			log.Fatal(err)
+			logging.Fatal("apiserver: create s3 storage", "bucket", bucket, "error", err)
 		}
 		if err = s.EnsureBucket(ctx); err != nil {
-			log.Fatal(err)
+			logging.Fatal("apiserver: ensure s3 bucket", "bucket", bucket, "error", err)
 		}
 		return s
 	}
@@ -101,7 +103,7 @@ func main() {
 	consumer := kafka.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.Topic, cfg.Kafka.ConsumerGroup, view, broadcaster)
 	defer func() {
 		if err := consumer.Close(); err != nil {
-			log.Printf("status consumer close: %v", err)
+			slog.Warn("apiserver: status consumer close", "error", err)
 		}
 	}()
 	go consumer.Run(ctx)
@@ -157,8 +159,8 @@ func main() {
 		Handler: root,
 	}
 
-	log.Printf("apiserver listening on %s", cfg.ListenAddr)
+	slog.Info("apiserver listening", "addr", cfg.ListenAddr)
 	if err := srv.ListenAndServe(); err != nil {
-		log.Fatal(err)
+		logging.Fatal("apiserver: serve", "error", err)
 	}
 }

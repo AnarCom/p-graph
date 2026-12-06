@@ -23,3 +23,6 @@ kafka:
     - kafka-service.pgraph.svc:9092
   topic: run-status
   consumer_group: pgraph-status-view
+logging:
+  log_level: info
+  log_format: text

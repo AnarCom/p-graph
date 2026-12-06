@@ -43,6 +43,11 @@ type KafkaConfig struct {
 	ConsumerGroup string   `mapstructure:"consumer_group"`
 }
 
+type LoggingConfig struct {
+	Level  string `mapstructure:"log_level"`
+	Format string `mapstructure:"log_format"`
+}
+
 type Config struct {
 	ListenAddr      string          `mapstructure:"listen_addr"`
 	CallbackBaseURL string          `mapstructure:"callback_base_url"`
@@ -52,6 +57,7 @@ type Config struct {
 	Worker          WorkerConfig    `mapstructure:"worker"`
 	WebSocket       WebSocketConfig `mapstructure:"websocket"`
 	Kafka           KafkaConfig     `mapstructure:"kafka"`
+	Logging         LoggingConfig   `mapstructure:"logging"`
 }
 
 func Load() (*Config, error) {

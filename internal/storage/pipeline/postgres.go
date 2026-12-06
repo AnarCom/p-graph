@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -45,7 +45,7 @@ func (s *PipelinePostgresStorage) CreatePipeline(ctx context.Context, id uuid.UU
 		return model.Pipeline{}, false, nil
 	}
 	if err != nil {
-		log.Printf("pipeline storage: create pipeline %s: %v", id, err)
+		slog.Error("pipeline storage: create pipeline", "pipeline_id", id, "error", err)
 		return model.Pipeline{}, false, fmt.Errorf("create pipeline: %w", storage.ErrStorage)
 	}
 	return pipeline, true, nil
@@ -67,7 +67,7 @@ func (s *PipelinePostgresStorage) ListPipelines(ctx context.Context, folderID *s
 	query += ` ORDER BY created_at DESC`
 	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
-		log.Printf("pipeline storage: list pipelines: %v", err)
+		slog.Error("pipeline storage: list pipelines", "error", err)
 		return nil, fmt.Errorf("list pipelines: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -76,13 +76,13 @@ func (s *PipelinePostgresStorage) ListPipelines(ctx context.Context, folderID *s
 	for rows.Next() {
 		var pipeline model.Pipeline
 		if err := rows.Scan(&pipeline.PipelineID, &pipeline.FolderID, &pipeline.Name, &pipeline.CreatedAt); err != nil {
-			log.Printf("pipeline storage: scan pipeline: %v", err)
+			slog.Error("pipeline storage: scan pipeline", "error", err)
 			return nil, fmt.Errorf("list pipelines: %w", storage.ErrStorage)
 		}
 		pipelines = append(pipelines, pipeline)
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("pipeline storage: iterate pipelines: %v", err)
+		slog.Error("pipeline storage: iterate pipelines", "error", err)
 		return nil, fmt.Errorf("list pipelines: %w", storage.ErrStorage)
 	}
 	return pipelines, nil
@@ -95,7 +95,7 @@ func (s *PipelinePostgresStorage) DeletePipeline(ctx context.Context, pipelineID
 	}
 	tag, err := conn.Exec(ctx, `DELETE FROM pipelines WHERE id = $1`, pipelineID)
 	if err != nil {
-		log.Printf("pipeline storage: delete pipeline %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: delete pipeline", "pipeline_id", pipelineID, "error", err)
 		return false, fmt.Errorf("delete pipeline: %w", storage.ErrStorage)
 	}
 	return tag.RowsAffected() > 0, nil
@@ -121,7 +121,7 @@ func (s *PipelinePostgresStorage) GetNodeCatalog(ctx context.Context, version *s
 		ORDER BY t.type
 	`, resolved)
 	if err != nil {
-		log.Printf("pipeline storage: query node types: %v", err)
+		slog.Error("pipeline storage: query node types", "error", err)
 		return model.NodeCatalog{}, fmt.Errorf("query node types: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -133,18 +133,18 @@ func (s *PipelinePostgresStorage) GetNodeCatalog(ctx context.Context, version *s
 			&row.Type, &row.Version, &row.Title, &row.Description,
 			&row.Category, &row.Status, &row.Inputs, &row.Outputs, &row.Config,
 		); err != nil {
-			log.Printf("pipeline storage: scan node type: %v", err)
+			slog.Error("pipeline storage: scan node type", "error", err)
 			return model.NodeCatalog{}, fmt.Errorf("scan node type: %w", storage.ErrStorage)
 		}
 		nodeType, err := row.toModel()
 		if err != nil {
-			log.Printf("pipeline storage: node type %s: %v", row.Type, err)
+			slog.Error("pipeline storage: node type", "node_type", row.Type, "error", err)
 			return model.NodeCatalog{}, fmt.Errorf("convert node type: %w", storage.ErrStorage)
 		}
 		nodeTypes = append(nodeTypes, nodeType)
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("pipeline storage: iterate node types: %v", err)
+		slog.Error("pipeline storage: iterate node types", "error", err)
 		return model.NodeCatalog{}, fmt.Errorf("iterate node types: %w", storage.ErrStorage)
 	}
 
@@ -159,7 +159,7 @@ func resolveCatalogVersion(ctx context.Context, conn storage.Conn, version *stri
 			*version,
 		).Scan(&exists)
 		if err != nil {
-			log.Printf("pipeline storage: check catalog version: %v", err)
+			slog.Error("pipeline storage: check catalog version", "error", err)
 			return "", fmt.Errorf("check catalog version: %w", storage.ErrStorage)
 		}
 		if !exists {
@@ -176,7 +176,7 @@ func resolveCatalogVersion(ctx context.Context, conn storage.Conn, version *stri
 		return "", ErrNodeCatalogNotFound
 	}
 	if err != nil {
-		log.Printf("pipeline storage: resolve latest catalog version: %v", err)
+		slog.Error("pipeline storage: resolve latest catalog version", "error", err)
 		return "", fmt.Errorf("resolve latest catalog version: %w", storage.ErrStorage)
 	}
 	return latest, nil
@@ -202,7 +202,7 @@ func (s *PipelinePostgresStorage) GetDraft(ctx context.Context, pipelineID uuid.
 		return model.PipelineDraft{}, false, ErrPipelineNotFound
 	}
 	if err != nil {
-		log.Printf("pipeline storage: get pipeline draft %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: get pipeline draft", "pipeline_id", pipelineID, "error", err)
 		return model.PipelineDraft{}, false, fmt.Errorf("get pipeline draft: %w", storage.ErrStorage)
 	}
 	if definitionJSON == nil {
@@ -211,7 +211,7 @@ func (s *PipelinePostgresStorage) GetDraft(ctx context.Context, pipelineID uuid.
 
 	draft, err := draftFromJSON(pipelineID.String(), nullInt64Ptr(baseRevision), definitionJSON)
 	if err != nil {
-		log.Printf("pipeline storage: unmarshal draft %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: unmarshal draft", "pipeline_id", pipelineID, "error", err)
 		return model.PipelineDraft{}, false, fmt.Errorf("unmarshal pipeline draft: %w", storage.ErrStorage)
 	}
 	return draft, true, nil
@@ -238,13 +238,13 @@ func (s *PipelinePostgresStorage) GetLatestRevision(ctx context.Context, pipelin
 		return model.PipelineDraft{}, false, nil
 	}
 	if err != nil {
-		log.Printf("pipeline storage: get latest revision %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: get latest revision", "pipeline_id", pipelineID, "error", err)
 		return model.PipelineDraft{}, false, fmt.Errorf("get latest revision: %w", storage.ErrStorage)
 	}
 
 	draft, err := draftFromJSON(pipelineID.String(), &revision, definitionJSON)
 	if err != nil {
-		log.Printf("pipeline storage: unmarshal revision %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: unmarshal revision", "pipeline_id", pipelineID, "error", err)
 		return model.PipelineDraft{}, false, fmt.Errorf("unmarshal pipeline revision: %w", storage.ErrStorage)
 	}
 	return draft, true, nil
@@ -269,13 +269,13 @@ func (s *PipelinePostgresStorage) GetRevision(ctx context.Context, pipelineID uu
 		return model.PipelineDraft{}, false, nil
 	}
 	if err != nil {
-		log.Printf("pipeline storage: get pipeline revision %s/%d: %v", pipelineID, revision, err)
+		slog.Error("pipeline storage: get pipeline revision", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return model.PipelineDraft{}, false, fmt.Errorf("get pipeline revision: %w", storage.ErrStorage)
 	}
 
 	draft, err := draftFromJSON(pipelineID.String(), &rev, definitionJSON)
 	if err != nil {
-		log.Printf("pipeline storage: unmarshal revision %s/%d: %v", pipelineID, revision, err)
+		slog.Error("pipeline storage: unmarshal revision", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return model.PipelineDraft{}, false, fmt.Errorf("unmarshal pipeline revision: %w", storage.ErrStorage)
 	}
 	return draft, true, nil
@@ -294,7 +294,7 @@ func (s *PipelinePostgresStorage) ListRevisions(ctx context.Context, pipelineID 
 		ORDER BY revision
 	`, pipelineID)
 	if err != nil {
-		log.Printf("pipeline storage: list revisions %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: list revisions", "pipeline_id", pipelineID, "error", err)
 		return nil, fmt.Errorf("list revisions: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -303,13 +303,13 @@ func (s *PipelinePostgresStorage) ListRevisions(ctx context.Context, pipelineID 
 	for rows.Next() {
 		var revision int32
 		if err := rows.Scan(&revision); err != nil {
-			log.Printf("pipeline storage: scan revision %s: %v", pipelineID, err)
+			slog.Error("pipeline storage: scan revision", "pipeline_id", pipelineID, "error", err)
 			return nil, fmt.Errorf("list revisions: %w", storage.ErrStorage)
 		}
 		revisions = append(revisions, revision)
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("pipeline storage: iterate revisions %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: iterate revisions", "pipeline_id", pipelineID, "error", err)
 		return nil, fmt.Errorf("list revisions: %w", storage.ErrStorage)
 	}
 	return revisions, nil
@@ -326,7 +326,7 @@ func (s *PipelinePostgresStorage) DeleteRevision(ctx context.Context, pipelineID
 		WHERE pipeline_id = $1 AND revision = $2
 	`, pipelineID, revision)
 	if err != nil {
-		log.Printf("pipeline storage: delete revision %s/%d: %v", pipelineID, revision, err)
+		slog.Error("pipeline storage: delete revision", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return false, fmt.Errorf("delete revision: %w", storage.ErrStorage)
 	}
 	return tag.RowsAffected() > 0, nil
@@ -340,7 +340,7 @@ func (s *PipelinePostgresStorage) CreateRevision(ctx context.Context, pipelineID
 
 	definitionJSON, err := json.Marshal(definitionFromModel(draft.Definition))
 	if err != nil {
-		log.Printf("pipeline storage: marshal definition: %v", err)
+		slog.Error("pipeline storage: marshal definition", "error", err)
 		return 0, fmt.Errorf("marshal definition: %w", storage.ErrStorage)
 	}
 
@@ -353,7 +353,7 @@ func (s *PipelinePostgresStorage) CreateRevision(ctx context.Context, pipelineID
 		RETURNING revision
 	`, pipelineID, definitionJSON).Scan(&revision)
 	if err != nil {
-		log.Printf("pipeline storage: create pipeline revision %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: create pipeline revision", "pipeline_id", pipelineID, "error", err)
 		return 0, fmt.Errorf("create pipeline revision: %w", storage.ErrStorage)
 	}
 	return revision, nil
@@ -367,7 +367,7 @@ func (s *PipelinePostgresStorage) UpsertDraft(ctx context.Context, pipelineID uu
 
 	definitionJSON, err := json.Marshal(definitionFromModel(draft.Definition))
 	if err != nil {
-		log.Printf("pipeline storage: marshal definition: %v", err)
+		slog.Error("pipeline storage: marshal definition", "error", err)
 		return fmt.Errorf("marshal definition: %w", storage.ErrStorage)
 	}
 
@@ -388,7 +388,7 @@ func (s *PipelinePostgresStorage) UpsertDraft(ctx context.Context, pipelineID uu
 		return ErrPipelineNotFound
 	}
 	if err != nil {
-		log.Printf("pipeline storage: upsert pipeline draft %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: upsert pipeline draft", "pipeline_id", pipelineID, "error", err)
 		return fmt.Errorf("upsert pipeline draft: %w", storage.ErrStorage)
 	}
 	return nil
@@ -404,7 +404,7 @@ func (s *PipelinePostgresStorage) DeleteDraft(ctx context.Context, pipelineID uu
 		`DELETE FROM pipeline_drafts WHERE pipeline_id = $1`,
 		pipelineID,
 	); err != nil {
-		log.Printf("pipeline storage: delete pipeline draft %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: delete pipeline draft", "pipeline_id", pipelineID, "error", err)
 		return fmt.Errorf("delete pipeline draft: %w", storage.ErrStorage)
 	}
 	return nil
@@ -421,7 +421,7 @@ func (s *PipelinePostgresStorage) PipelineExists(ctx context.Context, pipelineID
 		`SELECT EXISTS (SELECT 1 FROM pipelines WHERE id = $1)`,
 		pipelineID,
 	).Scan(&exists); err != nil {
-		log.Printf("pipeline storage: check pipeline %s: %v", pipelineID, err)
+		slog.Error("pipeline storage: check pipeline", "pipeline_id", pipelineID, "error", err)
 		return false, fmt.Errorf("check pipeline: %w", storage.ErrStorage)
 	}
 	return exists, nil
@@ -439,7 +439,7 @@ func (s *PipelinePostgresStorage) GetRevisionInputs(ctx context.Context, pipelin
 		WHERE pipeline_id = $1 AND revision = $2
 	`, pipelineID, revision)
 	if err != nil {
-		log.Printf("pipeline storage: get revision inputs %s/%d: %v", pipelineID, revision, err)
+		slog.Error("pipeline storage: get revision inputs", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return nil, fmt.Errorf("get revision inputs: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -448,13 +448,13 @@ func (s *PipelinePostgresStorage) GetRevisionInputs(ctx context.Context, pipelin
 	for rows.Next() {
 		var name, artifactID string
 		if err := rows.Scan(&name, &artifactID); err != nil {
-			log.Printf("pipeline storage: scan revision input %s/%d: %v", pipelineID, revision, err)
+			slog.Error("pipeline storage: scan revision input", "pipeline_id", pipelineID, "revision", revision, "error", err)
 			return nil, fmt.Errorf("get revision inputs: %w", storage.ErrStorage)
 		}
 		inputs[name] = artifactID
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("pipeline storage: iterate revision inputs %s/%d: %v", pipelineID, revision, err)
+		slog.Error("pipeline storage: iterate revision inputs", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return nil, fmt.Errorf("get revision inputs: %w", storage.ErrStorage)
 	}
 	return inputs, nil
@@ -470,7 +470,7 @@ func (s *PipelinePostgresStorage) SetRevisionInputs(ctx context.Context, pipelin
 		DELETE FROM pipeline_revision_inputs
 		WHERE pipeline_id = $1 AND revision = $2
 	`, pipelineID, revision); err != nil {
-		log.Printf("pipeline storage: clear revision inputs %s/%d: %v", pipelineID, revision, err)
+		slog.Error("pipeline storage: clear revision inputs", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return fmt.Errorf("clear revision inputs: %w", storage.ErrStorage)
 	}
 
@@ -479,7 +479,7 @@ func (s *PipelinePostgresStorage) SetRevisionInputs(ctx context.Context, pipelin
 			INSERT INTO pipeline_revision_inputs (pipeline_id, revision, input_name, artifact_id)
 			VALUES ($1, $2, $3, $4)
 		`, pipelineID, revision, name, artifactID); err != nil {
-			log.Printf("pipeline storage: set revision input %s/%d/%s: %v", pipelineID, revision, name, err)
+			slog.Error("pipeline storage: set revision input", "pipeline_id", pipelineID, "revision", revision, "name", name, "error", err)
 			return fmt.Errorf("set revision inputs: %w", storage.ErrStorage)
 		}
 	}
@@ -502,7 +502,7 @@ func (s *PipelinePostgresStorage) GetNodeContent(ctx context.Context, pipelineID
 		return model.NodeContent{}, false, nil
 	}
 	if err != nil {
-		log.Printf("pipeline storage: get node content %s/%s: %v", pipelineID, nodeID, err)
+		slog.Error("pipeline storage: get node content", "pipeline_id", pipelineID, "node_id", nodeID, "error", err)
 		return model.NodeContent{}, false, fmt.Errorf("get node content: %w", storage.ErrStorage)
 	}
 	return content, true, nil
@@ -524,7 +524,7 @@ func (s *PipelinePostgresStorage) UpsertNodeContent(ctx context.Context, content
 		if isForeignKeyViolation(err) {
 			return ErrPipelineNotFound
 		}
-		log.Printf("pipeline storage: upsert node content %s/%s: %v", content.PipelineID, content.NodeID, err)
+		slog.Error("pipeline storage: upsert node content", "pipeline_id", content.PipelineID, "node_id", content.NodeID, "error", err)
 		return fmt.Errorf("upsert node content: %w", storage.ErrStorage)
 	}
 	return nil

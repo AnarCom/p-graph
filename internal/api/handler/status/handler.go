@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -55,18 +55,18 @@ func (h *StatusHandler) GetRunStatus(w http.ResponseWriter, r *http.Request) {
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
-		log.Println(err)
+			slog.Error("run status websocket: upgrade", "run_id", runID, "error", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	defer func() {
 		if err := conn.Close(); err != nil {
-			log.Printf("run status websocket: close conn: %v", err)
+				slog.Warn("run status websocket: close conn", "error", err)
 		}
 	}()
 
 	if err := conn.SetReadDeadline(time.Now().Add(h.websocket.PongWait)); err != nil {
-		log.Println(err)
+			slog.Error("run status websocket: set read deadline", "run_id", runID, "error", err)
 		return
 	}
 	conn.SetPongHandler(func(string) error {
@@ -108,14 +108,14 @@ loop:
 			}
 			if event.Err != nil {
 				if !errors.Is(event.Err, statusSvc.ErrRunNotFound) {
-					log.Printf("run status websocket %s: %v", runID, event.Err)
+					slog.Error("run status websocket: stream event", "run_id", runID, "error", event.Err)
 				}
 				h.writeErrorAndClose(conn, errorCode(event.Err))
 				closeSent = true
 				break loop
 			}
 			if err := h.writeFrame(conn, event.State); err != nil {
-				log.Printf("run status websocket frame %s: %v", runID, err)
+				slog.Error("run status websocket: write frame", "run_id", runID, "error", err)
 				closeCode = websocket.CloseInternalServerErr
 				break loop
 			}
@@ -149,10 +149,10 @@ loop:
 			websocket.FormatCloseMessage(closeCode, ""),
 			time.Now().Add(h.websocket.WriteWait),
 		); err != nil {
-			log.Printf("run status websocket: write close: %v", err)
+			slog.Warn("run status websocket: write close", "error", err)
 		}
 		if err := conn.SetReadDeadline(time.Now().Add(h.websocket.CloseGracePeriod)); err != nil {
-			log.Printf("run status websocket: set read deadline: %v", err)
+			slog.Warn("run status websocket: set read deadline", "error", err)
 		}
 	}
 	<-readerDone
@@ -179,15 +179,15 @@ func (h *StatusHandler) writeFrame(conn *websocket.Conn, state statusSvc.RunStat
 func (h *StatusHandler) writeErrorAndClose(conn *websocket.Conn, code string) {
 	payload, err := json.Marshal(ErrorMessage{Type: "error", Code: code})
 	if err != nil {
-		log.Printf("run status websocket: marshal error frame: %v", err)
+		slog.Error("run status websocket: marshal error frame", "error", err)
 		return
 	}
 	if err := conn.SetWriteDeadline(time.Now().Add(h.websocket.WriteWait)); err != nil {
-		log.Printf("run status websocket: set write deadline: %v", err)
+		slog.Error("run status websocket: set write deadline", "error", err)
 		return
 	}
 	if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
-		log.Printf("run status websocket: write error frame: %v", err)
+		slog.Error("run status websocket: write error frame", "error", err)
 		return
 	}
 	if err := conn.WriteControl(
@@ -195,6 +195,6 @@ func (h *StatusHandler) writeErrorAndClose(conn *websocket.Conn, code string) {
 		websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""),
 		time.Now().Add(h.websocket.WriteWait),
 	); err != nil {
-		log.Printf("run status websocket: write close: %v", err)
+		slog.Warn("run status websocket: write close", "error", err)
 	}
 }

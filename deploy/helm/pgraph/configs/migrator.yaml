@@ -1,1 +1,4 @@
 database_url: postgres://pgraph:pgraph-dev-password@postgres.pgraph.svc:5432/pgraph?sslmode=disable
+logging:
+  log_level: info
+  log_format: text

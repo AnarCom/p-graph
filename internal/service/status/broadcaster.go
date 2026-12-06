@@ -1,7 +1,7 @@
 package statusSvc
 
 import (
-	"log"
+	"log/slog"
 	"sync"
 
 	"github.com/google/uuid"
@@ -48,7 +48,7 @@ func (b *Broadcaster) Publish(runID uuid.UUID, state RunState) {
 		select {
 		case ch <- state:
 		default:
-			log.Printf("status broadcaster: run %s: dropping frame for slow subscriber", runID)
+			slog.Warn("status broadcaster: dropping frame for slow subscriber", "run_id", runID)
 		}
 	}
 }

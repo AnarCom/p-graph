@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -39,7 +39,7 @@ func (s *ArtifactPostgresStorage) Create(ctx context.Context, id uuid.UUID, a mo
 		return model.Artifact{}, ErrFolderNotFound
 	}
 	if err != nil {
-		log.Printf("artifact storage: create %s: %v", id, err)
+		slog.Error("artifact storage: create", "artifact_id", id, "error", err)
 		return model.Artifact{}, fmt.Errorf("create artifact: %w", storage.ErrStorage)
 	}
 	return a, nil
@@ -61,7 +61,7 @@ func (s *ArtifactPostgresStorage) GetArtifact(ctx context.Context, id uuid.UUID)
 		return model.Artifact{}, false, nil
 	}
 	if err != nil {
-		log.Printf("artifact storage: get %s: %v", id, err)
+		slog.Error("artifact storage: get", "artifact_id", id, "error", err)
 		return model.Artifact{}, false, fmt.Errorf("get artifact: %w", storage.ErrStorage)
 	}
 	return a, true, nil
@@ -88,7 +88,7 @@ func (s *ArtifactPostgresStorage) List(ctx context.Context, folderID *string) ([
 
 	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
-		log.Printf("artifact storage: list: %v", err)
+		slog.Error("artifact storage: list", "error", err)
 		return nil, fmt.Errorf("list artifacts: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -97,13 +97,13 @@ func (s *ArtifactPostgresStorage) List(ctx context.Context, folderID *string) ([
 	for rows.Next() {
 		var a model.Artifact
 		if err := rows.Scan(&a.ArtifactID, &a.FolderID, &a.Filename, &a.ContentType, &a.Size, &a.S3Key, &a.CreatedAt); err != nil {
-			log.Printf("artifact storage: scan: %v", err)
+			slog.Error("artifact storage: scan", "error", err)
 			return nil, fmt.Errorf("list artifacts: %w", storage.ErrStorage)
 		}
 		artifacts = append(artifacts, a)
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("artifact storage: iterate: %v", err)
+		slog.Error("artifact storage: iterate", "error", err)
 		return nil, fmt.Errorf("list artifacts: %w", storage.ErrStorage)
 	}
 	return artifacts, nil
@@ -129,7 +129,7 @@ func (s *ArtifactPostgresStorage) UpdateFolder(ctx context.Context, id uuid.UUID
 		return model.Artifact{}, false, ErrFolderNotFound
 	}
 	if err != nil {
-		log.Printf("artifact storage: update folder %s: %v", id, err)
+		slog.Error("artifact storage: update folder", "artifact_id", id, "error", err)
 		return model.Artifact{}, false, fmt.Errorf("update artifact folder: %w", storage.ErrStorage)
 	}
 	return a, true, nil
@@ -143,7 +143,7 @@ func (s *ArtifactPostgresStorage) Delete(ctx context.Context, id uuid.UUID) (boo
 
 	tag, err := conn.Exec(ctx, `DELETE FROM artifacts WHERE id = $1`, id)
 	if err != nil {
-		log.Printf("artifact storage: delete %s: %v", id, err)
+		slog.Error("artifact storage: delete", "artifact_id", id, "error", err)
 		return false, fmt.Errorf("delete artifact: %w", storage.ErrStorage)
 	}
 	return tag.RowsAffected() > 0, nil

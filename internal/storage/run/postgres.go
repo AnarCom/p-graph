@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -38,7 +38,7 @@ func (s *RunPostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, r
 		RETURNING id
 	`, pipelineID, revision, encoded, status).Scan(&id)
 	if err != nil {
-		log.Printf("run storage: create %s/%d: %v", pipelineID, revision, err)
+		slog.Error("run storage: create", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return uuid.Nil, fmt.Errorf("create run: %w", storage.ErrStorage)
 	}
 	return id, nil
@@ -58,7 +58,7 @@ func (s *RunPostgresStorage) ClaimPending(ctx context.Context, limit int) ([]mod
 		LIMIT $1
 	`, limit)
 	if err != nil {
-		log.Printf("run storage: claim pending: %v", err)
+		slog.Error("run storage: claim pending", "error", err)
 		return nil, fmt.Errorf("claim pending runs: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -68,17 +68,17 @@ func (s *RunPostgresStorage) ClaimPending(ctx context.Context, limit int) ([]mod
 		var run model.PendingRun
 		var encoded []byte
 		if err := rows.Scan(&run.RunID, &run.PipelineID, &run.Revision, &encoded); err != nil {
-			log.Printf("run storage: scan pending: %v", err)
+			slog.Error("run storage: scan pending", "error", err)
 			return nil, fmt.Errorf("scan pending run: %w", storage.ErrStorage)
 		}
 		if err := json.Unmarshal(encoded, &run.Inputs); err != nil {
-			log.Printf("run storage: decode inputs %s: %v", run.RunID, err)
+			slog.Error("run storage: decode inputs", "run_id", run.RunID, "error", err)
 			return nil, fmt.Errorf("decode run inputs: %w", storage.ErrStorage)
 		}
 		runs = append(runs, run)
 	}
 	if err := rows.Err(); err != nil {
-		log.Printf("run storage: claim pending rows: %v", err)
+		slog.Error("run storage: claim pending rows", "error", err)
 		return nil, fmt.Errorf("claim pending runs: %w", storage.ErrStorage)
 	}
 
@@ -96,7 +96,7 @@ func (s *RunPostgresStorage) MarkScheduled(ctx context.Context, runID uuid.UUID,
 		WHERE id = $1
 	`, runID, workflowName)
 	if err != nil {
-		log.Printf("run storage: mark scheduled %s: %v", runID, err)
+		slog.Error("run storage: mark scheduled", "run_id", runID, "error", err)
 		return fmt.Errorf("mark run scheduled: %w", storage.ErrStorage)
 	}
 	return nil
@@ -115,7 +115,7 @@ func (s *RunPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.UUID, 
 		WHERE id = $1
 	`, runID, status)
 	if err != nil {
-		log.Printf("run storage: update status %s: %v", runID, err)
+		slog.Error("run storage: update status", "run_id", runID, "error", err)
 		return fmt.Errorf("update run status: %w", storage.ErrStorage)
 	}
 	return nil
@@ -132,12 +132,12 @@ func (s *RunPostgresStorage) GetSnapshot(ctx context.Context, runID uuid.UUID) (
 		return model.RunSnapshot{}, false, nil
 	}
 	if err != nil {
-		log.Printf("run storage: get snapshot %s: %v", runID, err)
+		slog.Error("run storage: get snapshot", "run_id", runID, "error", err)
 		return model.RunSnapshot{}, false, fmt.Errorf("get run snapshot: %w", storage.ErrStorage)
 	}
 	rows, err := conn.Query(ctx, `SELECT node_id, status::text, attempt, exit_code FROM operations WHERE run_id = $1 ORDER BY node_id`, runID)
 	if err != nil {
-		log.Printf("run storage: list snapshot operations %s: %v", runID, err)
+		slog.Error("run storage: list snapshot operations", "run_id", runID, "error", err)
 		return model.RunSnapshot{}, false, fmt.Errorf("list run operations: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
@@ -200,11 +200,11 @@ func (s *RunPostgresStorage) Get(ctx context.Context, runID uuid.UUID) (model.Ru
 		return model.RunRow{}, false, nil
 	}
 	if err != nil {
-		log.Printf("run storage: get %s: %v", runID, err)
+		slog.Error("run storage: get", "run_id", runID, "error", err)
 		return model.RunRow{}, false, fmt.Errorf("get run: %w", storage.ErrStorage)
 	}
 	if err := json.Unmarshal(encoded, &run.Inputs); err != nil {
-		log.Printf("run storage: decode inputs %s: %v", runID, err)
+		slog.Error("run storage: decode inputs", "run_id", runID, "error", err)
 		return model.RunRow{}, false, fmt.Errorf("decode run inputs: %w", storage.ErrStorage)
 	}
 	if workflowName != nil {
@@ -228,7 +228,7 @@ func (s *RunPostgresStorage) GetStatus(ctx context.Context, runID uuid.UUID) (mo
 		return "", false, nil
 	}
 	if err != nil {
-		log.Printf("run storage: get status %s: %v", runID, err)
+		slog.Error("run storage: get status", "run_id", runID, "error", err)
 		return "", false, fmt.Errorf("get run status: %w", storage.ErrStorage)
 	}
 	return status, true, nil
@@ -248,7 +248,7 @@ func (s *RunPostgresStorage) GetWorkflowName(ctx context.Context, runID uuid.UUI
 		return "", false, nil
 	}
 	if err != nil {
-		log.Printf("run storage: get workflow name %s: %v", runID, err)
+		slog.Error("run storage: get workflow name", "run_id", runID, "error", err)
 		return "", false, fmt.Errorf("get run: %w", storage.ErrStorage)
 	}
 	if name == nil {

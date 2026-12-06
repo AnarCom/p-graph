@@ -3,7 +3,7 @@ package kafka
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,7 +48,7 @@ func (c *Consumer) Run(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			log.Printf("status consumer: fetch: %v", err)
+			slog.Warn("status consumer: fetch", "error", err)
 			select {
 			case <-ctx.Done():
 				return
@@ -59,7 +59,7 @@ func (c *Consumer) Run(ctx context.Context) {
 
 		var event model.StatusEvent
 		if err := json.Unmarshal(message.Value, &event); err != nil {
-			log.Printf("status consumer: decode key %s: %v", message.Key, err)
+			slog.Error("status consumer: decode key", "key", string(message.Key), "error", err)
 		} else if runID, applied := c.view.Apply(string(message.Key), event); applied {
 			if state, ok := c.view.Get(runID); ok {
 				c.broadcaster.Publish(runID, state)
@@ -67,7 +67,7 @@ func (c *Consumer) Run(ctx context.Context) {
 		}
 
 		if err := c.reader.CommitMessages(ctx, message); err != nil && ctx.Err() == nil {
-			log.Printf("status consumer: commit: %v", err)
+			slog.Warn("status consumer: commit", "error", err)
 		}
 	}
 }
