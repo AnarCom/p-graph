@@ -47,6 +47,18 @@ VALUES (
                 "ui": {"position": {"x": 380, "y": 60}}
             },
             {
+                "id": "python-transform-2",
+                "type": "builtin.python",
+                "typeVersion": 1,
+                "title": "Python-обработка 2",
+                "config": {},
+                "inputs": [
+                    {"name": "file", "title": "Файл", "dataType": "artifact.file"}
+                ],
+                "outputs": [{"name": "result", "title": "Результат", "dataType": "artifact.file"}],
+                "ui": {"position": {"x": 680, "y": 60}}
+            },
+            {
                 "id": "print-text",
                 "type": "builtin.console-print",
                 "typeVersion": 1,
@@ -68,7 +80,8 @@ VALUES (
             {"id": "edge-input-print", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "print-text", "port": "text"}},
             {"id": "edge-input-python", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "python-transform", "port": "file"}},
             {"id": "edge-text-python", "source": {"nodeId": "input-text", "port": "text"}, "target": {"nodeId": "python-transform", "port": "text"}},
-            {"id": "edge-python-end", "source": {"nodeId": "python-transform", "port": "result"}, "target": {"nodeId": "end", "port": "result"}}
+            {"id": "edge-python-python-2", "source": {"nodeId": "python-transform", "port": "result"}, "target": {"nodeId": "python-transform-2", "port": "file"}},
+            {"id": "edge-python-2-end", "source": {"nodeId": "python-transform-2", "port": "result"}, "target": {"nodeId": "end", "port": "result"}}
         ],
         "ui": {"viewport": {"x": 0, "y": 0, "zoom": 0.82}}
     }'::jsonb
