@@ -22,6 +22,7 @@ export interface PipelineSummary {
 }
 
 export type RunStatus =
+  | 'Created'
   | 'Pending'
   | 'Scheduled'
   | 'Running'
@@ -56,8 +57,9 @@ export const terminalStatus = (status: RunStatus) =>
   ['Succeeded', 'Failed', 'Error', 'Cancelled'].includes(status);
 
 export const statusLabel: Record<RunStatus, string> = {
+  Created: 'Создано',
   Pending: 'В очереди',
-  Scheduled: 'Запланирован',
+  Scheduled: 'Запланировано',
   Running: 'Выполняется',
   Succeeded: 'Успешно',
   Failed: 'Ошибка',

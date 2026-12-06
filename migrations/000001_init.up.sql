@@ -1,4 +1,5 @@
 CREATE TYPE execution_status AS ENUM (
+    'Created',
     'Pending',
     'Scheduled',
     'Running',
@@ -110,7 +111,7 @@ CREATE TABLE runs (
     revision      INTEGER          NOT NULL,
     workflow_name TEXT             UNIQUE,
     inputs        JSONB            NOT NULL DEFAULT '{}',
-    status        execution_status NOT NULL DEFAULT 'Pending',
+    status        execution_status NOT NULL DEFAULT 'Created',
     created_at    TIMESTAMPTZ      NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ      NOT NULL DEFAULT now(),
     started_at    TIMESTAMPTZ,
@@ -120,13 +121,13 @@ CREATE TABLE runs (
         REFERENCES pipeline_revisions (pipeline_id, revision) ON DELETE CASCADE
 );
 CREATE INDEX idx_runs_pipeline_id ON runs (pipeline_id);
-CREATE INDEX idx_runs_status_pending ON runs (status) WHERE status = 'Pending';
+CREATE INDEX idx_runs_status_created ON runs (status) WHERE status = 'Created';
 
 CREATE TABLE operations (
     id          UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
     run_id      UUID             NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
     node_id     TEXT             NOT NULL,
-    status      execution_status NOT NULL DEFAULT 'Pending',
+    status      execution_status NOT NULL DEFAULT 'Created',
     attempt     INTEGER          NOT NULL DEFAULT 1,
     exit_code   INTEGER,
     log_key     TEXT,

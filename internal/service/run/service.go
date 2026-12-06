@@ -28,7 +28,7 @@ type ArtifactStore interface {
 }
 
 type RunRegistry interface {
-	Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string, status model.RunStatus) (uuid.UUID, error)
+	Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) (uuid.UUID, error)
 }
 
 type Transactor interface {
@@ -59,7 +59,7 @@ func (s *RunService) CreateRun(ctx context.Context, pipelineID string, revision 
 			return err
 		}
 
-		runID, err = s.runs.Create(ctx, id, revision, res.Effective, model.RunStatusPending)
+		runID, err = s.runs.Create(ctx, id, revision, res.Effective)
 		if err != nil {
 			return err
 		}
@@ -74,7 +74,7 @@ func (s *RunService) CreateRun(ctx context.Context, pipelineID string, revision 
 		RunID:      runID.String(),
 		PipelineID: pipelineID,
 		Revision:   revision,
-		Status:     model.RunStatusPending,
+		Status:     model.RunStatusCreated,
 	}, nil
 }
 

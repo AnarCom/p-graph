@@ -329,6 +329,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			Entrypoint:         mainTemplateName,
 			Templates:          templates,
 			Hooks: map[string]workflowHook{
+				"pending": {Expression: `workflow.status == "Pending"`, Template: "notify-run"},
 				"running": {Expression: `workflow.status == "Running"`, Template: "notify-run"},
 				"exit":    {Template: "notify-run"},
 			},
@@ -339,8 +340,8 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 }
 
 func nodeHooks(task, nodeID string) map[string]taskHook {
-	hooks := make(map[string]taskHook, 4)
-	for _, status := range []string{"Running", "Succeeded", "Failed", "Error"} {
+	hooks := make(map[string]taskHook, 5)
+	for _, status := range []string{"Pending", "Running", "Succeeded", "Failed", "Error"} {
 		key := strings.ToLower(status)
 		hooks[key] = taskHook{
 			Expression: fmt.Sprintf(`tasks["%s"].status == "%s"`, task, status),

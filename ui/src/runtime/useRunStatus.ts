@@ -4,6 +4,7 @@ import type { RunSnapshot, RunStatus } from './types';
 import { terminalStatus } from './types';
 
 const statuses: RunStatus[] = [
+  'Created',
   'Pending',
   'Scheduled',
   'Running',

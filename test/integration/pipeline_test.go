@@ -165,8 +165,8 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 		t.Fatalf("start pipeline run: status %d, body %s", runResponse.StatusCode(), runResponse.GetBody())
 	}
 	runID := runResponse.JSON200.RunId
-	if runResponse.JSON200.Status != genapi.RunStatus("Pending") {
-		t.Fatalf("new run status = %q, want Pending", runResponse.JSON200.Status)
+	if runResponse.JSON200.Status != genapi.RunStatus("Created") {
+		t.Fatalf("new run status = %q, want Created", runResponse.JSON200.Status)
 	}
 
 	var outputs *genapi.RunOutputs

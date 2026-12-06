@@ -20,7 +20,7 @@ func NewSchedulerHandler(writer *statusupdate.StatusUpdateService) *SchedulerHan
 func (h *SchedulerHandler) UpdateRunStatus(ctx context.Context, request gen.UpdateRunStatusRequestObject) (gen.UpdateRunStatusResponseObject, error) {
 	accepted := request.Body != nil && validStatus(string(request.Body.Status))
 	if accepted {
-		if err := h.writer.Run(ctx, request.RunId, model.RunStatus(request.Body.Status)); err != nil {
+		if err := h.writer.UpdateRunStatus(ctx, request.RunId, model.RunStatus(request.Body.Status)); err != nil {
 			slog.Error("scheduler callback: update run", "run_id", request.RunId, "error", err)
 			accepted = false
 		}
@@ -31,7 +31,7 @@ func (h *SchedulerHandler) UpdateRunStatus(ctx context.Context, request gen.Upda
 func (h *SchedulerHandler) UpdateNodeStatus(ctx context.Context, request gen.UpdateNodeStatusRequestObject) (gen.UpdateNodeStatusResponseObject, error) {
 	accepted := request.Body != nil && validStatus(string(request.Body.Status))
 	if accepted {
-		if err := h.writer.Node(ctx, request.RunId, request.NodeId, model.RunStatus(request.Body.Status)); err != nil {
+		if err := h.writer.UpdateNodeStatus(ctx, request.RunId, request.NodeId, model.RunStatus(request.Body.Status)); err != nil {
 			slog.Error("scheduler callback: update node", "run_id", request.RunId, "node_id", request.NodeId, "error", err)
 			accepted = false
 		}
@@ -41,7 +41,7 @@ func (h *SchedulerHandler) UpdateNodeStatus(ctx context.Context, request gen.Upd
 
 func validStatus(status string) bool {
 	switch model.RunStatus(status) {
-	case model.RunStatusRunning, model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusError:
+	case model.RunStatusPending, model.RunStatusRunning, model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusError:
 		return true
 	default:
 		return false

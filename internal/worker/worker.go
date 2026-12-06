@@ -19,8 +19,8 @@ type WorkflowSubmitter interface {
 }
 
 type RunWorkerRegistry interface {
-	ClaimPending(ctx context.Context, limit int) ([]model.PendingRun, error)
-	MarkScheduled(ctx context.Context, runID uuid.UUID, workflowName string) error
+	ClaimScheduled(ctx context.Context, limit int) ([]model.PendingRun, error)
+	AttachWorkflow(ctx context.Context, runID uuid.UUID, workflowName string) error
 }
 
 type WorkerConfig struct {
@@ -68,7 +68,7 @@ func (w *Worker) tick(ctx context.Context) {
 		return
 	}
 
-	slog.Info("run worker: claimed pending runs", "count", len(batch))
+	slog.Info("run worker: claimed created runs", "count", len(batch))
 
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, w.cfg.Concurrency)
@@ -88,10 +88,16 @@ func (w *Worker) claim(ctx context.Context) ([]model.PendingRun, error) {
 	var batch []model.PendingRun
 	err := w.tx.Do(ctx, func(ctx context.Context) error {
 		var claimErr error
-		batch, claimErr = w.runs.ClaimPending(ctx, w.cfg.BatchSize)
+		batch, claimErr = w.runs.ClaimScheduled(ctx, w.cfg.BatchSize)
 		return claimErr
 	})
-	return batch, err
+	if err != nil {
+		return nil, err
+	}
+	for _, run := range batch {
+		w.statusUpdateService.NotifyRunStatus(ctx, run.RunID.String(), model.RunStatusScheduled)
+	}
+	return batch, nil
 }
 
 func (w *Worker) process(ctx context.Context, run model.PendingRun) {
@@ -120,7 +126,7 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 		}
 
 		workflowName = name
-		return w.runs.MarkScheduled(ctx, run.RunID, name)
+		return w.runs.AttachWorkflow(ctx, run.RunID, name)
 	})
 	if err != nil {
 		slog.Error("run worker: process run", "run_id", run.RunID, "error", err)
@@ -131,7 +137,7 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 }
 
 func (w *Worker) fail(ctx context.Context, runID uuid.UUID, cause error) error {
-	if err := w.statusUpdateService.Run(ctx, runID.String(), model.RunStatusFailed); err != nil {
+	if err := w.statusUpdateService.UpdateRunStatus(ctx, runID.String(), model.RunStatusFailed); err != nil {
 		return err
 	}
 	slog.Error("run worker: run failed", "run_id", runID, "error", cause)

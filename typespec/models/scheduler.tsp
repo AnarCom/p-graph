@@ -1,5 +1,6 @@
 namespace scheduler {
   union CallbackStatus {
+    "Pending",
     "Running",
     "Succeeded",
     "Failed",

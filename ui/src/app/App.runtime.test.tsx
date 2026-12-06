@@ -129,9 +129,9 @@ function backend(failUpload = false) {
         return new Response(null, { status: 204 });
       if (path.endsWith('/revisions')) return json({ revisions: [] });
       if (path.endsWith('/run'))
-        return json({ runId: 'run-one', revision: 4, status: 'Pending' });
+        return json({ runId: 'run-one', revision: 4, status: 'Created' });
       if (path.endsWith('/runs'))
-        return json([{ runId: 'run-one', revision: 4, status: 'Pending' }]);
+        return json([{ runId: 'run-one', revision: 4, status: 'Created' }]);
       if (path === '/folders') return json([]);
       if (path === '/pipelines')
         return json([

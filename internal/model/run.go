@@ -9,6 +9,7 @@ import (
 type RunStatus string
 
 const (
+	RunStatusCreated   RunStatus = "Created"
 	RunStatusPending   RunStatus = "Pending"
 	RunStatusScheduled RunStatus = "Scheduled"
 	RunStatusRunning   RunStatus = "Running"

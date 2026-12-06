@@ -38,7 +38,7 @@ func NewStatusUpdateService(runs RunStatusStore, operations OperationStatusStore
 	return &StatusUpdateService{runs: runs, operations: operations, tx: tx, publisher: publisher}
 }
 
-func (w *StatusUpdateService) Run(ctx context.Context, runID string, status model.RunStatus) error {
+func (w *StatusUpdateService) UpdateRunStatus(ctx context.Context, runID string, status model.RunStatus) error {
 	id, err := uuid.Parse(runID)
 	if err != nil {
 		return fmt.Errorf("invalid run id: %w", err)
@@ -46,11 +46,11 @@ func (w *StatusUpdateService) Run(ctx context.Context, runID string, status mode
 	if err := w.tx.Do(ctx, func(ctx context.Context) error { return w.runs.UpdateStatus(ctx, id, status) }); err != nil {
 		return err
 	}
-	w.publishRunStatus(ctx, runID, status)
+	w.NotifyRunStatus(ctx, runID, status)
 	return nil
 }
 
-func (w *StatusUpdateService) Node(ctx context.Context, runID, nodeID string, status model.RunStatus) error {
+func (w *StatusUpdateService) UpdateNodeStatus(ctx context.Context, runID, nodeID string, status model.RunStatus) error {
 	id, err := uuid.Parse(runID)
 	if err != nil {
 		return fmt.Errorf("invalid run id: %w", err)
@@ -78,19 +78,13 @@ func (w *StatusUpdateService) CreateNode(ctx context.Context, runID, nodeID stri
 	return nil
 }
 
-func (w *StatusUpdateService) publishRunStatus(ctx context.Context, runID string, status model.RunStatus) {
-	if w.publisher == nil {
-		return
-	}
+func (w *StatusUpdateService) NotifyRunStatus(ctx context.Context, runID string, status model.RunStatus) {
 	if err := w.publisher.PublishRunStatus(ctx, runID, status); err != nil {
 		slog.Error("status publish: run", "run_id", runID, "error", err)
 	}
 }
 
 func (w *StatusUpdateService) publishNodeStatus(ctx context.Context, runID, nodeID string, status model.RunStatus) {
-	if w.publisher == nil {
-		return
-	}
 	if err := w.publisher.PublishNodeStatus(ctx, runID, nodeID, status); err != nil {
 		slog.Error("status publish: node", "run_id", runID, "node_id", nodeID, "error", err)
 	}

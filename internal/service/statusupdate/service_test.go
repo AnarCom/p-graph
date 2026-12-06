@@ -115,7 +115,7 @@ func TestRunWritesThenPublishes(t *testing.T) {
 	runID := uuid.NewString()
 	svc, runs, _, _, log := newService(t, nil)
 
-	if err := svc.Run(context.Background(), runID, model.RunStatusRunning); err != nil {
+	if err := svc.UpdateRunStatus(context.Background(), runID, model.RunStatusRunning); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if runs.status != model.RunStatusRunning {
@@ -137,7 +137,7 @@ func TestNodeWritesThenPublishes(t *testing.T) {
 	runID := uuid.NewString()
 	svc, _, operations, _, log := newService(t, nil)
 
-	if err := svc.Node(context.Background(), runID, "extract", model.RunStatusSucceeded); err != nil {
+	if err := svc.UpdateNodeStatus(context.Background(), runID, "extract", model.RunStatusSucceeded); err != nil {
 		t.Fatalf("Node: %v", err)
 	}
 	if operations.updated["extract"] != model.RunStatusSucceeded {
@@ -165,7 +165,7 @@ func TestStoreErrorSkipsPublish(t *testing.T) {
 	runs := &fakeRunStore{log: log, err: errors.New("db down")}
 	svc := NewStatusUpdateService(runs, newFakeOperationStore(log), &fakeTransactor{log: log}, &fakePublisher{log: log})
 
-	if err := svc.Run(context.Background(), runID, model.RunStatusRunning); err == nil {
+	if err := svc.UpdateRunStatus(context.Background(), runID, model.RunStatusRunning); err == nil {
 		t.Fatal("Run must return store error")
 	}
 	requireLast(t, log, "tx-rollback")
@@ -175,23 +175,11 @@ func TestPublishErrorDoesNotFailWrite(t *testing.T) {
 	runID := uuid.NewString()
 	svc, runs, _, _, log := newService(t, errors.New("broker down"))
 
-	if err := svc.Run(context.Background(), runID, model.RunStatusFailed); err != nil {
+	if err := svc.UpdateRunStatus(context.Background(), runID, model.RunStatusFailed); err != nil {
 		t.Fatalf("Run must not fail on publish error: %v", err)
 	}
 	if runs.status != model.RunStatusFailed {
 		t.Fatalf("run status = %q, want %q", runs.status, model.RunStatusFailed)
 	}
 	requireLast(t, log, "publish:run:"+runID+":Failed")
-}
-
-func TestNilPublisherSkipsPublish(t *testing.T) {
-	runID := uuid.NewString()
-	log := &eventLog{}
-	runs := &fakeRunStore{log: log}
-	svc := NewStatusUpdateService(runs, newFakeOperationStore(log), &fakeTransactor{log: log}, nil)
-
-	if err := svc.Run(context.Background(), runID, model.RunStatusRunning); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	requireLast(t, log, "tx-commit")
 }

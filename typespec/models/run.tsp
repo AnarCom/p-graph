@@ -1,5 +1,6 @@
 namespace apiserver {
 union RunStatus {
+  "Created",
   "Pending",
   "Scheduled",
   "Running",

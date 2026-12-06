@@ -20,7 +20,7 @@ func NewRunPostgresStorage() *RunPostgresStorage {
 	return &RunPostgresStorage{}
 }
 
-func (s *RunPostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string, status model.RunStatus) (uuid.UUID, error) {
+func (s *RunPostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, revision int32, inputs map[string]string) (uuid.UUID, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -33,10 +33,10 @@ func (s *RunPostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, r
 
 	var id uuid.UUID
 	err = conn.QueryRow(ctx, `
-		INSERT INTO runs (pipeline_id, revision, inputs, status)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO runs (pipeline_id, revision, inputs)
+		VALUES ($1, $2, $3)
 		RETURNING id
-	`, pipelineID, revision, encoded, status).Scan(&id)
+	`, pipelineID, revision, encoded).Scan(&id)
 	if err != nil {
 		slog.Error("run storage: create", "pipeline_id", pipelineID, "revision", revision, "error", err)
 		return uuid.Nil, fmt.Errorf("create run: %w", storage.ErrStorage)
@@ -44,22 +44,26 @@ func (s *RunPostgresStorage) Create(ctx context.Context, pipelineID uuid.UUID, r
 	return id, nil
 }
 
-func (s *RunPostgresStorage) ClaimPending(ctx context.Context, limit int) ([]model.PendingRun, error) {
+func (s *RunPostgresStorage) ClaimScheduled(ctx context.Context, limit int) ([]model.PendingRun, error) {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	rows, err := conn.Query(ctx, `
-		SELECT id, pipeline_id, revision, inputs
-		FROM runs
-		WHERE status = 'Pending'
-		ORDER BY created_at
-		LIMIT $1
+		UPDATE runs SET status = 'Scheduled', updated_at = now()
+		WHERE id IN (
+			SELECT id FROM runs
+			WHERE status = 'Created'
+			ORDER BY created_at
+			LIMIT $1
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING id, pipeline_id, revision, inputs
 	`, limit)
 	if err != nil {
-		slog.Error("run storage: claim pending", "error", err)
-		return nil, fmt.Errorf("claim pending runs: %w", storage.ErrStorage)
+		slog.Error("run storage: claim created", "error", err)
+		return nil, fmt.Errorf("claim created runs: %w", storage.ErrStorage)
 	}
 	defer rows.Close()
 
@@ -68,8 +72,8 @@ func (s *RunPostgresStorage) ClaimPending(ctx context.Context, limit int) ([]mod
 		var run model.PendingRun
 		var encoded []byte
 		if err := rows.Scan(&run.RunID, &run.PipelineID, &run.Revision, &encoded); err != nil {
-			slog.Error("run storage: scan pending", "error", err)
-			return nil, fmt.Errorf("scan pending run: %w", storage.ErrStorage)
+			slog.Error("run storage: scan claimed", "error", err)
+			return nil, fmt.Errorf("scan claimed run: %w", storage.ErrStorage)
 		}
 		if err := json.Unmarshal(encoded, &run.Inputs); err != nil {
 			slog.Error("run storage: decode inputs", "run_id", run.RunID, "error", err)
@@ -78,26 +82,26 @@ func (s *RunPostgresStorage) ClaimPending(ctx context.Context, limit int) ([]mod
 		runs = append(runs, run)
 	}
 	if err := rows.Err(); err != nil {
-		slog.Error("run storage: claim pending rows", "error", err)
-		return nil, fmt.Errorf("claim pending runs: %w", storage.ErrStorage)
+		slog.Error("run storage: claim created rows", "error", err)
+		return nil, fmt.Errorf("claim created runs: %w", storage.ErrStorage)
 	}
 
 	return runs, nil
 }
 
-func (s *RunPostgresStorage) MarkScheduled(ctx context.Context, runID uuid.UUID, workflowName string) error {
+func (s *RunPostgresStorage) AttachWorkflow(ctx context.Context, runID uuid.UUID, workflowName string) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {
 		return err
 	}
 
 	_, err = conn.Exec(ctx, `
-		UPDATE runs SET status = 'Scheduled', workflow_name = $2, started_at = now()
+		UPDATE runs SET workflow_name = $2, updated_at = now()
 		WHERE id = $1
 	`, runID, workflowName)
 	if err != nil {
-		slog.Error("run storage: mark scheduled", "run_id", runID, "error", err)
-		return fmt.Errorf("mark run scheduled: %w", storage.ErrStorage)
+		slog.Error("run storage: attach workflow", "run_id", runID, "error", err)
+		return fmt.Errorf("attach workflow name: %w", storage.ErrStorage)
 	}
 	return nil
 }

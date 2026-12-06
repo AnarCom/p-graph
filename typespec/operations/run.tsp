@@ -13,7 +13,7 @@ namespace apiserver {
   }
 
   /**
-   * Сохраняет запуск ревизии пайплайна со статусом Pending; выполнит его воркер scheduler'а.
+   * Сохраняет запуск ревизии пайплайна со статусом Created; выполнит его воркер scheduler'а.
    */
   @operationId("runPipeline")
   @summary("Запустить пайплайн")
