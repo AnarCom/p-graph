@@ -67,7 +67,7 @@ func newTestHandler(t *testing.T, store *fakeRunStore) (*httptest.Server, *statu
 func dialStatusWS(t *testing.T, server *httptest.Server, runID uuid.UUID) *websocket.Conn {
 	t.Helper()
 	url := "ws" + strings.TrimPrefix(server.URL, "http") + "/runs/" + runID.String() + "/status"
-	conn, _, err := websocket.DefaultDialer.Dial(url, nil)
+	conn, _, err := websocket.DefaultDialer.Dial(url, http.Header{"Origin": []string{"http://localhost:5173"}})
 	if err != nil {
 		t.Fatalf("dial websocket: %v", err)
 	}

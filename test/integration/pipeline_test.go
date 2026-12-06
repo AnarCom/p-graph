@@ -236,7 +236,7 @@ func waitForNodeCompletion(t *testing.T, ctx context.Context, baseURL, runID, no
 	websocketURL = strings.Replace(websocketURL, "http://", "ws://", 1)
 	websocketURL += "/runs/" + runID + "/status"
 
-	conn, response, err := websocket.DefaultDialer.DialContext(ctx, websocketURL, nil)
+	conn, response, err := websocket.DefaultDialer.DialContext(ctx, websocketURL, http.Header{"Origin": []string{"http://localhost:5173"}})
 	if err != nil {
 		if response != nil {
 			t.Fatalf("connect run status websocket: %v (HTTP status %s)", err, response.Status)
