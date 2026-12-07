@@ -8,12 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/AnarCom/p-graph/internal/model"
-)
-
-const (
-	nodeTypeFileInput = "builtin.file-input"
-	nodeTypeTextInput = "builtin.text-input"
-	nodeTypePython    = "builtin.python"
+	"github.com/AnarCom/p-graph/internal/types"
 )
 
 type RunStore interface {
@@ -132,7 +127,7 @@ func ResolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id
 
 	res.Contents = make(map[string]model.NodeContent)
 	for _, node := range res.Definition.Nodes {
-		if node.Type != nodeTypePython && node.Type != nodeTypeTextInput {
+		if node.Type != types.Python && node.Type != types.TextInput {
 			continue
 		}
 		content, ok, err := store.GetNodeContent(ctx, id, node.ID)
@@ -151,7 +146,7 @@ func ResolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id
 func inputNames(def model.PipelineDefinition) ([]string, error) {
 	var names []string
 	for _, node := range def.Nodes {
-		if node.Type != nodeTypeFileInput {
+		if node.Type != types.FileInput {
 			continue
 		}
 		name, ok := node.Config["inputName"].(string)

@@ -20,7 +20,7 @@ import (
 	operationStorage "github.com/AnarCom/p-graph/internal/storage/operation"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 	runStorage "github.com/AnarCom/p-graph/internal/storage/run"
-	workerSvc "github.com/AnarCom/p-graph/internal/worker"
+	runsWorker "github.com/AnarCom/p-graph/internal/worker/runs"
 	"github.com/gorilla/mux"
 )
 
@@ -70,7 +70,7 @@ func main() {
 	go ensureTopic(ctx, cfg.Kafka.Brokers, cfg.Kafka.Topic)
 	statusUpdateService := statusupdate.NewStatusUpdateService(runs, operations, tx, producer)
 
-	sources := workerSvc.S3Sources{
+	sources := runsWorker.S3Sources{
 		Endpoint:        cfg.S3.Endpoint,
 		Insecure:        !cfg.S3.UseSSL,
 		CodeBucket:      cfg.S3.CodeBucket,
@@ -79,7 +79,7 @@ func main() {
 		CallbackBaseURL: cfg.CallbackBaseURL,
 	}
 
-	worker := workerSvc.NewWorker(pipelines, artifacts, runs, statusUpdateService, tx, argoClient, sources, workerSvc.WorkerConfig{
+	worker := runsWorker.NewWorker(pipelines, artifacts, runs, statusUpdateService, tx, argoClient, sources, runsWorker.WorkerConfig{
 		PollInterval: time.Duration(cfg.Worker.PollIntervalSeconds) * time.Second,
 		BatchSize:    cfg.Worker.BatchSize,
 		Concurrency:  cfg.Worker.Concurrency,
@@ -96,7 +96,7 @@ func main() {
 	)
 
 	srv := &http.Server{
-		Addr: cfg.ListenAddr,
+		Addr:    cfg.ListenAddr,
 		Handler: root,
 	}
 

@@ -1,4 +1,4 @@
-package worker
+package runs
 
 import (
 	"encoding/base64"
@@ -11,14 +11,7 @@ import (
 
 	"github.com/AnarCom/p-graph/internal/model"
 	runSvc "github.com/AnarCom/p-graph/internal/service/run"
-)
-
-const (
-	nodeTypeFileInput    = "builtin.file-input"
-	nodeTypeTextInput    = "builtin.text-input"
-	nodeTypeConsolePrint = "builtin.console-print"
-	nodeTypePython       = "builtin.python"
-	nodeTypeEnd          = "builtin.end"
+	"github.com/AnarCom/p-graph/internal/types"
 )
 
 const (
@@ -161,14 +154,14 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 
 	for _, node := range def.Nodes {
 		switch node.Type {
-		case nodeTypeFileInput:
-		case nodeTypeTextInput:
-		case nodeTypeEnd:
+		case types.FileInput:
+		case types.TextInput:
+		case types.End:
 			endCount++
 			if endCount > 1 {
 				return nil, fmt.Errorf("%w: pipeline has more than one end node", runSvc.ErrInvalidPipeline)
 			}
-		case nodeTypeConsolePrint:
+		case types.ConsolePrint:
 			if !consolePrintAdded {
 				templates = append(templates, consolePrintTemplate())
 				consolePrintAdded = true
@@ -180,7 +173,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				Hooks:     nodeHooks(taskName(node.ID), node.ID),
 			})
 			taskIndex[node.ID] = len(tasks) - 1
-		case nodeTypePython:
+		case types.Python:
 			content, ok := contents[node.ID]
 			if !ok {
 				return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, node.ID)
@@ -223,20 +216,20 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		}
 		connected[portKey] = true
 
-		if dst.Type == nodeTypeEnd {
+		if dst.Type == types.End {
 			if !hasInput(dst, edge.Target.Port) {
 				return nil, fmt.Errorf("%w: node %q has no input %q", runSvc.ErrInvalidPipeline, dst.ID, edge.Target.Port)
 			}
 			switch src.Type {
-			case nodeTypePython:
+			case types.Python:
 				if !hasOutput(src, edge.Source.Port) {
 					return nil, fmt.Errorf("%w: node %q has no output %q", runSvc.ErrInvalidPipeline, src.ID, edge.Source.Port)
 				}
-			case nodeTypeFileInput:
+			case types.FileInput:
 				if _, ok := src.Config["inputName"].(string); !ok {
 					return nil, fmt.Errorf("node %q has no inputName config", src.ID)
 				}
-			case nodeTypeTextInput:
+			case types.TextInput:
 				if _, ok := contents[src.ID]; !ok {
 					return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, src.ID)
 				}
@@ -253,7 +246,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		task := &tasks[idx]
 
 		switch src.Type {
-		case nodeTypeFileInput:
+		case types.FileInput:
 			inputName, ok := src.Config["inputName"].(string)
 			if !ok {
 				return nil, fmt.Errorf("node %q has no inputName config", src.ID)
@@ -266,7 +259,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				Name: edge.Target.Port,
 				S3:   s3Spec(sources, sources.InputsBucket, artifact.S3Key),
 			})
-		case nodeTypeTextInput:
+		case types.TextInput:
 			content, ok := contents[src.ID]
 			if !ok {
 				return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, src.ID)
@@ -275,7 +268,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				Name: edge.Target.Port,
 				S3:   s3Spec(sources, sources.InputsBucket, content.S3Key),
 			})
-		case nodeTypePython:
+		case types.Python:
 			if !hasOutput(src, edge.Source.Port) {
 				return nil, fmt.Errorf("%w: node %q has no output %q", runSvc.ErrInvalidPipeline, src.ID, edge.Source.Port)
 			}
@@ -284,9 +277,9 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				Name: edge.Target.Port,
 				From: fmt.Sprintf("{{tasks.%s.outputs.artifacts.%s}}", taskName(src.ID), edge.Source.Port),
 			})
-		case nodeTypeConsolePrint:
+		case types.ConsolePrint:
 			addDependency(task, src.ID)
-		case nodeTypeEnd:
+		case types.End:
 			return nil, fmt.Errorf("%w: connections from outputs of end node %q are not allowed", runSvc.ErrInvalidPipeline, src.ID)
 		default:
 			return nil, fmt.Errorf("%w: %s", runSvc.ErrUnsupportedNodeType, src.Type)
@@ -295,11 +288,11 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 
 	for _, node := range def.Nodes {
 		switch node.Type {
-		case nodeTypeConsolePrint:
+		case types.ConsolePrint:
 			if !connected[node.ID+"/text"] {
 				return nil, fmt.Errorf("%w: input %q of node %q is not connected", runSvc.ErrInvalidPipeline, "text", node.ID)
 			}
-		case nodeTypePython, nodeTypeEnd:
+		case types.Python, types.End:
 			for _, port := range node.Inputs {
 				if !connected[node.ID+"/"+port.Name] {
 					return nil, fmt.Errorf("%w: input %q of node %q is not connected", runSvc.ErrInvalidPipeline, port.Name, node.ID)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	genapi "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
+	"github.com/AnarCom/p-graph/internal/types"
 	"github.com/gorilla/websocket"
 )
 
@@ -63,14 +64,14 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 				"sourceFile": {Type: "artifact.file", Title: "Input file", Required: true},
 			},
 			Nodes: []genapi.PipelineNode{
-				{Id: "input-file", Type: "builtin.file-input", TypeVersion: 1, Config: map[string]interface{}{"inputName": "sourceFile"}},
+				{Id: "input-file", Type: types.FileInput, TypeVersion: 1, Config: map[string]interface{}{"inputName": "sourceFile"}},
 				{
-					Id: pythonNodeID, Type: "builtin.python", TypeVersion: 1,
+					Id: pythonNodeID, Type: types.Python, TypeVersion: 1,
 					Config:  map[string]interface{}{},
 					Inputs:  ptr([]genapi.InputPortDefinition{{Name: "file", Title: "File", DataType: "artifact.file", MinConnections: ptr(int32(1)), MaxConnections: ptr(int32(1))}}),
 					Outputs: ptr([]genapi.OutputPortDefinition{{Name: pythonPort, Title: "Result file", DataType: "artifact.file"}}),
 				},
-				{Id: "end", Type: "builtin.end", TypeVersion: 1, Config: map[string]interface{}{}, Inputs: ptr([]genapi.InputPortDefinition{{Name: endPort, Title: "Input", DataType: "any", MinConnections: ptr(int32(1)), MaxConnections: ptr(int32(1))}})},
+				{Id: "end", Type: types.End, TypeVersion: 1, Config: map[string]interface{}{}, Inputs: ptr([]genapi.InputPortDefinition{{Name: endPort, Title: "Input", DataType: "any", MinConnections: ptr(int32(1)), MaxConnections: ptr(int32(1))}})},
 			},
 			Edges: []genapi.PipelineEdge{
 				{Id: "edge-input-python", Source: genapi.EdgeEndpoint{NodeId: "input-file", Port: "file"}, Target: genapi.EdgeEndpoint{NodeId: pythonNodeID, Port: "file"}},

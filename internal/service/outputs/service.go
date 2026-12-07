@@ -15,18 +15,12 @@ import (
 	"github.com/AnarCom/p-graph/internal/client/argo"
 	"github.com/AnarCom/p-graph/internal/model"
 	s3Storage "github.com/AnarCom/p-graph/internal/storage/s3"
+	"github.com/AnarCom/p-graph/internal/types"
 )
 
 var (
 	ErrRunNotFound    = errors.New("run not found")
 	ErrOutputNotFound = errors.New("run output not found")
-)
-
-const (
-	nodeTypeFileInput = "builtin.file-input"
-	nodeTypeTextInput = "builtin.text-input"
-	nodeTypePython    = "builtin.python"
-	nodeTypeEnd       = "builtin.end"
 )
 
 var taskNameRe = regexp.MustCompile(`[^a-zA-Z0-9-]`)
@@ -98,18 +92,32 @@ func (s *OutputService) GetRunOutputs(ctx context.Context, runID string) (RunOut
 		if edge, src, ok := findEdgeInto(def, end.ID, port.Name); ok {
 			key := ""
 			switch src.Type {
-			case nodeTypePython:
+			case types.Python:
 				key = fmt.Sprintf("runs/%s/%s/%s", row.RunID, taskName(src.ID), edge.Source.Port)
-			case nodeTypeFileInput:
-				if name, ok := src.Config["inputName"].(string); ok { if artifact, exists := resolved[name]; exists { key = artifact.S3Key } }
-			case nodeTypeTextInput:
-				if content, exists, contentErr := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID); contentErr != nil { out.Status = "Error" } else if exists { key = content.S3Key }
+			case types.FileInput:
+				if name, ok := src.Config["inputName"].(string); ok {
+					if artifact, exists := resolved[name]; exists {
+						key = artifact.S3Key
+					}
+				}
+			case types.TextInput:
+				if content, exists, contentErr := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID); contentErr != nil {
+					out.Status = "Error"
+				} else if exists {
+					key = content.S3Key
+				}
 			}
 			if key != "" {
 				storage := s.outputs
-				if src.Type != nodeTypePython { storage = s.inputs }
+				if src.Type != types.Python {
+					storage = s.inputs
+				}
 				exists, checkErr := storage.Exists(ctx, key)
-				if checkErr != nil { out.Status = "Error" } else if exists { out.Status = "Ready" }
+				if checkErr != nil {
+					out.Status = "Error"
+				} else if exists {
+					out.Status = "Ready"
+				}
 			}
 		}
 		result.Outputs = append(result.Outputs, out)
@@ -145,7 +153,7 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 	}
 
 	switch src.Type {
-	case nodeTypePython:
+	case types.Python:
 		node, ok := argo.FindPodNode(wf.Nodes, taskName(src.ID))
 		if !ok || node.Phase != "Succeeded" {
 			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "output is not ready yet")
@@ -155,7 +163,7 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "output artifact not found")
 		}
 		return s.getOutput(ctx, key)
-	case nodeTypeFileInput:
+	case types.FileInput:
 		name, ok := src.Config["inputName"].(string)
 		if !ok {
 			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "source node has no inputName config")
@@ -165,7 +173,7 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "source artifact not found")
 		}
 		return s.inputs.Get(ctx, artifact.S3Key)
-	case nodeTypeTextInput:
+	case types.TextInput:
 		content, ok, err := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID)
 		if err != nil {
 			return nil, err
@@ -261,7 +269,7 @@ func (s *OutputService) collect(ctx context.Context, runID string) (model.RunRow
 				continue
 			}
 			src := findNode(def, edge.Source.NodeID)
-			if src == nil || src.Type != nodeTypeFileInput {
+			if src == nil || src.Type != types.FileInput {
 				continue
 			}
 			name, ok := src.Config["inputName"].(string)
@@ -314,7 +322,7 @@ func taskName(nodeID string) string {
 
 func findEndNode(def model.PipelineDefinition) *model.PipelineNode {
 	for i := range def.Nodes {
-		if def.Nodes[i].Type == nodeTypeEnd {
+		if def.Nodes[i].Type == types.End {
 			return &def.Nodes[i]
 		}
 	}

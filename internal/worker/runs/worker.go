@@ -1,4 +1,4 @@
-package worker
+package runs
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"github.com/AnarCom/p-graph/internal/model"
 	runSvc "github.com/AnarCom/p-graph/internal/service/run"
 	"github.com/AnarCom/p-graph/internal/service/statusupdate"
+	"github.com/AnarCom/p-graph/internal/types"
 )
 
 type WorkflowSubmitter interface {
@@ -114,7 +115,7 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 		}
 
 		for _, node := range res.Definition.Nodes {
-			if node.Type == nodeTypePython || node.Type == nodeTypeConsolePrint {
+			if node.Type == types.Python || node.Type == types.ConsolePrint {
 				if err := w.statusUpdateService.CreateNode(ctx, run.RunID.String(), node.ID, model.RunStatusScheduled); err != nil {
 					return w.fail(ctx, run.RunID, err)
 				}
