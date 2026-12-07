@@ -16,6 +16,7 @@ import (
 
 const (
 	defaultPythonVersion = "3.12"
+	pythonRunnerImage    = "pgraph-python-runner"
 
 	codePath         = "/code.py"
 	inputPathPrefix  = "/inputs/"
@@ -397,14 +398,21 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 			S3:   s3Spec(sources, sources.OutputsBucket, runOutputKey(runID, node.ID, port.Name)),
 		})
 	}
+	args := []string{""}
+	if len(requirements) > 0 {
+		args[0] = base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))
+	}
+	for _, port := range node.Outputs {
+		args = append(args, port.Name)
+	}
 	return workflowTemplate{
 		Name:    name,
 		Inputs:  &inputs,
 		Outputs: &outputs,
 		Container: &containerSpec{
 			Image:   image,
-			Command: []string{"sh", "-c"},
-			Args:    []string{pythonCommand(requirements)},
+			Command: []string{"/usr/local/bin/pgraph-python-runner"},
+			Args:    args,
 		},
 	}, nil
 }
@@ -418,7 +426,12 @@ func pythonImage(node model.PipelineNode) (string, error) {
 		}
 		version = v
 	}
-	return "python:" + version + "-slim", nil
+	switch version {
+	case "3.12", "3.13", "3.14":
+	default:
+		return "", fmt.Errorf("%w: node %q: unsupported pythonVersion %q (supported: 3.12, 3.13, 3.14)", runSvc.ErrInvalidPipeline, node.ID, version)
+	}
+	return pythonRunnerImage + ":" + version, nil
 }
 
 func nodeRequirements(node model.PipelineNode) ([]string, error) {
@@ -439,18 +452,6 @@ func nodeRequirements(node model.PipelineNode) ([]string, error) {
 		requirements = append(requirements, requirement)
 	}
 	return requirements, nil
-}
-
-func pythonCommand(requirements []string) string {
-	command := "mkdir -p " + outputPathPrefix + " && python " + codePath
-	if len(requirements) == 0 {
-		return command
-	}
-	encoded := base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))
-	return "mkdir -p " + outputPathPrefix +
-		" && printf %s '" + encoded + "' | base64 -d > /requirements.txt" +
-		" && pip install --no-cache-dir -r /requirements.txt" +
-		" && python " + codePath
 }
 
 func consolePrintTemplate() workflowTemplate {

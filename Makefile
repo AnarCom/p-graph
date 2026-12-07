@@ -15,6 +15,7 @@ docker-build:
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=apiserver -t pgraph-apiserver .
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=scheduler -t pgraph-scheduler .
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=migrator -t pgraph-migrator .
+	for version in 3.12 3.13 3.14; do docker build -f deploy/docker/python/Dockerfile --build-arg PYTHON_VERSION=$$version -t pgraph-python-runner:$$version deploy/docker/python; done
 
 minikube-start:
 	minikube start --driver=docker
@@ -24,6 +25,7 @@ minikube-images-load: docker-build
 	minikube image load pgraph-apiserver
 	minikube image load pgraph-scheduler
 	minikube image load pgraph-migrator
+	set -e; for version in 3.12 3.13 3.14; do minikube image load pgraph-python-runner:$$version; done
 
 helm-install: minikube-start minikube-images-load
 	sleep 10
