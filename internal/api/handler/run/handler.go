@@ -2,10 +2,10 @@ package runHandler
 
 import (
 	"context"
-	"github.com/google/uuid"
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/apiserver"
 	"github.com/AnarCom/p-graph/internal/model"
+	"github.com/google/uuid"
 )
 
 type RunService interface {
@@ -20,14 +20,75 @@ type Transactor interface {
 	Do(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+type RunCancellationRequester interface {
+	RequestCancellation(context.Context, uuid.UUID) (bool, error)
+}
+type NodeCancellationRequester interface {
+	RequestCancellation(context.Context, uuid.UUID, string) (bool, error)
+}
+type RunOperationsCancellationRequester interface {
+	RequestAllCancellation(context.Context, uuid.UUID) error
+}
 type RunHandler struct {
-	runSvc RunService
-	runs   RunLister
-	tx     Transactor
+	runSvc           RunService
+	runs             RunLister
+	tx               Transactor
+	runCancel        RunCancellationRequester
+	nodeCancel       NodeCancellationRequester
+	operationsCancel RunOperationsCancellationRequester
 }
 
-func NewRunHandler(service RunService, runs RunLister, tx Transactor) *RunHandler {
-	return &RunHandler{runSvc: service, runs: runs, tx: tx}
+func NewRunHandler(service RunService, runs RunLister, tx Transactor, dependencies ...any) *RunHandler {
+	h := &RunHandler{runSvc: service, runs: runs, tx: tx}
+	for _, dependency := range dependencies {
+		if v, ok := dependency.(RunCancellationRequester); ok {
+			h.runCancel = v
+		}
+		if v, ok := dependency.(NodeCancellationRequester); ok {
+			h.nodeCancel = v
+		}
+		if v, ok := dependency.(RunOperationsCancellationRequester); ok {
+			h.operationsCancel = v
+		}
+	}
+	return h
+}
+
+func (h *RunHandler) CancelRun(ctx context.Context, req gen.CancelRunRequestObject) (gen.CancelRunResponseObject, error) {
+	id, err := uuid.Parse(req.RunId)
+	if err != nil {
+		return gen.CancelRun200JSONResponse{Accepted: false}, nil
+	}
+	if h.runCancel == nil {
+		return gen.CancelRun200JSONResponse{Accepted: false}, nil
+	}
+	var accepted bool
+	err = h.tx.Do(ctx, func(ctx context.Context) error {
+		var e error
+		accepted, e = h.runCancel.RequestCancellation(ctx, id)
+		if e == nil && accepted && h.operationsCancel != nil {
+			e = h.operationsCancel.RequestAllCancellation(ctx, id)
+		}
+		return e
+	})
+	return gen.CancelRun200JSONResponse{Accepted: accepted}, err
+}
+
+func (h *RunHandler) CancelNode(ctx context.Context, req gen.CancelNodeRequestObject) (gen.CancelNodeResponseObject, error) {
+	id, err := uuid.Parse(req.RunId)
+	if err != nil {
+		return gen.CancelNode200JSONResponse{Accepted: false}, nil
+	}
+	if h.nodeCancel == nil {
+		return gen.CancelNode200JSONResponse{Accepted: false}, nil
+	}
+	var accepted bool
+	err = h.tx.Do(ctx, func(ctx context.Context) error {
+		var e error
+		accepted, e = h.nodeCancel.RequestCancellation(ctx, id, req.NodeId)
+		return e
+	})
+	return gen.CancelNode200JSONResponse{Accepted: accepted}, err
 }
 
 func (h *RunHandler) ListPipelineRuns(ctx context.Context, req gen.ListPipelineRunsRequestObject) (gen.ListPipelineRunsResponseObject, error) {

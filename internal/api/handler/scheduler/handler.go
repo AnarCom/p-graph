@@ -2,26 +2,36 @@ package schedulerHandler
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	gen "github.com/AnarCom/p-graph/internal/api/gen/scheduler"
 	"github.com/AnarCom/p-graph/internal/model"
 	"github.com/AnarCom/p-graph/internal/service/statusupdate"
+	"github.com/AnarCom/p-graph/internal/storage"
 )
 
 type SchedulerHandler struct {
-	writer *statusupdate.StatusUpdateService
+	writer     *statusupdate.StatusUpdateService
+	registry   any
+	registryTx RegistryTransactor
 }
 
-func NewSchedulerHandler(writer *statusupdate.StatusUpdateService) *SchedulerHandler {
-	return &SchedulerHandler{writer: writer}
+func NewSchedulerHandler(writer *statusupdate.StatusUpdateService, registry any, tx RegistryTransactor) *SchedulerHandler {
+	return &SchedulerHandler{writer: writer, registry: registry, registryTx: tx}
 }
 
 func (h *SchedulerHandler) UpdateRunStatus(ctx context.Context, request gen.UpdateRunStatusRequestObject) (gen.UpdateRunStatusResponseObject, error) {
 	accepted := request.Body != nil && validStatus(string(request.Body.Status))
 	if accepted {
-		if err := h.writer.UpdateRunStatus(ctx, request.RunId, model.RunStatus(request.Body.Status)); err != nil {
-			slog.Error("scheduler callback: update run", "run_id", request.RunId, "error", err)
+		status := model.RunStatus(request.Body.Status)
+		if err := h.writer.UpdateRunStatus(ctx, request.RunId, status); err != nil {
+			logger := slog.With("run_id", request.RunId, "status", status)
+			if errors.Is(err, storage.ErrStatusUpdateIgnored) {
+				logger.InfoContext(ctx, "scheduler callback: ignored run status", "reason", err)
+			} else {
+				logger.ErrorContext(ctx, "scheduler callback: update run", "error", err)
+			}
 			accepted = false
 		}
 	}
@@ -31,8 +41,14 @@ func (h *SchedulerHandler) UpdateRunStatus(ctx context.Context, request gen.Upda
 func (h *SchedulerHandler) UpdateNodeStatus(ctx context.Context, request gen.UpdateNodeStatusRequestObject) (gen.UpdateNodeStatusResponseObject, error) {
 	accepted := request.Body != nil && validStatus(string(request.Body.Status))
 	if accepted {
-		if err := h.writer.UpdateNodeStatus(ctx, request.RunId, request.NodeId, model.RunStatus(request.Body.Status)); err != nil {
-			slog.Error("scheduler callback: update node", "run_id", request.RunId, "node_id", request.NodeId, "error", err)
+		status := model.RunStatus(request.Body.Status)
+		if err := h.writer.UpdateNodeStatus(ctx, request.RunId, request.NodeId, status); err != nil {
+			logger := slog.With("run_id", request.RunId, "node_id", request.NodeId, "status", status)
+			if errors.Is(err, storage.ErrStatusUpdateIgnored) {
+				logger.InfoContext(ctx, "scheduler callback: ignored node status", "reason", err)
+			} else {
+				logger.ErrorContext(ctx, "scheduler callback: update node", "error", err)
+			}
 			accepted = false
 		}
 	}
@@ -41,7 +57,7 @@ func (h *SchedulerHandler) UpdateNodeStatus(ctx context.Context, request gen.Upd
 
 func validStatus(status string) bool {
 	switch model.RunStatus(status) {
-	case model.RunStatusPending, model.RunStatusRunning, model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusError:
+	case model.RunStatusPending, model.RunStatusRunning, model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusError, model.RunStatusOmitted, model.RunStatusCancelled:
 		return true
 	default:
 		return false

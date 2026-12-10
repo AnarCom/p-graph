@@ -27,14 +27,14 @@ type ErrorMessage struct {
 func stateToMessage(state statusSvc.RunState) RunStatusMessage {
 	message := RunStatusMessage{
 		Type:      "run_status",
-		Status:    state.Status,
+		Status:    state.Status.RunStatus(),
 		UpdatedAt: state.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 		Nodes:     make([]NodeStatus, 0, len(state.Nodes)),
 	}
 	for _, node := range state.Nodes {
 		message.Nodes = append(message.Nodes, NodeStatus{
 			NodeID:   node.NodeID,
-			Status:   node.Status,
+			Status:   node.Status.RunStatus(),
 			Attempt:  node.Attempt,
 			ExitCode: node.ExitCode,
 		})

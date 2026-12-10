@@ -9,14 +9,16 @@ import (
 type RunStatus string
 
 const (
-	RunStatusCreated   RunStatus = "Created"
-	RunStatusPending   RunStatus = "Pending"
-	RunStatusScheduled RunStatus = "Scheduled"
-	RunStatusRunning   RunStatus = "Running"
-	RunStatusSucceeded RunStatus = "Succeeded"
-	RunStatusFailed    RunStatus = "Failed"
-	RunStatusError     RunStatus = "Error"
-	RunStatusCancelled RunStatus = "Cancelled"
+	RunStatusCreated    RunStatus = "Created"
+	RunStatusPending    RunStatus = "Pending"
+	RunStatusScheduled  RunStatus = "Scheduled"
+	RunStatusRunning    RunStatus = "Running"
+	RunStatusSucceeded  RunStatus = "Succeeded"
+	RunStatusFailed     RunStatus = "Failed"
+	RunStatusError      RunStatus = "Error"
+	RunStatusCancelled  RunStatus = "Cancelled"
+	RunStatusOmitted    RunStatus = "Omitted"
+	RunStatusCancelling RunStatus = "Cancelling"
 )
 
 type Run struct {
@@ -40,6 +42,18 @@ type RunRow struct {
 	Inputs       map[string]string
 	WorkflowName string
 	Status       RunStatus
+}
+
+type CancellingRun struct {
+	RunID        uuid.UUID
+	WorkflowName string
+}
+type CancellingOperation struct {
+	RunID         uuid.UUID
+	NodeID        string
+	WorkflowName  string
+	RunnerAddress string
+	RunnerPort    int
 }
 
 type RunSnapshot struct {

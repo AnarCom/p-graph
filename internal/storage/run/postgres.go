@@ -112,17 +112,77 @@ func (s *RunPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.UUID, 
 		return err
 	}
 
-	_, err = conn.Exec(ctx, `
+	tag, err := conn.Exec(ctx, `
 		UPDATE runs SET status = $2::execution_status, updated_at = now(),
 			started_at = CASE WHEN $2::execution_status = 'Running'::execution_status AND started_at IS NULL THEN now() ELSE started_at END,
 			finished_at = CASE WHEN $2::execution_status IN ('Succeeded'::execution_status, 'Failed'::execution_status, 'Error'::execution_status, 'Cancelled'::execution_status) THEN now() ELSE finished_at END
 		WHERE id = $1
+		  AND (status NOT IN ('Cancelling'::execution_status, 'Cancelled'::execution_status) OR $2::execution_status = 'Cancelled'::execution_status)
 	`, runID, status)
 	if err != nil {
 		slog.Error("run storage: update status", "run_id", runID, "error", err)
 		return fmt.Errorf("update run status: %w", storage.ErrStorage)
 	}
+	if tag.RowsAffected() == 0 {
+		current, found, err := s.GetStatus(ctx, runID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("run %s: %w", runID, storage.ErrNotFound)
+		}
+		if status != model.RunStatusCancelled && (current == model.RunStatusCancelling || current == model.RunStatusCancelled) {
+			return fmt.Errorf("current run status %s: %w", current, storage.ErrStatusUpdateIgnored)
+		}
+		return fmt.Errorf("run status transition from %s to %s rejected: %w", current, status, storage.ErrStorage)
+	}
 	return nil
+}
+
+func (s *RunPostgresStorage) RequestCancellation(ctx context.Context, runID uuid.UUID) (bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return false, err
+	}
+	var accepted bool
+	err = conn.QueryRow(ctx, `UPDATE runs SET status='Cancelling', updated_at=now() WHERE id=$1 AND status NOT IN ('Succeeded','Failed','Error','Cancelled') RETURNING true`, runID).Scan(&accepted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("request run cancellation: %w", storage.ErrStorage)
+	}
+	return accepted, nil
+}
+
+func (s *RunPostgresStorage) ClaimCancelling(ctx context.Context, limit int) ([]model.CancellingRun, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, `WITH claimed AS (SELECT id FROM runs WHERE status='Cancelling' AND (cancellation_claimed_at IS NULL OR cancellation_claimed_at < now()-interval '1 minute') AND (workflow_name IS NOT NULL OR updated_at < now()-interval '30 seconds') ORDER BY updated_at LIMIT $1 FOR UPDATE SKIP LOCKED) UPDATE runs r SET cancellation_claimed_at=now() FROM claimed c WHERE r.id=c.id RETURNING r.id, COALESCE(r.workflow_name,'')`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("claim cancelling runs: %w", storage.ErrStorage)
+	}
+	defer rows.Close()
+	out := make([]model.CancellingRun, 0)
+	for rows.Next() {
+		var item model.CancellingRun
+		if err := rows.Scan(&item.RunID, &item.WorkflowName); err != nil {
+			return nil, fmt.Errorf("scan cancelling run: %w", storage.ErrStorage)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *RunPostgresStorage) ReleaseCancellation(ctx context.Context, runID uuid.UUID) error {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = conn.Exec(ctx, `UPDATE runs SET cancellation_claimed_at=NULL WHERE id=$1 AND status='Cancelling'`, runID)
+	return err
 }
 
 func (s *RunPostgresStorage) GetSnapshot(ctx context.Context, runID uuid.UUID) (model.RunSnapshot, bool, error) {

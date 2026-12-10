@@ -84,6 +84,10 @@ func (w *StatusUpdateService) NotifyRunStatus(ctx context.Context, runID string,
 	}
 }
 
+func (w *StatusUpdateService) NotifyNodeStatus(ctx context.Context, runID, nodeID string, status model.RunStatus) {
+	w.publishNodeStatus(ctx, runID, nodeID, status)
+}
+
 func (w *StatusUpdateService) publishNodeStatus(ctx context.Context, runID, nodeID string, status model.RunStatus) {
 	if err := w.publisher.PublishNodeStatus(ctx, runID, nodeID, status); err != nil {
 		slog.Error("status publish: node", "run_id", runID, "node_id", nodeID, "error", err)

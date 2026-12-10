@@ -27,4 +27,19 @@ namespace scheduler {
     @path runId: string;
     @body request: CallbackStatusRequest;
   ): CallbackResponse;
+
+  @operationId("registerRunner")
+  @summary("Зарегистрировать runner")
+  @tag("Internal callbacks")
+  @route("/internal/runners/register")
+  @post
+  op registerRunner(@body request: RunnerRegistration): CallbackResponse;
+
+  @operationId("unregisterRunner")
+  @summary("Снять регистрацию runner")
+  @tag("Internal callbacks")
+  @route("/internal/runners/unregister")
+  @post
+  op unregisterRunner(@body request: RunnerRegistration): CallbackResponse;
+
 }

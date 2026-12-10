@@ -1,7 +1,7 @@
 ARG PYTHON_VERSION
 FROM python:${PYTHON_VERSION}-slim
 
-COPY runner.sh /usr/local/bin/pgraph-python-runner
-RUN chmod 0755 /usr/local/bin/pgraph-python-runner
+COPY runner.sh runner.py ./
+RUN chmod 0755 runner.sh
 
-ENTRYPOINT ["/usr/local/bin/pgraph-python-runner"]
+ENTRYPOINT ["./runner.sh"]

@@ -11,22 +11,21 @@ import (
 
 type NodeState struct {
 	NodeID    string
-	Status    model.RunStatus
+	Status    State
 	Attempt   int32
 	ExitCode  *int32
 	UpdatedAt time.Time
 }
 
 type RunState struct {
-	RunID     uuid.UUID
-	Status    model.RunStatus
+	Status    State
 	UpdatedAt time.Time
 	Nodes     []NodeState
 }
 
 type View struct {
-	mu    sync.RWMutex
-	runs  map[uuid.UUID]*RunState
+	mu   sync.RWMutex
+	runs map[uuid.UUID]*RunState
 }
 
 func NewView() *View {
@@ -50,15 +49,14 @@ func (v *View) PutSnapshot(snapshot model.RunSnapshot) RunState {
 	defer v.mu.Unlock()
 
 	state := &RunState{
-		RunID:     snapshot.RunID,
-		Status:    snapshot.Status,
+		Status:    NewState(snapshot.Status),
 		UpdatedAt: snapshot.UpdatedAt,
 		Nodes:     make([]NodeState, 0, len(snapshot.Operations)),
 	}
 	for _, operation := range snapshot.Operations {
 		state.Nodes = append(state.Nodes, NodeState{
 			NodeID:    operation.NodeID,
-			Status:    operation.Status,
+			Status:    NewState(operation.Status),
 			Attempt:   operation.Attempt,
 			ExitCode:  operation.ExitCode,
 			UpdatedAt: snapshot.UpdatedAt,
@@ -88,7 +86,9 @@ func (v *View) Apply(key string, event model.StatusEvent) (uuid.UUID, bool) {
 		if !event.UpdatedAt.After(run.UpdatedAt) {
 			return uuid.Nil, false
 		}
-		run.Status = event.Status
+		if !run.Status.Transition(NewState(event.Status)) {
+			return uuid.Nil, false
+		}
 		run.UpdatedAt = event.UpdatedAt
 		return runID, true
 	}
@@ -100,14 +100,16 @@ func (v *View) Apply(key string, event model.StatusEvent) (uuid.UUID, bool) {
 		if !event.UpdatedAt.After(run.Nodes[i].UpdatedAt) {
 			return uuid.Nil, false
 		}
-		run.Nodes[i].Status = event.Status
+		if !run.Nodes[i].Status.Transition(NewState(event.Status)) {
+			return uuid.Nil, false
+		}
 		run.Nodes[i].UpdatedAt = event.UpdatedAt
 		return runID, true
 	}
 
 	run.Nodes = append(run.Nodes, NodeState{
 		NodeID:    nodeID,
-		Status:    event.Status,
+		Status:    NewState(event.Status),
 		UpdatedAt: event.UpdatedAt,
 	})
 	return runID, true

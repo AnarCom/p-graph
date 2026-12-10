@@ -103,6 +103,28 @@ func (c *ArgoClient) GetWorkflow(ctx context.Context, name string) (WorkflowStat
 	return WorkflowStatus{Phase: out.Status.Phase, Nodes: out.Status.Nodes}, nil
 }
 
+func (c *ArgoClient) StopWorkflow(ctx context.Context, name, message string) error {
+	body, err := json.Marshal(map[string]string{"message": message})
+	if err != nil {
+		return err
+	}
+	url := fmt.Sprintf("%s/api/v1/workflows/%s/%s/stop", c.serverURL, c.namespace, name)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("build stop request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("stop workflow: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("unexpected stop status: %d", resp.StatusCode)
+	}
+	return nil
+}
+
 const PodNodeType = "Pod"
 
 func FindPodNode(nodes map[string]WorkflowNode, task string) (WorkflowNode, bool) {

@@ -26,7 +26,7 @@ func TestPublishDeliversToSubscribers(t *testing.T) {
 	b.Subscribe(runID, first)
 	b.Subscribe(runID, second)
 
-	state := RunState{RunID: runID, Status: "Running", UpdatedAt: time.Unix(100, 0)}
+	state := RunState{Status: NewState("Running"), UpdatedAt: time.Unix(100, 0)}
 	b.Publish(runID, state)
 
 	if got := receiveState(t, first); got.Status != state.Status {
@@ -44,7 +44,7 @@ func TestUnsubscribeStopsDelivery(t *testing.T) {
 	b.Subscribe(runID, ch)
 	b.Unsubscribe(runID, ch)
 
-	b.Publish(runID, RunState{RunID: runID})
+	b.Publish(runID, RunState{})
 
 	select {
 	case state := <-ch:
@@ -62,7 +62,7 @@ func TestUnsubscribeKeepsOtherSubscribers(t *testing.T) {
 	b.Subscribe(runID, second)
 	b.Unsubscribe(runID, first)
 
-	b.Publish(runID, RunState{RunID: runID})
+	b.Publish(runID, RunState{})
 
 	select {
 	case state := <-first:
@@ -78,8 +78,8 @@ func TestPublishDropsOnFullBuffer(t *testing.T) {
 	ch := make(chan RunState, 1)
 	b.Subscribe(runID, ch)
 
-	b.Publish(runID, RunState{RunID: runID})
-	b.Publish(runID, RunState{RunID: runID})
+	b.Publish(runID, RunState{})
+	b.Publish(runID, RunState{})
 
 	if len(ch) != 1 {
 		t.Fatalf("channel length = %d, want 1 (second frame dropped)", len(ch))

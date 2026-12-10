@@ -55,7 +55,7 @@ func TestStreamSendsInitialFromMemory(t *testing.T) {
 	events := service.Stream(context.Background(), runID)
 
 	event := receiveEvent(t, events)
-	if event.Err != nil || event.State.Status != model.RunStatusRunning {
+	if event.Err != nil || event.State.Status.RunStatus() != model.RunStatusRunning {
 		t.Fatalf("event = %+v", event)
 	}
 }
@@ -63,13 +63,13 @@ func TestStreamSendsInitialFromMemory(t *testing.T) {
 func TestStreamHydratesOnce(t *testing.T) {
 	runID := uuid.New()
 	store := &fakeRunStore{
-		found: true,
+		found:    true,
 		snapshot: model.RunSnapshot{RunID: runID, Status: model.RunStatusPending, UpdatedAt: time.Unix(100, 0)},
 	}
 	service, _, _ := newTestService(store)
 
 	first := service.Stream(context.Background(), runID)
-	if event := receiveEvent(t, first); event.State.Status != model.RunStatusPending {
+	if event := receiveEvent(t, first); event.State.Status.RunStatus() != model.RunStatusPending {
 		t.Fatalf("event = %+v", event)
 	}
 
@@ -88,7 +88,7 @@ func TestStreamReportsRunNotFound(t *testing.T) {
 	events := service.Stream(context.Background(), runID)
 
 	event := receiveEvent(t, events)
-	if event.State.RunID != uuid.Nil || event.Err == nil || event.Err.Error() != ErrRunNotFound.Error() {
+	if event.State.Status.RunStatus() != "" || event.Err != ErrRunNotFound {
 		t.Fatalf("event = %+v, want run not found", event)
 	}
 }
@@ -111,7 +111,7 @@ func TestStreamPumpsEvents(t *testing.T) {
 	broadcaster.Publish(runID, state)
 
 	event := receiveEvent(t, events)
-	if event.State.Status != model.RunStatusSucceeded {
+	if event.State.Status.RunStatus() != model.RunStatusSucceeded {
 		t.Fatalf("event = %+v", event)
 	}
 }

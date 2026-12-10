@@ -34,7 +34,7 @@ func TestApplyRunEventUpdatesState(t *testing.T) {
 		t.Fatalf("apply = (%v, %v), want (%v, true)", appliedID, applied, runID)
 	}
 	state, ok := view.Get(runID)
-	if !ok || state.Status != model.RunStatusRunning {
+	if !ok || state.Status.RunStatus() != model.RunStatusRunning {
 		t.Fatalf("run status = %q, want Running", state.Status)
 	}
 }
@@ -62,6 +62,20 @@ func TestApplyIgnoresStaleEvent(t *testing.T) {
 	}
 }
 
+func TestCancelledRunIgnoresLaterFailedEvent(t *testing.T) {
+	runID := uuid.New()
+	view := NewView()
+	view.PutSnapshot(model.RunSnapshot{RunID: runID, Status: model.RunStatusCancelled, UpdatedAt: time.Unix(200, 0)})
+
+	if _, applied := view.Apply(runKey(runID), model.StatusEvent{Status: model.RunStatusFailed, UpdatedAt: time.Unix(300, 0)}); applied {
+		t.Fatal("Failed event must not overwrite Cancelled run")
+	}
+	state, _ := view.Get(runID)
+	if state.Status.RunStatus() != model.RunStatusCancelled {
+		t.Fatalf("run status = %q, want Cancelled", state.Status)
+	}
+}
+
 func TestApplyNodeEvent(t *testing.T) {
 	runID := uuid.New()
 	view := NewView()
@@ -81,7 +95,7 @@ func TestApplyNodeEvent(t *testing.T) {
 		t.Fatal("node event must be applied")
 	}
 	state, _ := view.Get(runID)
-	if len(state.Nodes) != 1 || state.Nodes[0].Status != model.RunStatusSucceeded {
+	if len(state.Nodes) != 1 || state.Nodes[0].Status.RunStatus() != model.RunStatusSucceeded {
 		t.Fatalf("node status = %+v", state.Nodes)
 	}
 
@@ -90,6 +104,23 @@ func TestApplyNodeEvent(t *testing.T) {
 		UpdatedAt: time.Unix(120, 0),
 	}); applied {
 		t.Fatal("stale node event must be ignored")
+	}
+}
+
+func TestCancelledNodeIgnoresLaterFailedEvent(t *testing.T) {
+	runID := uuid.New()
+	view := NewView()
+	view.PutSnapshot(model.RunSnapshot{
+		RunID: runID, Status: model.RunStatusCancelled, UpdatedAt: time.Unix(200, 0),
+		Operations: []model.Operation{{RunID: runID, NodeID: "python", Status: model.RunStatusCancelled}},
+	})
+
+	if _, applied := view.Apply(nodeKey(runID, "python"), model.StatusEvent{Status: model.RunStatusFailed, UpdatedAt: time.Unix(300, 0)}); applied {
+		t.Fatal("Failed event must not overwrite Cancelled node")
+	}
+	state, _ := view.Get(runID)
+	if state.Nodes[0].Status.RunStatus() != model.RunStatusCancelled {
+		t.Fatalf("node status = %q, want Cancelled", state.Nodes[0].Status)
 	}
 }
 
@@ -152,10 +183,10 @@ func TestGetReturnsCopy(t *testing.T) {
 	})
 
 	state, _ := view.Get(runID)
-	state.Nodes[0].Status = model.RunStatusFailed
+	state.Nodes[0].Status = NewState(model.RunStatusFailed)
 
 	fresh, _ := view.Get(runID)
-	if fresh.Nodes[0].Status != model.RunStatusRunning {
+	if fresh.Nodes[0].Status.RunStatus() != model.RunStatusRunning {
 		t.Fatalf("Get must return a copy, got %q", fresh.Nodes[0].Status)
 	}
 }

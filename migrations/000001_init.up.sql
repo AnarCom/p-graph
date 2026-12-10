@@ -6,7 +6,9 @@ CREATE TYPE execution_status AS ENUM (
     'Succeeded',
     'Failed',
     'Error',
-    'Cancelled'
+    'Cancelled',
+    'Omitted',
+    'Cancelling'
 );
 
 CREATE TABLE folders (
@@ -110,6 +112,7 @@ CREATE TABLE runs (
     pipeline_id   UUID             NOT NULL,
     revision      INTEGER          NOT NULL,
     workflow_name TEXT             UNIQUE,
+    cancellation_claimed_at TIMESTAMPTZ,
     inputs        JSONB            NOT NULL DEFAULT '{}',
     status        execution_status NOT NULL DEFAULT 'Created',
     created_at    TIMESTAMPTZ      NOT NULL DEFAULT now(),
@@ -132,6 +135,9 @@ CREATE TABLE operations (
     exit_code   INTEGER,
     log_key     TEXT,
     artifacts   JSONB,
+    runner_address TEXT,
+    runner_port INTEGER,
+    cancellation_claimed_at TIMESTAMPTZ,
     created_at  TIMESTAMPTZ      NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ      NOT NULL DEFAULT now(),
     started_at  TIMESTAMPTZ,

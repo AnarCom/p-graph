@@ -31,6 +31,7 @@ import (
 	"github.com/AnarCom/p-graph/internal/storage"
 	artifactStorage "github.com/AnarCom/p-graph/internal/storage/artifact"
 	folderStorage "github.com/AnarCom/p-graph/internal/storage/folder"
+	operationStorage "github.com/AnarCom/p-graph/internal/storage/operation"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 	runStorage "github.com/AnarCom/p-graph/internal/storage/run"
 	s3Storage "github.com/AnarCom/p-graph/internal/storage/s3"
@@ -122,7 +123,7 @@ func main() {
 			logsSvc.NewLogService(runs, tx, argoClient, logsObjects),
 		),
 		RunHandler: runHandler.NewRunHandler(
-			runSvc.NewRunService(pipelines, artifacts, runs, tx), runs, tx,
+			runSvc.NewRunService(pipelines, artifacts, runs, tx), runs, tx, runs, operationStorage.NewOperationPostgresStorage(),
 		),
 		OutputHandler: outputsHandler.NewOutputHandler(
 			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, inputsObjects, outputsObjects),

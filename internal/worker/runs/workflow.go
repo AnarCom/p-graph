@@ -118,7 +118,8 @@ type workflowTemplate struct {
 }
 
 type dagSpec struct {
-	Tasks []dagTask `json:"tasks"`
+	Tasks    []dagTask `json:"tasks"`
+	FailFast *bool     `json:"failFast,omitempty"`
 }
 
 type dagTask struct {
@@ -135,9 +136,22 @@ type templateIO struct {
 }
 
 type containerSpec struct {
-	Image   string   `json:"image"`
-	Command []string `json:"command"`
-	Args    []string `json:"args"`
+	Image   string         `json:"image"`
+	Command []string       `json:"command"`
+	Args    []string       `json:"args"`
+	Env     []containerEnv `json:"env,omitempty"`
+}
+
+type containerEnv struct {
+	Name      string           `json:"name"`
+	Value     string           `json:"value,omitempty"`
+	ValueFrom *containerEnvRef `json:"valueFrom,omitempty"`
+}
+type containerEnvRef struct {
+	FieldRef *containerFieldRef `json:"fieldRef,omitempty"`
+}
+type containerFieldRef struct {
+	FieldPath string `json:"fieldPath"`
 }
 
 var taskNameRe = regexp.MustCompile(`[^a-zA-Z0-9-]`)
@@ -305,7 +319,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 	templates = append(templates, nodeNotifyTemplate(sources.CallbackBaseURL, runID), runNotifyTemplate(sources.CallbackBaseURL, runID))
 	templates = append(templates, workflowTemplate{
 		Name: mainTemplateName,
-		DAG:  &dagSpec{Tasks: tasks},
+		DAG:  &dagSpec{Tasks: tasks, FailFast: boolPtr(false)},
 	})
 
 	wf := workflow{
@@ -333,9 +347,11 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 	return json.Marshal(wf)
 }
 
+func boolPtr(value bool) *bool { return &value }
+
 func nodeHooks(task, nodeID string) map[string]taskHook {
 	hooks := make(map[string]taskHook, 5)
-	for _, status := range []string{"Pending", "Running", "Succeeded", "Failed", "Error"} {
+	for _, status := range []string{"Pending", "Running", "Succeeded", "Failed", "Error", "Omitted"} {
 		key := strings.ToLower(status)
 		hooks[key] = taskHook{
 			Expression: fmt.Sprintf(`tasks["%s"].status == "%s"`, task, status),
@@ -398,23 +414,30 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 			S3:   s3Spec(sources, sources.OutputsBucket, runOutputKey(runID, node.ID, port.Name)),
 		})
 	}
-	args := []string{""}
-	if len(requirements) > 0 {
-		args[0] = base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))
-	}
-	for _, port := range node.Outputs {
-		args = append(args, port.Name)
-	}
+	args := []string{"python", "/runner.py", "--requirements-b64", base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))}
+	args = append(args, "--run-id", runID, "--node-id", node.ID, "--scheduler-url", strings.TrimRight(sources.CallbackBaseURL, "/"))
 	return workflowTemplate{
 		Name:    name,
 		Inputs:  &inputs,
 		Outputs: &outputs,
 		Container: &containerSpec{
 			Image:   image,
-			Command: []string{"/usr/local/bin/pgraph-python-runner"},
+			Command: []string{"./runner.sh"},
 			Args:    args,
+			Env: []containerEnv{
+				{Name: "POD_IP", ValueFrom: &containerEnvRef{FieldRef: &containerFieldRef{FieldPath: "status.podIP"}}},
+				{Name: "PGRAPH_OUTPUTS", Value: outputNames(node.Outputs)},
+			},
 		},
 	}, nil
+}
+
+func outputNames(outputs []model.OutputPortDefinition) string {
+	names := make([]string, 0, len(outputs))
+	for _, output := range outputs {
+		names = append(names, output.Name)
+	}
+	return strings.Join(names, " ")
 }
 
 func pythonImage(node model.PipelineNode) (string, error) {

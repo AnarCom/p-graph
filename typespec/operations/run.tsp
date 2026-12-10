@@ -31,4 +31,18 @@ namespace apiserver {
   @route("/pipelines/{pipelineId}/runs")
   @get
   op listPipelineRuns(@path pipelineId: string): PipelineRun[];
+
+  @operationId("cancelRun")
+  @summary("Остановить запуск")
+  @tag("Пайплайны")
+  @route("/runs/{runId}/cancel")
+  @post
+  op cancelRun(@path runId: string): CancellationResponse;
+
+  @operationId("cancelNode")
+  @summary("Остановить задачу запуска")
+  @tag("Пайплайны")
+  @route("/runs/{runId}/nodes/{nodeId}/cancel")
+  @post
+  op cancelNode(@path runId: string, @path nodeId: string): CancellationResponse;
 }

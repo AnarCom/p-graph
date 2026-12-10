@@ -8,6 +8,8 @@ union RunStatus {
   "Failed",
   "Error",
   "Cancelled",
+  "Omitted",
+  "Cancelling",
 }
 
 model Run {
@@ -23,6 +25,10 @@ model PipelineRun extends Run {
 model RunPipelineRequest {
   revision: int32;
   inputs?: Record<string>;
+}
+
+model CancellationResponse {
+  accepted: boolean;
 }
 
 }

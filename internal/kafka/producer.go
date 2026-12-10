@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
@@ -24,18 +23,13 @@ func NodeKey(runID, nodeID string) string {
 	return runID + nodeKeySeparator + nodeID
 }
 
-func ParseKey(key string) (runID, nodeID string) {
-	if i := strings.Index(key, nodeKeySeparator); i >= 0 {
-		return key[:i], key[i+len(nodeKeySeparator):]
-	}
-	return key, ""
-}
-
 type Producer struct {
 	writer *kafkago.Writer
+	logger *slog.Logger
 }
 
 func NewProducer(brokers []string, topic string) *Producer {
+	logger := slog.With("component", "kafka_producer", "topic", topic)
 	return &Producer{
 		writer: &kafkago.Writer{
 			Addr:                   kafkago.TCP(brokers...),
@@ -44,6 +38,7 @@ func NewProducer(brokers []string, topic string) *Producer {
 			MaxAttempts:            10,
 			AllowAutoTopicCreation: false,
 		},
+		logger: logger,
 	}
 }
 
@@ -60,17 +55,23 @@ func (p *Producer) PublishNodeStatus(ctx context.Context, runID, nodeID string, 
 }
 
 func (p *Producer) publish(ctx context.Context, key string, status model.RunStatus) error {
-	value, err := json.Marshal(model.StatusEvent{
+	event := model.StatusEvent{
 		Status:    status,
 		UpdatedAt: time.Now(),
-	})
+	}
+	value, err := json.Marshal(event)
 	if err != nil {
 		return fmt.Errorf("marshal status event: %w", err)
 	}
-	return p.writer.WriteMessages(ctx, kafkago.Message{
+	if err := p.writer.WriteMessages(ctx, kafkago.Message{
 		Key:   []byte(key),
 		Value: value,
-	})
+	}); err != nil {
+		return fmt.Errorf("publish status %s to kafka topic %q: %w", status, p.writer.Topic, err)
+	}
+	p.logger.InfoContext(ctx, "kafka status event published",
+		"key", key, "status", event.Status, "updated_at", event.UpdatedAt)
+	return nil
 }
 
 func EnsureTopic(ctx context.Context, brokers []string, topic string) error {

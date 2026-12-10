@@ -10,6 +10,7 @@ import (
 	gen "github.com/AnarCom/p-graph/internal/api/gen/scheduler"
 	schedulerHandler "github.com/AnarCom/p-graph/internal/api/handler/scheduler"
 	"github.com/AnarCom/p-graph/internal/client/argo"
+	runnerClient "github.com/AnarCom/p-graph/internal/client/runner"
 	"github.com/AnarCom/p-graph/internal/config"
 	"github.com/AnarCom/p-graph/internal/kafka"
 	"github.com/AnarCom/p-graph/internal/logging"
@@ -20,6 +21,7 @@ import (
 	operationStorage "github.com/AnarCom/p-graph/internal/storage/operation"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 	runStorage "github.com/AnarCom/p-graph/internal/storage/run"
+	cancellationWorker "github.com/AnarCom/p-graph/internal/worker/cancellation"
 	runsWorker "github.com/AnarCom/p-graph/internal/worker/runs"
 	"github.com/gorilla/mux"
 )
@@ -85,12 +87,15 @@ func main() {
 		Concurrency:  cfg.Worker.Concurrency,
 	})
 	go worker.Run(ctx)
+	cancelWorker := cancellationWorker.New(runs, operations, tx, argoClient, runnerClient.NewClient(), statusUpdateService, 2*time.Second, cfg.Worker.BatchSize)
+	go cancelWorker.Run(ctx)
 
 	root := mux.NewRouter()
 	root.Use(middleware.Logging, middleware.CORS)
+	apiHandler := schedulerHandler.NewSchedulerHandler(statusUpdateService, operations, tx)
 	root.PathPrefix("/").Handler(
 		gen.HandlerFromMux(
-			gen.NewStrictHandler(schedulerHandler.NewSchedulerHandler(statusUpdateService), nil),
+			gen.NewStrictHandler(apiHandler, nil),
 			handler.NewGorillaServeRouter(),
 		),
 	)
