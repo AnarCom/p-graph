@@ -23,6 +23,18 @@ type RunState struct {
 	Nodes     []NodeState
 }
 
+func (s RunState) IsTerminal() bool {
+	if !s.Status.IsTerminal() {
+		return false
+	}
+	for _, node := range s.Nodes {
+		if !node.Status.IsTerminal() {
+			return false
+		}
+	}
+	return true
+}
+
 type View struct {
 	mu   sync.RWMutex
 	runs map[uuid.UUID]*RunState

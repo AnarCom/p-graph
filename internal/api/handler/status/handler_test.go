@@ -179,13 +179,16 @@ func TestRunNotFoundSendsErrorFrame(t *testing.T) {
 	}
 }
 
-func TestPushesFrameOnEvent(t *testing.T) {
+func TestClosesAfterRunAndNodesFinish(t *testing.T) {
 	runID := uuid.New()
 	server, view, broadcaster := newTestHandler(t, &fakeRunStore{})
 	view.PutSnapshot(model.RunSnapshot{
 		RunID:     runID,
 		Status:    model.RunStatusRunning,
 		UpdatedAt: time.Unix(100, 0),
+		Operations: []model.Operation{
+			{RunID: runID, NodeID: "prepare", Status: model.RunStatusRunning},
+		},
 	})
 
 	conn := dialStatusWS(t, server, runID)
@@ -201,8 +204,51 @@ func TestPushesFrameOnEvent(t *testing.T) {
 	broadcaster.Publish(runID, state)
 
 	message := readMessage(t, conn)
-	if message.Status != "Succeeded" {
-		t.Fatalf("pushed frame = %+v", message)
+	if message.Status != "Succeeded" || len(message.Nodes) != 1 || message.Nodes[0].Status != "Running" {
+		t.Fatalf("run completion frame = %+v", message)
+	}
+
+	if _, applied := view.Apply(runID.String()+":prepare", model.StatusEvent{
+		Status:    model.RunStatusSucceeded,
+		UpdatedAt: time.Unix(300, 0),
+	}); !applied {
+		t.Fatal("node status event must be applied")
+	}
+	state, _ = view.Get(runID)
+	broadcaster.Publish(runID, state)
+
+	message = readMessage(t, conn)
+	if message.Status != "Succeeded" || len(message.Nodes) != 1 || message.Nodes[0].Status != "Succeeded" {
+		t.Fatalf("final frame = %+v", message)
+	}
+	if _, _, err := conn.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+		t.Fatalf("expected normal closure after final frame, got %v", err)
+	}
+}
+
+func TestClosesAfterInitialTerminalSnapshot(t *testing.T) {
+	runID := uuid.New()
+	server, _, _ := newTestHandler(t, &fakeRunStore{
+		found: true,
+		snapshot: model.RunSnapshot{
+			RunID:     runID,
+			Status:    model.RunStatusFailed,
+			UpdatedAt: time.Unix(100, 0),
+			Operations: []model.Operation{
+				{RunID: runID, NodeID: "prepare", Status: model.RunStatusError},
+				{RunID: runID, NodeID: "train", Status: model.RunStatusOmitted},
+			},
+		},
+	})
+
+	conn := dialStatusWS(t, server, runID)
+	message := readMessage(t, conn)
+	if message.Status != "Failed" || len(message.Nodes) != 2 ||
+		message.Nodes[0].Status != "Error" || message.Nodes[1].Status != "Omitted" {
+		t.Fatalf("initial terminal frame = %+v", message)
+	}
+	if _, _, err := conn.ReadMessage(); !websocket.IsCloseError(err, websocket.CloseNormalClosure) {
+		t.Fatalf("expected normal closure after initial terminal frame, got %v", err)
 	}
 }
 

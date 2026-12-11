@@ -14,6 +14,16 @@ func (s State) RunStatus() model.RunStatus {
 	return s.status
 }
 
+func (s State) IsTerminal() bool {
+	switch s.status {
+	case model.RunStatusSucceeded, model.RunStatusFailed, model.RunStatusError,
+		model.RunStatusOmitted, model.RunStatusCancelled:
+		return true
+	default:
+		return false
+	}
+}
+
 var stateTransitions = map[model.RunStatus]map[model.RunStatus]struct{}{
 	model.RunStatusCreated: transitions(
 		model.RunStatusPending, model.RunStatusScheduled, model.RunStatusRunning,

@@ -119,6 +119,10 @@ loop:
 				closeCode = websocket.CloseInternalServerErr
 				break loop
 			}
+			if event.State.IsTerminal() {
+				closeCode = websocket.CloseNormalClosure
+				break loop
+			}
 		case <-ticker.C:
 			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(h.websocket.WriteWait)); err != nil {
 				closeCode = websocket.CloseGoingAway
