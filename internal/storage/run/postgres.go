@@ -89,6 +89,24 @@ func (s *RunPostgresStorage) ClaimScheduled(ctx context.Context, limit int) ([]m
 	return runs, nil
 }
 
+func (s *RunPostgresStorage) LockForSubmission(ctx context.Context, runID uuid.UUID) (bool, error) {
+	conn, err := storage.ExecutorFrom(ctx)
+	if err != nil {
+		return false, err
+	}
+	var locked bool
+	err = conn.QueryRow(ctx, `
+		SELECT true FROM runs WHERE id = $1 AND status = 'Scheduled' FOR UPDATE
+	`, runID).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("lock run for workflow submission: %w", err)
+	}
+	return locked, nil
+}
+
 func (s *RunPostgresStorage) AttachWorkflow(ctx context.Context, runID uuid.UUID, workflowName string) error {
 	conn, err := storage.ExecutorFrom(ctx)
 	if err != nil {

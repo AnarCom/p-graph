@@ -7,19 +7,21 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	nodeAPI "github.com/AnarCom/p-graph/internal/api/gen/nodeserver"
 )
 
-type Client struct{ http *http.Client }
+type RunnerClient struct{ http *http.Client }
 
-func NewClient() *Client { return &Client{http: &http.Client{Timeout: 3 * time.Second}} }
+func NewRunnerClient() *RunnerClient { return &RunnerClient{http: &http.Client{Timeout: 3 * time.Second}} }
 
-func (c *Client) Cancel(ctx context.Context, address string, port int) error {
-	url := "http://" + net.JoinHostPort(address, strconv.Itoa(port)) + "/cancel"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+func (c *RunnerClient) Cancel(ctx context.Context, address string, port int) error {
+	baseURL := "http://" + net.JoinHostPort(address, strconv.Itoa(port))
+	client, err := nodeAPI.NewClient(baseURL, nodeAPI.WithHTTPClient(c.http))
 	if err != nil {
-		return fmt.Errorf("build runner cancel request: %w", err)
+		return fmt.Errorf("create node server client: %w", err)
 	}
-	resp, err := c.http.Do(req)
+	resp, err := client.Cancel(ctx)
 	if err != nil {
 		return fmt.Errorf("call runner cancel endpoint: %w", err)
 	}

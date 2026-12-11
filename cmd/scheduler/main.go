@@ -87,7 +87,7 @@ func main() {
 		Concurrency:  cfg.Worker.Concurrency,
 	})
 	go worker.Run(ctx)
-	cancelWorker := cancellationWorker.New(runs, operations, tx, argoClient, runnerClient.NewClient(), statusUpdateService, 2*time.Second, cfg.Worker.BatchSize)
+	cancelWorker := cancellationWorker.New(runs, operations, tx, argoClient, runnerClient.NewRunnerClient(), statusUpdateService, 2*time.Second, cfg.Worker.BatchSize)
 	go cancelWorker.Run(ctx)
 
 	root := mux.NewRouter()

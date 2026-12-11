@@ -5,6 +5,12 @@ using TypeSpec.Http;
 using TypeSpec.OpenAPI;
 
 namespace scheduler {
+  model RunnerRegistrationError {
+    @statusCode code: 500;
+  }
+
+  model RunnerAlreadyCancelling is AcceptedResponse;
+
   /** Получает состояние узла из Argo lifecycle hook. */
   @operationId("updateNodeStatus")
   @summary("Обновить статус узла")
@@ -33,13 +39,15 @@ namespace scheduler {
   @tag("Internal callbacks")
   @route("/internal/runners/register")
   @post
-  op registerRunner(@body request: RunnerRegistration): CallbackResponse;
+  op registerRunner(@body request: RunnerRegistration):
+    NoContentResponse | RunnerAlreadyCancelling | BadRequestResponse | ConflictResponse | RunnerRegistrationError;
 
   @operationId("unregisterRunner")
   @summary("Снять регистрацию runner")
   @tag("Internal callbacks")
   @route("/internal/runners/unregister")
   @post
-  op unregisterRunner(@body request: RunnerRegistration): CallbackResponse;
+  op unregisterRunner(@body request: RunnerRegistration):
+    NoContentResponse | BadRequestResponse | RunnerRegistrationError;
 
 }

@@ -5,9 +5,12 @@ spec-gen:
 	npx --prefix ./typespec --no-install tsp compile ./typespec
 
 api-gen:
+	mkdir -p internal/api/gen/apiserver internal/api/gen/scheduler internal/api/gen/nodeserver
 	rm -f internal/api/gen/apiserver/models.gen.go internal/api/gen/apiserver/server.gen.go internal/api/gen/apiserver/client.gen.go
-	go tool oapi-codegen --config api/oapi-codegen-apiserver.yaml -o internal/api/gen/apiserver/apiserver.gen.go api/openapi-apiserver.yaml
-	go tool oapi-codegen --config api/oapi-codegen-scheduler.yaml -o internal/api/gen/scheduler/scheduler.gen.go api/openapi-scheduler.yaml
+	go tool oapi-codegen -package genapi -generate types,client,std-http,strict-server,spec -response-type-suffix ClientResponse -o internal/api/gen/apiserver/apiserver.gen.go api/openapi-apiserver.yaml
+	go tool oapi-codegen -package genapi -generate types,client,std-http,strict-server,spec -response-type-suffix ClientResponse -o internal/api/gen/scheduler/scheduler.gen.go api/openapi-scheduler.yaml
+	go tool oapi-codegen -package genapi -generate types,client,std-http,strict-server -o internal/api/gen/nodeserver/nodeserver.gen.go api/openapi-nodeserver.yaml
+	rm -f internal/api/gen/nodeserver/node-server.gen.go
 
 api: spec-gen api-gen
 
@@ -15,7 +18,8 @@ docker-build:
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=apiserver -t pgraph-apiserver .
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=scheduler -t pgraph-scheduler .
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=migrator -t pgraph-migrator .
-	for version in 3.12 3.13 3.14; do docker build -f deploy/docker/python/Dockerfile --build-arg PYTHON_VERSION=$$version -t pgraph-python-runner:$$version deploy/docker/python; done
+	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=nodeserver -t pgraph-nodeserver .
+	for version in 3.12 3.13 3.14; do docker build -f deploy/docker/python/Dockerfile --build-arg PYTHON_VERSION=$$version -t pgraph-python-runner:$$version deploy/docker; done
 
 minikube-start:
 	minikube start --driver=docker

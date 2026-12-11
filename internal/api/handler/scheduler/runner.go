@@ -2,12 +2,17 @@ package schedulerHandler
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"net"
+
 	gen "github.com/AnarCom/p-graph/internal/api/gen/scheduler"
+	"github.com/AnarCom/p-graph/internal/storage"
 	"github.com/google/uuid"
 )
 
 type RunnerRegistry interface {
-	RegisterRunner(context.Context, uuid.UUID, string, string, int) (bool, error)
+	RegisterRunner(context.Context, uuid.UUID, string, string, int) (cancelRequested bool, err error)
 	ClearRunner(context.Context, uuid.UUID, string) error
 }
 type RegistryTransactor interface {
@@ -15,32 +20,56 @@ type RegistryTransactor interface {
 }
 
 func (h *SchedulerHandler) RegisterRunner(ctx context.Context, req gen.RegisterRunnerRequestObject) (gen.RegisterRunnerResponseObject, error) {
-	if req.Body == nil || h.registry == nil || req.Body.Port < 1 || req.Body.Port > 65535 {
-		return gen.RegisterRunner200JSONResponse{Accepted: false}, nil
+	if req.Body == nil || req.Body.NodeId == "" || net.ParseIP(req.Body.Address) == nil || req.Body.Port < 1 || req.Body.Port > 65535 {
+		return gen.RegisterRunner400Response{}, nil
 	}
 	id, err := uuid.Parse(req.Body.RunId)
 	if err != nil {
-		return gen.RegisterRunner200JSONResponse{Accepted: false}, nil
+		return gen.RegisterRunner400Response{}, nil
 	}
-	accepted := false
+
+	if h.registry == nil {
+		return gen.RegisterRunner500Response{}, nil
+	}
+
+	var cancelRequested bool
 	err = h.registryTx.Do(ctx, func(ctx context.Context) error {
 		var e error
-		accepted, e = h.registry.(RunnerRegistry).RegisterRunner(ctx, id, req.Body.NodeId, req.Body.Address, int(req.Body.Port))
+		cancelRequested, e = h.registry.RegisterRunner(ctx, id, req.Body.NodeId, req.Body.Address, int(req.Body.Port))
 		return e
 	})
-	return gen.RegisterRunner200JSONResponse{Accepted: err == nil && accepted}, err
+	if errors.Is(err, storage.ErrStatusUpdateIgnored) {
+		return gen.RegisterRunner409Response{}, nil
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "register runner", "run_id", id, "node_id", req.Body.NodeId, "error", err)
+		return gen.RegisterRunner500Response{}, nil
+	}
+	if cancelRequested {
+		return gen.RegisterRunner202Response{}, nil
+	}
+
+	return gen.RegisterRunner204Response{}, nil
 }
 
 func (h *SchedulerHandler) UnregisterRunner(ctx context.Context, req gen.UnregisterRunnerRequestObject) (gen.UnregisterRunnerResponseObject, error) {
-	if req.Body == nil || h.registry == nil {
-		return gen.UnregisterRunner200JSONResponse{Accepted: false}, nil
+	if req.Body == nil || req.Body.NodeId == "" {
+		return gen.UnregisterRunner400Response{}, nil
 	}
 	id, err := uuid.Parse(req.Body.RunId)
 	if err != nil {
-		return gen.UnregisterRunner200JSONResponse{Accepted: false}, nil
+		return gen.UnregisterRunner400Response{}, nil
+	}
+	if h.registry == nil {
+		return gen.UnregisterRunner500Response{}, nil
 	}
 	err = h.registryTx.Do(ctx, func(ctx context.Context) error {
-		return h.registry.(RunnerRegistry).ClearRunner(ctx, id, req.Body.NodeId)
+		return h.registry.ClearRunner(ctx, id, req.Body.NodeId)
 	})
-	return gen.UnregisterRunner200JSONResponse{Accepted: err == nil}, err
+	if err != nil {
+		slog.ErrorContext(ctx, "unregister runner", "run_id", id, "node_id", req.Body.NodeId, "error", err)
+		return gen.UnregisterRunner500Response{}, nil
+	}
+
+	return gen.UnregisterRunner204Response{}, nil
 }

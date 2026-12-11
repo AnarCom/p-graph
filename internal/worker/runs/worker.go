@@ -21,6 +21,7 @@ type WorkflowSubmitter interface {
 
 type RunWorkerRegistry interface {
 	ClaimScheduled(ctx context.Context, limit int) ([]model.PendingRun, error)
+	LockForSubmission(ctx context.Context, runID uuid.UUID) (bool, error)
 	AttachWorkflow(ctx context.Context, runID uuid.UUID, workflowName string) error
 }
 
@@ -114,6 +115,11 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 			return w.fail(ctx, run.RunID, err)
 		}
 
+		locked, err := w.runs.LockForSubmission(ctx, run.RunID)
+		if err != nil || !locked {
+			return err
+		}
+
 		for _, node := range res.Definition.Nodes {
 			if node.Type == types.Python || node.Type == types.ConsolePrint {
 				if err := w.statusUpdateService.CreateNode(ctx, run.RunID.String(), node.ID, model.RunStatusScheduled); err != nil {
@@ -134,7 +140,9 @@ func (w *Worker) process(ctx context.Context, run model.PendingRun) {
 		return
 	}
 
-	slog.Info("run worker: run scheduled", "run_id", run.RunID, "workflow", workflowName)
+	if workflowName != "" {
+		slog.Info("run worker: run scheduled", "run_id", run.RunID, "workflow", workflowName)
+	}
 }
 
 func (w *Worker) fail(ctx context.Context, runID uuid.UUID, cause error) error {

@@ -26,11 +26,49 @@ func (s *OperationPostgresStorage) RegisterRunner(ctx context.Context, runID uui
 	if err != nil {
 		return false, err
 	}
-	tag, err := conn.Exec(ctx, `UPDATE operations SET runner_address=$3, runner_port=$4, updated_at=now() WHERE run_id=$1 AND node_id=$2 AND status IN ('Scheduled','Running')`, runID, nodeID, address, port)
-	if err != nil {
-		return false, fmt.Errorf("register runner: %w", storage.ErrStorage)
+	runStatus, err := waitForSubmission(ctx, conn, runID)
+	if errors.Is(err, storage.ErrNotFound) {
+		return false, storage.ErrStatusUpdateIgnored
 	}
-	return tag.RowsAffected() > 0, nil
+	if err != nil {
+		return false, err
+	}
+	switch runStatus {
+	case model.RunStatusScheduled, model.RunStatusPending, model.RunStatusRunning:
+	default:
+		return false, storage.ErrStatusUpdateIgnored
+	}
+
+	var status model.RunStatus
+	err = conn.QueryRow(ctx, `
+		UPDATE operations SET runner_address = $3, runner_port = $4, updated_at = now()
+		WHERE run_id = $1 AND node_id = $2
+		  AND status IN ('Scheduled', 'Pending', 'Running', 'Cancelling', 'Cancelled')
+		RETURNING status::text
+	`, runID, nodeID, address, port).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, storage.ErrStatusUpdateIgnored
+	}
+	if err != nil {
+		return false, fmt.Errorf("register runner: %w", err)
+	}
+
+	return status == model.RunStatusCancelling || status == model.RunStatusCancelled, nil
+}
+
+func waitForSubmission(ctx context.Context, conn storage.Conn, runID uuid.UUID) (model.RunStatus, error) {
+	var status model.RunStatus
+	err := conn.QueryRow(ctx, `
+		SELECT status::text FROM runs WHERE id = $1 FOR KEY SHARE
+	`, runID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", storage.ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("wait for workflow submission: %w", err)
+	}
+
+	return status, nil
 }
 
 func (s *OperationPostgresStorage) ClearRunner(ctx context.Context, runID uuid.UUID, nodeID string) error {
@@ -125,6 +163,13 @@ func (s *OperationPostgresStorage) RequestCancellation(ctx context.Context, runI
 	if err != nil {
 		return false, err
 	}
+	if _, err := waitForSubmission(ctx, conn, runID); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+
 	tag, err := conn.Exec(ctx, `UPDATE operations SET status='Cancelling', updated_at=now() WHERE run_id=$1 AND node_id=$2 AND status NOT IN ('Succeeded','Failed','Error','Cancelled','Omitted')`, runID, nodeID)
 	if err != nil {
 		return false, fmt.Errorf("request operation cancellation: %w", storage.ErrStorage)

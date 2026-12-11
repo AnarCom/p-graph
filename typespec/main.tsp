@@ -9,6 +9,7 @@ import "./operations/run.tsp";
 import "./operations/logs.tsp";
 import "./operations/outputs.tsp";
 import "./operations/scheduler.tsp";
+import "./operations/nodeserver.tsp";
 
 using TypeSpec.Http;
 using TypeSpec.OpenAPI;
@@ -56,3 +57,7 @@ namespace scheduler {
   @get
   op health(): HealthResponse;
 }
+
+@service(#{ title: "p-graph Node Server API" })
+@server("http://127.0.0.1:8081")
+namespace `nodeserver` {}

@@ -1,7 +1,9 @@
 ARG PYTHON_VERSION
+FROM pgraph-nodeserver AS nodeserver
 FROM python:${PYTHON_VERSION}-slim
 
-COPY runner.sh runner.py ./
-RUN chmod 0755 runner.sh
+COPY python/runner.sh /
+COPY --from=nodeserver /app/service /nodeserver
+RUN chmod 0755 /runner.sh
 
-ENTRYPOINT ["./runner.sh"]
+ENTRYPOINT ["/nodeserver", "/runner.sh"]

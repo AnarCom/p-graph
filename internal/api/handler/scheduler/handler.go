@@ -13,11 +13,11 @@ import (
 
 type SchedulerHandler struct {
 	writer     *statusupdate.StatusUpdateService
-	registry   any
+	registry   RunnerRegistry
 	registryTx RegistryTransactor
 }
 
-func NewSchedulerHandler(writer *statusupdate.StatusUpdateService, registry any, tx RegistryTransactor) *SchedulerHandler {
+func NewSchedulerHandler(writer *statusupdate.StatusUpdateService, registry RunnerRegistry, tx RegistryTransactor) *SchedulerHandler {
 	return &SchedulerHandler{writer: writer, registry: registry, registryTx: tx}
 }
 

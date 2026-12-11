@@ -1,13 +1,9 @@
 #!/bin/sh
 set -eu
 
-mkdir -p /outputs
+if [ -n "${1:-}" ]; then
+  printf '%s' "$1" | base64 -d > /requirements.txt
+  python -m pip install --no-cache-dir -r /requirements.txt
+fi
 
-"$@"
-
-for output in ${PGRAPH_OUTPUTS:-}; do
-  if [ ! -e "/outputs/$output" ]; then
-    echo "Expected output $output was not created" >&2
-    exit 1
-  fi
-done
+exec python /code.py

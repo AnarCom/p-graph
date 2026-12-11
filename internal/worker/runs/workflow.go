@@ -138,7 +138,7 @@ type templateIO struct {
 type containerSpec struct {
 	Image   string         `json:"image"`
 	Command []string       `json:"command"`
-	Args    []string       `json:"args"`
+	Args    []string       `json:"args,omitempty"`
 	Env     []containerEnv `json:"env,omitempty"`
 }
 
@@ -414,19 +414,21 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 			S3:   s3Spec(sources, sources.OutputsBucket, runOutputKey(runID, node.ID, port.Name)),
 		})
 	}
-	args := []string{"python", "/runner.py", "--requirements-b64", base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))}
-	args = append(args, "--run-id", runID, "--node-id", node.ID, "--scheduler-url", strings.TrimRight(sources.CallbackBaseURL, "/"))
+	args := []string{"/runner.sh", base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))}
 	return workflowTemplate{
 		Name:    name,
 		Inputs:  &inputs,
 		Outputs: &outputs,
 		Container: &containerSpec{
 			Image:   image,
-			Command: []string{"./runner.sh"},
+			Command: []string{"/nodeserver"},
 			Args:    args,
 			Env: []containerEnv{
-				{Name: "POD_IP", ValueFrom: &containerEnvRef{FieldRef: &containerFieldRef{FieldPath: "status.podIP"}}},
 				{Name: "PGRAPH_OUTPUTS", Value: outputNames(node.Outputs)},
+				{Name: "POD_IP", ValueFrom: &containerEnvRef{FieldRef: &containerFieldRef{FieldPath: "status.podIP"}}},
+				{Name: "PGRAPH_RUN_ID", Value: runID},
+				{Name: "PGRAPH_NODE_ID", Value: node.ID},
+				{Name: "PGRAPH_SCHEDULER_URL", Value: strings.TrimRight(sources.CallbackBaseURL, "/")},
 			},
 		},
 	}, nil
@@ -437,6 +439,7 @@ func outputNames(outputs []model.OutputPortDefinition) string {
 	for _, output := range outputs {
 		names = append(names, output.Name)
 	}
+
 	return strings.Join(names, " ")
 }
 
