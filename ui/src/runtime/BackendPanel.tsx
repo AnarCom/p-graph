@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -18,14 +18,16 @@ import {
 } from '@mui/material';
 import type { PipelineDefinition } from '../domain/pipeline';
 import type { HttpPipelineRepository } from '../repository/HttpPipelineRepository';
-import type { Artifact, Run, RunOutput, RunSnapshot } from './types';
+import type { Artifact, Run, RunOutput, RunSnapshot, RunStatus } from './types';
 import {
   statusColor as statusColorByState,
   statusLabel,
   terminalStatus,
 } from './types';
+import { useRunStatus } from './useRunStatus';
 import { ResourceBrowser } from './ResourceBrowser';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
@@ -34,6 +36,29 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 
 const inputKey = (id: string) => `p-graph:run-inputs:${id}:v1`;
+const runSelectionKey = (id: string) => `p-graph:selected-run:${id}:v1`;
+
+function readRunSelection(pipelineId: string) {
+  try {
+    return sessionStorage.getItem(runSelectionKey(pipelineId));
+  } catch {
+    return null;
+  }
+}
+
+function mergeRunStatus(
+  current: RunStatus | undefined,
+  next: RunStatus,
+): RunStatus {
+  if (
+    current &&
+    (terminalStatus(current) || (current === 'Cancelling' && !terminalStatus(next)))
+  ) {
+    return current;
+  }
+  return next;
+}
+
 function hasSavedAssignments(id: string): boolean {
   try {
     return localStorage.getItem(inputKey(id)) !== null;
@@ -66,6 +91,8 @@ export function BackendPanel({
   snapshot,
   connection,
   onBusyChange,
+  onCancelNode,
+  onRunCancellationAccepted,
 }: {
   repository: HttpPipelineRepository;
   pipelineId: string;
@@ -77,6 +104,8 @@ export function BackendPanel({
   snapshot: RunSnapshot | null;
   connection: string;
   onBusyChange: (busy: boolean) => void;
+  onCancelNode: (nodeId: string) => Promise<void>;
+  onRunCancellationAccepted: (runId: string) => void;
 }) {
   const [panel, setPanel] = useState<'inputs' | 'runs' | null>(null);
   const [starting, setStarting] = useState(false);
@@ -86,7 +115,7 @@ export function BackendPanel({
   const [metadata, setMetadata] = useState<Record<string, Artifact | null>>({});
   const [picker, setPicker] = useState<string | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
-  const [runs, setRuns] = useState<Run[]>([]);
+  const [runs, setRuns] = useState<Run[] | null>(null);
   const [revisions, setRevisions] = useState<number[]>([]);
   const [outputs, setOutputs] = useState<RunOutput[]>([]);
   const [error, setError] = useState('');
@@ -95,6 +124,19 @@ export function BackendPanel({
   const lock = useRef(false);
   const [refresh, setRefresh] = useState(0);
   const alive = useRef(true);
+  const selectionRestored = useRef(runId !== null);
+  const selectRun = useCallback(
+    (id: string | null) => {
+      selectionRestored.current = true;
+      onRun(id);
+      try {
+        sessionStorage.setItem(runSelectionKey(pipelineId), id ?? '');
+      } catch {
+        /* The current selection still works when session storage is unavailable. */
+      }
+    },
+    [onRun, pipelineId],
+  );
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -104,15 +146,34 @@ export function BackendPanel({
   }, [onBusyChange]);
   useEffect(() => {
     let active = true;
-    Promise.all([
-      repository.listRuns(pipelineId),
-      repository.listRevisions(pipelineId),
-    ])
-      .then(([nextRuns, nextRevisions]) => {
-        if (active) {
-          setRuns(nextRuns);
-          setRevisions(nextRevisions.revisions);
-        }
+    repository.listRuns(pipelineId)
+      .then((nextRuns) => {
+        if (!active) return;
+        setRuns((previous) => {
+          const knownStatuses = new Map(
+            previous?.map((run) => [run.runId, run.status]),
+          );
+          return nextRuns.map((run) => ({
+            ...run,
+            status: mergeRunStatus(knownStatuses.get(run.runId), run.status),
+          }));
+        });
+        if (selectionRestored.current) return;
+        selectionRestored.current = true;
+        const savedRunId = readRunSelection(pipelineId);
+        if (savedRunId === '') return;
+        const selectedRun =
+          nextRuns.find((run) => run.runId === savedRunId) ??
+          nextRuns.find((run) => !terminalStatus(run.status)) ??
+          nextRuns[0];
+        if (selectedRun) selectRun(selectedRun.runId);
+      })
+      .catch((err: Error) => {
+        if (active) setError(err.message);
+      });
+    repository.listRevisions(pipelineId)
+      .then((nextRevisions) => {
+        if (active) setRevisions(nextRevisions.revisions);
       })
       .catch((err: Error) => {
         if (active) setError(err.message);
@@ -120,7 +181,7 @@ export function BackendPanel({
     return () => {
       active = false;
     };
-  }, [repository, pipelineId, refresh]);
+  }, [repository, pipelineId, refresh, selectRun]);
   useEffect(() => {
     let active = true;
     setMetadata({});
@@ -159,16 +220,30 @@ export function BackendPanel({
       active = false;
     };
   }, [repository, pipelineId, revisions]);
+  const currentRun = runs?.find((run) => run.runId === runId);
+  const selectedStatus = snapshot
+    ? mergeRunStatus(currentRun?.status, snapshot.status)
+    : currentRun?.status;
+  const activeRun = runs?.find((run) => !terminalStatus(run.status));
+  const activeRunId = activeRun?.runId ?? null;
+  const backgroundRunId = activeRunId === runId ? null : activeRunId;
+  const { snapshot: backgroundSnapshot } = useRunStatus(
+    repository,
+    backgroundRunId,
+  );
+  const backgroundStatus = backgroundSnapshot?.status;
+  const snapshotStatus = snapshot?.status;
   useEffect(() => {
-    if (runId && snapshot)
-      setRuns((previous) =>
-        previous.map((run) =>
-          run.runId === runId ? { ...run, status: snapshot.status } : run,
-        ),
-      );
-  }, [runId, snapshot]);
-  const selectedStatus =
-    snapshot?.status ?? runs.find((run) => run.runId === runId)?.status;
+    if (!snapshotStatus && !backgroundStatus) return;
+    setRuns((previous) => previous?.map((run) => {
+      const status = run.runId === runId ? snapshotStatus : backgroundStatus;
+      const watched = run.runId === runId || run.runId === backgroundRunId;
+      return watched && status
+        ? { ...run, status: mergeRunStatus(run.status, status) }
+        : run;
+    }) ?? null);
+  }, [runId, snapshotStatus, backgroundRunId, backgroundStatus]);
+  const stopping = activeRun?.status === 'Cancelling';
   useEffect(() => {
     if (!runId) {
       setOutputs([]);
@@ -218,6 +293,7 @@ export function BackendPanel({
       !assignments[String(node.config.inputName)] ||
       metadata[assignments[String(node.config.inputName)]!] === null,
   );
+  const startUnavailable = runs === null || missing;
   const perform = async (action: () => Promise<void>) => {
     if (lock.current) return;
     lock.current = true;
@@ -252,13 +328,16 @@ export function BackendPanel({
     }
     setPicker(null);
   };
-  const currentRun = runs.find((run) => run.runId === runId);
   const selectedStatusColor = selectedStatus
     ? statusColorByState[selectedStatus]
     : 'default';
   const panelTitle =
     panel === 'inputs' ? 'Файлы для запуска' : 'Запуски и результаты';
-  const start = () =>
+  const runButtonLabel = stopping
+    ? 'Останавливается'
+    : activeRun ? 'Остановить' : 'Запустить';
+  const start = () => {
+    if (activeRun || startUnavailable || disabled) return;
     void perform(async () => {
       setStarting(true);
       try {
@@ -274,15 +353,34 @@ export function BackendPanel({
         if (!alive.current) return;
         setRuns((previous) => [
           { ...run, createdAt: new Date().toISOString() },
-          ...previous.filter((previousRun) => previousRun.runId !== run.runId),
+          ...(previous ?? []).filter((previousRun) => previousRun.runId !== run.runId),
         ]);
-        onRun(run.runId);
+        selectRun(run.runId);
         setPanel(null);
         setRefresh((n) => n + 1);
       } finally {
         if (alive.current) setStarting(false);
       }
     });
+  };
+  const stop = () => {
+    if (!activeRunId || stopping || disabled) return;
+    void perform(async () => {
+      const result = await repository.cancelRun(activeRunId).catch((err: unknown) => {
+        throw new Error('Не удалось остановить запуск', { cause: err });
+      });
+      if (result.accepted !== true)
+        throw new Error('Сервер отклонил запрос на остановку запуска');
+      if (alive.current) {
+        onRunCancellationAccepted(activeRunId);
+        setRuns((previous) => previous?.map((run) =>
+          run.runId === activeRunId
+            ? { ...run, status: mergeRunStatus(run.status, 'Cancelling') }
+            : run,
+        ) ?? null);
+      }
+    });
+  };
   const togglePanel = (next: 'inputs' | 'runs') =>
     setPanel((current) => (current === next ? null : next));
   return (
@@ -310,29 +408,37 @@ export function BackendPanel({
           title={
             starting
               ? 'Подготовка запуска…'
-              : missing
-                ? 'Сначала выберите входные файлы'
-                : 'Запустить pipeline'
+              : stopping
+                ? 'Ожидаем отмену запуска'
+                : activeRun
+                  ? 'Остановить текущий запуск'
+                  : runs === null
+                    ? 'Проверка запусков…'
+                    : missing
+                      ? 'Сначала выберите входные файлы'
+                      : 'Запустить pipeline'
           }
         >
           <span>
             <IconButton
-              aria-label="Запустить"
-              aria-busy={starting}
-              disabled={disabled || busy || missing}
-              onClick={start}
+              aria-label={runButtonLabel}
+              aria-busy={starting || stopping}
+              disabled={disabled || busy || stopping || (!activeRun && startUnavailable)}
+              onClick={activeRun ? stop : start}
               sx={{
                 width: 44,
                 height: 44,
                 borderRadius: 1.5,
-                bgcolor: 'primary.main',
+                bgcolor: activeRun ? 'error.main' : 'primary.main',
                 color: '#fff',
-                '&:hover': { bgcolor: 'primary.light' },
+                '&:hover': { bgcolor: activeRun ? 'error.dark' : 'primary.light' },
                 '&.Mui-disabled': { bgcolor: 'action.disabledBackground' },
               }}
             >
-              {starting ? (
+              {starting || stopping ? (
                 <CircularProgress size={22} color="inherit" />
+              ) : activeRun ? (
+                <StopRoundedIcon sx={{ fontSize: 28 }} />
               ) : (
                 <PlayArrowRoundedIcon sx={{ fontSize: 28 }} />
               )}
@@ -560,10 +666,10 @@ export function BackendPanel({
                   label="Запуск"
                   value={runId ?? ''}
                   disabled={disabled || busy}
-                  onChange={(e) => onRun(e.target.value || null)}
+                  onChange={(e) => selectRun(e.target.value || null)}
                 >
                   <MenuItem value="">Выберите запуск</MenuItem>
-                  {runs.map((run) => (
+                  {runs?.map((run) => (
                     <MenuItem
                       value={run.runId}
                       key={run.runId}
@@ -576,7 +682,7 @@ export function BackendPanel({
                     </MenuItem>
                   ))}
                 </TextField>
-                {!runs.length && (
+                {runs?.length === 0 && (
                   <Typography variant="body2" color="text.secondary">
                     Запусков пока нет. Нажмите ▶ на графе, чтобы выполнить
                     pipeline.
@@ -607,35 +713,58 @@ export function BackendPanel({
                       !['Подключено', 'Завершён'].includes(connection) && (
                         <Alert severity="info">{connection}</Alert>
                       )}
-                    {snapshot?.nodes.map((node) => (
-                      <Stack
-                        key={node.nodeId}
-                        direction="row"
-                        sx={{
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 1,
-                        }}
-                      >
-                        <Typography
-                          variant="body2"
-                          sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
+                    {snapshot?.nodes.map((node) => {
+                      const title = definition.nodes.find(
+                        (current) => current.id === node.nodeId,
+                      )?.title ?? node.nodeId;
+                      const status = node.status;
+                      const showCancel =
+                        !terminalStatus(status) &&
+                        (!selectedStatus || !terminalStatus(selectedStatus));
+
+                      return (
+                        <Stack
+                          key={node.nodeId}
+                          direction="row"
+                          sx={{ alignItems: 'center', gap: 1 }}
                         >
-                          {definition.nodes.find(
-                            (current) => current.id === node.nodeId,
-                          )?.title ?? node.nodeId}
-                        </Typography>
-                        <Tooltip
-                          title={`Попытка ${node.attempt}${node.exitCode === undefined ? '' : ` · код ${node.exitCode}`}`}
-                        >
-                          <Chip
-                            size="small"
-                            color={statusColorByState[node.status]}
-                            label={statusLabel[node.status]}
-                          />
-                        </Tooltip>
-                      </Stack>
-                    ))}
+                          <Typography
+                            variant="body2"
+                            sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
+                          >
+                            {title}
+                          </Typography>
+                          <Tooltip
+                            title={`Попытка ${node.attempt}${node.exitCode === undefined ? '' : ` · код ${node.exitCode}`}`}
+                          >
+                            <Chip
+                              size="small"
+                              color={statusColorByState[status]}
+                              label={statusLabel[status]}
+                            />
+                          </Tooltip>
+                          {showCancel && (
+                            <Tooltip title="Отменить задачу">
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  aria-label={`Отменить задачу ${title}`}
+                                  disabled={
+                                    disabled ||
+                                    busy ||
+                                    status === 'Cancelling' ||
+                                    selectedStatus === 'Cancelling'
+                                  }
+                                  onClick={() => void onCancelNode(node.nodeId)}
+                                >
+                                  <StopRoundedIcon fontSize="small" />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          )}
+                        </Stack>
+                      );
+                    })}
                     <Divider />
                     <Typography variant="subtitle2">Результаты</Typography>
                     {outputError && (

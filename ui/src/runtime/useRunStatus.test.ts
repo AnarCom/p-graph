@@ -13,6 +13,11 @@ const snapshot = {
   updatedAt: '2026-12-04T10:00:00Z',
   nodes: [{ nodeId: 'python', status: 'Running', attempt: 1 }],
 };
+const succeededSnapshot = {
+  ...snapshot,
+  status: 'Succeeded',
+  nodes: [{ ...snapshot.nodes[0], status: 'Succeeded' }],
+};
 
 describe('run WebSocket lifecycle', () => {
   beforeEach(() => {
@@ -40,7 +45,7 @@ describe('run WebSocket lifecycle', () => {
     const second = FakeWebSocket.instances[1]!;
     act(() => {
       second.open();
-      second.emit({ ...snapshot, status: 'Succeeded' });
+      second.emit(succeededSnapshot);
     });
     act(() => vi.advanceTimersByTime(20000));
     expect(second.sent).toHaveLength(1);
@@ -65,12 +70,60 @@ describe('run WebSocket lifecycle', () => {
     const second = FakeWebSocket.instances[1]!;
     act(() => {
       second.open();
-      second.emit({ ...snapshot, status: 'Succeeded' });
+      second.emit(succeededSnapshot);
     });
     expect(result.current.snapshot?.status).toBe('Succeeded');
     unmount();
     act(() => vi.advanceTimersByTime(30000));
     expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+  it('keeps the connection open until the last job reaches a terminal status', () => {
+    const { result } = renderHook(() => useRunStatus(repo, 'run-one'));
+    const socket = FakeWebSocket.instances[0]!;
+    const completedJob = { nodeId: 'prepare', status: 'Succeeded', attempt: 1 };
+    const runningJob = snapshot.nodes[0]!;
+    const cancelledRun = { ...snapshot, status: 'Cancelled' };
+
+    act(() => {
+      socket.open();
+      socket.emit({ ...cancelledRun, nodes: [completedJob, runningJob] });
+    });
+    expect(result.current.snapshot?.status).toBe('Cancelled');
+    expect(result.current.connection).toBe('Подключено');
+    expect(socket.readyState).toBe(FakeWebSocket.OPEN);
+
+    act(() => vi.advanceTimersByTime(2000));
+    expect(socket.sent).toHaveLength(2);
+    act(() => {
+      socket.emit({
+        ...cancelledRun,
+        nodes: [completedJob, { ...runningJob, status: 'Cancelled' }],
+      });
+    });
+    expect(result.current.snapshot?.nodes[1]?.status).toBe('Cancelled');
+    expect(result.current.connection).toBe('Завершён');
+    expect(socket.readyState).not.toBe(FakeWebSocket.OPEN);
+    act(() => vi.advanceTimersByTime(20000));
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(socket.sent).toHaveLength(2);
+  });
+  it('continues polling during cancellation and accepts omitted runs and nodes', () => {
+    const { result } = renderHook(() => useRunStatus(repo, 'run-one'));
+    const socket = FakeWebSocket.instances[0]!;
+    const omittedNode = { ...snapshot.nodes[0], status: 'Omitted' };
+    act(() => {
+      socket.open();
+      socket.emit({ ...snapshot, status: 'Cancelling', nodes: [omittedNode] });
+    });
+    expect(result.current.snapshot?.status).toBe('Cancelling');
+    expect(result.current.snapshot?.nodes[0]?.status).toBe('Omitted');
+    act(() => vi.advanceTimersByTime(2000));
+    expect(socket.sent).toHaveLength(2);
+    act(() => socket.emit({ ...snapshot, status: 'Omitted', nodes: [omittedNode] }));
+    expect(result.current.snapshot?.status).toBe('Omitted');
+    expect(result.current.connection).toBe('Завершён');
+    act(() => vi.advanceTimersByTime(2000));
+    expect(socket.sent).toHaveLength(2);
   });
   it('rejects malformed or unknown status payloads', () => {
     expect(() => parseSnapshot('{"type":"run_status"}')).toThrow();

@@ -1,29 +1,22 @@
 import { useEffect, useState } from 'react';
 import type { HttpPipelineRepository } from '../repository/HttpPipelineRepository';
-import type { RunSnapshot, RunStatus } from './types';
-import { terminalStatus } from './types';
+import type { RunSnapshot } from './types';
+import { statusLabel, terminalStatus } from './types';
 
-const statuses: RunStatus[] = [
-  'Created',
-  'Pending',
-  'Scheduled',
-  'Running',
-  'Succeeded',
-  'Failed',
-  'Error',
-  'Cancelled',
-];
+const isRunStatus = (value: unknown) =>
+  typeof value === 'string' && Object.hasOwn(statusLabel, value);
+
 export function parseSnapshot(data: string): RunSnapshot {
   const value = JSON.parse(data) as RunSnapshot;
   if (
     value.type !== 'run_status' ||
-    !statuses.includes(value.status) ||
+    !isRunStatus(value.status) ||
     typeof value.updatedAt !== 'string' ||
     !Array.isArray(value.nodes) ||
     !value.nodes.every(
       (node) =>
         typeof node.nodeId === 'string' &&
-        statuses.includes(node.status) &&
+        isRunStatus(node.status) &&
         Number.isInteger(node.attempt) &&
         (node.exitCode === undefined || Number.isInteger(node.exitCode)),
     )
@@ -110,7 +103,10 @@ export function useRunStatus(
           clearTimeout(watchdog);
           watchdog = setTimeout(() => current.close(), 10000);
           setState({ runId, snapshot, connection: 'Подключено' });
-          if (terminalStatus(snapshot.status)) {
+          if (
+            terminalStatus(snapshot.status) &&
+            snapshot.nodes.every((node) => terminalStatus(node.status))
+          ) {
             clearTimeout(watchdog);
             finished = true;
             update('Завершён');

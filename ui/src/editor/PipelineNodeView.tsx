@@ -4,11 +4,13 @@ import {
   Box,
   Chip,
   Divider,
+  IconButton,
   Paper,
   Stack,
   Tooltip,
   Typography,
 } from '@mui/material';
+import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import {
   Handle,
   Position as HandlePosition,
@@ -22,11 +24,13 @@ import type {
 } from '../domain/pipeline';
 
 import type { NodeStatus } from '../runtime/types';
-import { statusColor, statusLabel } from '../runtime/types';
+import { statusColor, statusLabel, terminalStatus } from '../runtime/types';
 
 export interface PipelineNodeData extends Record<string, unknown> {
   node: PipelineNode;
   status?: NodeStatus;
+  onCancelNode?: (nodeId: string) => Promise<void>;
+  nodeCancellationDisabled?: boolean;
   nodeType?: NodeTypeDefinition;
   issues: ValidationIssue[];
 }
@@ -51,12 +55,14 @@ export function PipelineNodeView({
   data,
   selected,
 }: NodeProps<PipelineFlowNode>) {
-  const { node, nodeType, issues } = data;
+  const { node, nodeType, issues, status, onCancelNode, nodeCancellationDisabled } =
+    data;
+  const title = node.title || nodeType?.title || node.type;
   const updateNodeInternals = useUpdateNodeInternals();
   const portSignature = JSON.stringify([
     nodeType?.inputs,
     nodeType?.outputs,
-    Boolean(data.status),
+    Boolean(status),
   ]);
   useEffect(() => {
     updateNodeInternals(node.id);
@@ -91,7 +97,7 @@ export function PipelineNodeView({
               noWrap
               sx={{ fontWeight: 750, lineHeight: 1.3 }}
             >
-              {node.title || nodeType?.title || node.type}
+              {title}
             </Typography>
             <Typography
               variant="caption"
@@ -115,13 +121,36 @@ export function PipelineNodeView({
         </Stack>
       </Box>
 
-      {data.status && (
-        <Chip
-          size="small"
-          sx={{ mx: 1.5, mb: 1 }}
-          color={statusColor[data.status.status]}
-          label={statusLabel[data.status.status]}
-        />
+      {status && (
+        <Stack
+          direction="row"
+          sx={{ mx: 1.5, mb: 1, alignItems: 'center', gap: 0.5, height: 28 }}
+        >
+          <Chip
+            size="small"
+            color={statusColor[status.status]}
+            label={statusLabel[status.status]}
+          />
+          {onCancelNode && !terminalStatus(status.status) && (
+            <Tooltip title="Отменить задачу">
+              <span
+                className="nodrag nopan"
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <IconButton
+                  size="small"
+                  color="error"
+                  aria-label={`Отменить задачу ${title}`}
+                  disabled={nodeCancellationDisabled || status.status === 'Cancelling'}
+                  onClick={() => void onCancelNode(node.id)}
+                >
+                  <StopRoundedIcon fontSize="small" />
+                </IconButton>
+              </span>
+            </Tooltip>
+          )}
+        </Stack>
       )}
       <Divider />
 
