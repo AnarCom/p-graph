@@ -26,9 +26,11 @@ export type RunStatus =
   | 'Pending'
   | 'Scheduled'
   | 'Running'
+  | 'Cancelling'
   | 'Succeeded'
   | 'Failed'
   | 'Error'
+  | 'Omitted'
   | 'Cancelled';
 export interface Run {
   runId: string;
@@ -54,7 +56,7 @@ export interface RunOutput {
 }
 
 export const terminalStatus = (status: RunStatus) =>
-  ['Succeeded', 'Failed', 'Error', 'Cancelled'].includes(status);
+  ['Succeeded', 'Failed', 'Error', 'Omitted', 'Cancelled'].includes(status);
 
 export type StatusColor = 'default' | 'error' | 'info' | 'success' | 'warning';
 
@@ -63,9 +65,11 @@ export const statusColor: Record<RunStatus, StatusColor> = {
   Pending: 'warning',
   Scheduled: 'default',
   Running: 'info',
+  Cancelling: 'warning',
   Succeeded: 'success',
   Failed: 'error',
   Error: 'error',
+  Omitted: 'default',
   Cancelled: 'default',
 };
 
@@ -74,8 +78,10 @@ export const statusLabel: Record<RunStatus, string> = {
   Pending: 'В очереди',
   Scheduled: 'Запланировано',
   Running: 'Выполняется',
+  Cancelling: 'Останавливается',
   Succeeded: 'Успешно',
   Failed: 'Ошибка',
   Error: 'Сбой',
+  Omitted: 'Пропущен',
   Cancelled: 'Отменён',
 };

@@ -4,12 +4,14 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { appTheme } from './theme';
 import { useEditorStore } from '../editor/store';
+import type { Run } from '../runtime/types';
 import { FakeWebSocket } from '../test/FakeWebSocket';
 
 const port = { name: 'file', title: 'Файл', dataType: 'artifact.file' };
@@ -105,8 +107,10 @@ const file = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
+const activeRun: Run = { runId: 'run-one', revision: 4, status: 'Running' };
 
-function backend(failUpload = false) {
+function backend(failUpload = false, initialRuns: Run[] = []) {
+  const runs = [...initialRuns];
   return vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = new URL(String(input));
@@ -128,10 +132,12 @@ function backend(failUpload = false) {
       if (path.endsWith('/draft') && init?.method === 'PUT')
         return new Response(null, { status: 204 });
       if (path.endsWith('/revisions')) return json({ revisions: [] });
-      if (path.endsWith('/run'))
-        return json({ runId: 'run-one', revision: 4, status: 'Created' });
-      if (path.endsWith('/runs'))
-        return json([{ runId: 'run-one', revision: 4, status: 'Created' }]);
+      if (path.endsWith('/run')) {
+        const run: Run = { ...activeRun, status: 'Created' };
+        runs.unshift(run);
+        return json(run);
+      }
+      if (path.endsWith('/runs')) return json(runs);
       if (path === '/folders') return json([]);
       if (path === '/pipelines')
         return json([
@@ -146,6 +152,7 @@ function backend(failUpload = false) {
       if (path === '/artifacts/artifact-one') return json(file);
       if (path === '/runs/run-one/outputs')
         return json({ outputs: [{ port: 'result', status: 'Ready' }] });
+      if (path === '/runs/run-old/outputs') return json({ outputs: [] });
       if (path === '/runs/run-one/outputs/result') return new Response('HELLO');
       if (path.endsWith('/logs')) return new Response('Python output\n');
       throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${path}`);
@@ -153,9 +160,20 @@ function backend(failUpload = false) {
   );
 }
 
+async function selectRunFromHistory(label: string) {
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Запуски и результаты' }),
+  );
+  fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Запуск' }));
+  fireEvent.click(
+    await screen.findByRole('option', { name: label }),
+  );
+}
+
 describe('HTTP execution UI', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     window.history.replaceState({}, '', '/?pipelineId=pipeline-one');
     FakeWebSocket.instances = [];
     vi.stubGlobal('WebSocket', FakeWebSocket);
@@ -231,6 +249,9 @@ describe('HTTP execution UI', () => {
       });
     });
     expect(screen.getAllByText('Успешно').length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole('button', { name: 'Остановить' }),
+    ).not.toBeInTheDocument();
     act(() => useEditorStore.getState().selectNode('python'));
     fireEvent.click(screen.getByRole('tab', { name: 'Логи' }));
     expect(await screen.findByText('Python output')).toBeInTheDocument();
@@ -248,6 +269,234 @@ describe('HTTP execution UI', () => {
     unmount();
     anchor.mockRestore();
   });
+
+  it('stops the active run while viewing history and restores Start after cancellation', async () => {
+    localStorage.setItem(
+      'p-graph:run-inputs:pipeline-one:v1',
+      JSON.stringify({ source: 'artifact-one' }),
+    );
+    let acceptCancellation!: () => void;
+    const response = new Promise<Response>((resolve) => {
+      acceptCancellation = () => resolve(json({ accepted: true }));
+    });
+    const handler = backend(false, [
+      activeRun,
+      { runId: 'run-old', revision: 3, status: 'Succeeded' },
+    ]);
+    const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith('/runs/run-one/cancel') ? response : handler(url, init),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    await screen.findByRole('button', { name: 'Остановить' });
+    await selectRunFromHistory('Ревизия 3 · Успешно');
+    expect(
+      screen.queryByRole('button', { name: 'Запустить' }),
+    ).not.toBeInTheDocument();
+    const socket = FakeWebSocket.instances
+      .filter((instance) => instance.url.endsWith('/runs/run-one/status'))
+      .at(-1)!;
+    const running = {
+      type: 'run_status',
+      status: 'Running',
+      updatedAt: '2026-12-04T10:00:00Z',
+      nodes: [],
+    };
+    act(() => {
+      socket.open();
+      socket.emit(running);
+    });
+    const stopButton = screen.getByRole('button', { name: 'Остановить' });
+    fireEvent.click(stopButton);
+    expect(stopButton).toBeDisabled();
+    fireEvent.click(stopButton);
+    const cancelRequests = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/cancel'),
+    );
+    expect(cancelRequests).toHaveLength(1);
+    const [url, init] = cancelRequests[0]!;
+    expect(new URL(String(url)).pathname).toBe('/api/v1/runs/run-one/cancel');
+    expect(init?.method).toBe('POST');
+
+    await act(async () => acceptCancellation());
+    act(() => socket.emit(running));
+    const stoppingButton = screen.getByRole('button', { name: 'Останавливается' });
+    expect(stoppingButton).toBe(stopButton);
+    expect(stoppingButton).toBeDisabled();
+    fireEvent.click(stoppingButton);
+    expect(
+      screen.queryByRole('button', { name: 'Запустить' }),
+    ).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith('/run')),
+    ).toBe(false);
+
+    act(() => socket.emit({ ...running, status: 'Cancelled' }));
+    const startButton = await screen.findByRole('button', { name: 'Запустить' });
+    expect(startButton).toBe(stopButton);
+    expect(startButton).toBeEnabled();
+    expect(screen.getByRole('combobox', { name: 'Запуск' })).toHaveTextContent(
+      'Ревизия 3 · Успешно',
+    );
+  });
+
+  it('cancels a job from the graph and keeps its button in sync with run history', async () => {
+    const handler = backend(false, [activeRun]);
+    let response = Promise.resolve(json({ accepted: false }));
+    let acceptCancellation!: () => void;
+    const acceptedResponse = new Promise<Response>((resolve) => {
+      acceptCancellation = () => resolve(json({ accepted: true }));
+    });
+    const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith('/runs/run-one/nodes/python/cancel') ? response : handler(url, init),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    const runsButton = await screen.findByRole('button', { name: 'Запуски и результаты' });
+    await waitFor(() => {
+      expect(FakeWebSocket.instances.some((instance) =>
+        instance.url.endsWith('/runs/run-one/status'),
+      )).toBe(true);
+    });
+    const socket = FakeWebSocket.instances
+      .filter((instance) => instance.url.endsWith('/runs/run-one/status'))
+      .at(-1)!;
+    const pythonJob = { nodeId: 'python', status: 'Running', attempt: 1 };
+    const completedJob = { nodeId: 'end', status: 'Succeeded', attempt: 1 };
+    const running = {
+      type: 'run_status',
+      status: 'Running',
+      updatedAt: '2026-12-04T10:00:00Z',
+      nodes: [pythonJob, completedJob],
+    };
+    act(() => {
+      socket.open();
+      socket.emit(running);
+    });
+
+    const graphStopButton = await screen.findByLabelText('Отменить задачу Python');
+    expect(screen.queryByLabelText('Отменить задачу Конец')).not.toBeInTheDocument();
+    fireEvent.click(graphStopButton);
+    await screen.findByText('Сервер отклонил запрос на отмену задачи');
+    expect(graphStopButton).toBeEnabled();
+    fetchMock.mockClear();
+    response = acceptedResponse;
+
+    fireEvent.click(runsButton);
+    const stopButton = await screen.findByRole('button', {
+      name: 'Отменить задачу python',
+    });
+    expect(screen.queryByRole('button', { name: 'Отменить задачу end' })).not.toBeInTheDocument();
+    fireEvent.click(graphStopButton);
+    expect(graphStopButton).toBeDisabled();
+    expect(stopButton).toBeDisabled();
+    fireEvent.click(stopButton);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/cancel'))).toEqual([
+      [
+        expect.stringContaining('/api/v1/runs/run-one/nodes/python/cancel'),
+        expect.objectContaining({ method: 'POST' }),
+      ],
+    ]);
+
+    await act(async () => acceptCancellation());
+    act(() => socket.emit(running));
+    expect(graphStopButton).toBeDisabled();
+    expect(stopButton).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Остановить' })).toBeEnabled();
+
+    act(() => socket.emit({
+      ...running,
+      nodes: [{ ...pythonJob, status: 'Cancelled' }, completedJob],
+    }));
+    expect(graphStopButton).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Отменить задачу / })).not.toBeInTheDocument();
+  });
+
+  it('blocks Start when the pipeline already has a cancelling run on load', async () => {
+    vi.stubGlobal('fetch', backend(false, [{ ...activeRun, status: 'Cancelling' }]));
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByRole('button', { name: 'Останавливается' })).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Запустить' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('restores the chosen run and fetches fresh job statuses after a page reload', async () => {
+    vi.stubGlobal('fetch', backend(false, [
+      activeRun,
+      { runId: 'run-old', revision: 3, status: 'Succeeded' },
+    ]));
+    const page = (
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>
+    );
+    const first = render(page);
+    await screen.findByText('Выполняется');
+    await selectRunFromHistory('Ревизия 3 · Успешно');
+    first.unmount();
+    FakeWebSocket.instances = [];
+
+    render(page);
+    const findRestoredSocket = () => FakeWebSocket.instances.find(
+      (socket) => socket.url.endsWith('/runs/run-old/status'),
+    );
+    await waitFor(() => expect(findRestoredSocket()).toBeDefined());
+    const socket = findRestoredSocket()!;
+    act(() => {
+      socket.open();
+      socket.emit({
+        type: 'run_status',
+        status: 'Succeeded',
+        updatedAt: '2026-12-04T10:00:00Z',
+        nodes: [{ nodeId: 'python', status: 'Omitted', attempt: 1 }],
+      });
+    });
+    expect(await within(screen.getByRole('main')).findByText('Пропущен')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Запуски и результаты' }));
+    expect(screen.getByRole('combobox', { name: 'Запуск' })).toHaveTextContent(
+      'Ревизия 3 · Успешно',
+    );
+  });
+
+  it.each([
+    [
+      'Сервер отклонил запрос на остановку запуска',
+      async () => json({ accepted: false }),
+    ],
+    [
+      'Не удалось остановить запуск',
+      async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+  ])('shows «%s» and allows another attempt', async (message, cancel) => {
+    const handler = backend(false, [activeRun]);
+    vi.stubGlobal('fetch', (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith('/runs/run-one/cancel') ? cancel() : handler(url, init),
+    );
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Остановить' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Остановить' })).toBeEnabled();
+  });
+
   it('stops before publication and execution when code upload fails and retains unsaved edits', async () => {
     const fetchMock = backend(true);
     vi.stubGlobal('fetch', fetchMock);

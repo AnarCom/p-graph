@@ -260,6 +260,14 @@ export class HttpPipelineRepository implements PipelineRepository {
       this.body('POST', { revision, inputs }),
     );
   }
+  cancelRun(runId: string): Promise<{ accepted: boolean }> {
+    return this.json(`/runs/${segment(runId)}/cancel`, { method: 'POST' });
+  }
+  cancelNode(runId: string, nodeId: string): Promise<{ accepted: boolean }> {
+    return this.json(`/runs/${segment(runId)}/nodes/${segment(nodeId)}/cancel`, {
+      method: 'POST',
+    });
+  }
   listRuns(pipelineId: string): Promise<Run[]> {
     return this.json(pipelinePath(pipelineId, 'runs'));
   }

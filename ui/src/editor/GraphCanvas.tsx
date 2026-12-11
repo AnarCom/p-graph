@@ -42,6 +42,8 @@ import type { NodeStatus } from '../runtime/types';
 
 interface GraphCanvasProps {
   statuses?: NodeStatus[];
+  onCancelNode?: (nodeId: string) => Promise<void>;
+  nodeCancellationDisabled?: boolean;
   onInvalidConnection: () => void;
   onOpenSettings: () => void;
   focusRequest: NodeFocusRequest | null;
@@ -57,6 +59,8 @@ export function GraphCanvas({
   onOpenSettings,
   focusRequest,
   statuses,
+  onCancelNode,
+  nodeCancellationDisabled,
 }: GraphCanvasProps) {
   const [instance, setInstance] = useState<
     ReactFlowInstance<PipelineFlowNode, Edge> | undefined
@@ -102,13 +106,23 @@ export function GraphCanvas({
         data: {
           node,
           status: statuses?.find((status) => status.nodeId === node.id),
+          onCancelNode,
+          nodeCancellationDisabled,
           nodeType: catalog ? resolveNodeType(catalog, node) : undefined,
           issues: issues.filter(
             (current) => current.location.nodeId === node.id,
           ),
         },
       })),
-    [catalog, definition?.nodes, issues, selectedNodeId, statuses],
+    [
+      catalog,
+      definition?.nodes,
+      issues,
+      selectedNodeId,
+      statuses,
+      onCancelNode,
+      nodeCancellationDisabled,
+    ],
   );
 
   const edges = useMemo<Edge[]>(
