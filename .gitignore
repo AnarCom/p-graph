@@ -23,3 +23,4 @@ typespec/.npmrc
 
 # OAPI
 api/openapi-*.yaml
+api/asyncapi-*.yaml

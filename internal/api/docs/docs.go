@@ -2,6 +2,7 @@ package docs
 
 import (
 	_ "embed"
+	"html/template"
 	"net/http"
 
 	"github.com/gorilla/mux"
@@ -10,7 +11,9 @@ import (
 )
 
 //go:embed swagger.html
-var swaggerHTML []byte
+var docsHTML string
+
+var docsPage = template.Must(template.New("docs").Parse(docsHTML))
 
 func Register(router *mux.Router) {
 	router.HandleFunc("/openapi-apiserver.yaml", func(w http.ResponseWriter, r *http.Request) {
@@ -21,8 +24,19 @@ func Register(router *mux.Router) {
 		w.Header().Set("Content-Type", "application/yaml")
 		w.Write(api.SchedulerSpec)
 	})
+	router.HandleFunc("/openapi-nodeserver.yaml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml")
+		w.Write(api.NodeserverSpec)
+	})
+	router.HandleFunc("/asyncapi-apiserver.yaml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml")
+		w.Write(api.ApiserverAsyncSpec)
+	})
 	router.HandleFunc("/docs", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(swaggerHTML)
+		_ = docsPage.Execute(w, string(api.ApiserverAsyncSpec))
 	})
+	websocketRedirect := http.RedirectHandler("/docs#websocket", http.StatusMovedPermanently)
+	router.Handle("/docs/websocket", websocketRedirect)
+	router.Handle("/docs/websocket/", websocketRedirect)
 }

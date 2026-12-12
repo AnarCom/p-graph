@@ -1,0 +1,7 @@
+emit:
+  - "tsp-asyncapi"
+options:
+  "tsp-asyncapi":
+    emitter-output-dir: "{project-root}/../../api"
+    output-file: asyncapi-apiserver.yaml
+    default-content-type: application/json

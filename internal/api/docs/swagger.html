@@ -1,22 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>p-graph API</title>
+  <link rel="stylesheet" href="https://unpkg.com/@apiuikit/web-component@2.4.1/dist/web-component.css">
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
 </head>
 <body>
-<h2 style="font-family:sans-serif;padding:0 20px">Apiserver</h2>
+<nav aria-label="API documentation" style="font-family:sans-serif;padding:12px 20px">
+  <a href="#apiserver">Apiserver</a> · <a href="#scheduler">Scheduler</a> · <a href="#nodeserver">Nodeserver</a> · <a href="#websocket">WebSocket</a>
+</nav>
+<h2 id="apiserver" style="font-family:sans-serif;padding:0 20px">Apiserver</h2>
 <div id="swagger-ui-apiserver"></div>
-<h2 style="font-family:sans-serif;padding:0 20px">Scheduler</h2>
+<h2 id="scheduler" style="font-family:sans-serif;padding:0 20px">Scheduler</h2>
 <div id="swagger-ui-scheduler"></div>
+<h2 id="nodeserver" style="font-family:sans-serif;padding:0 20px">Nodeserver</h2>
+<div id="swagger-ui-nodeserver"></div>
+<section aria-labelledby="websocket" style="font-family:sans-serif;padding:0 20px">
+  <h2 id="websocket">WebSocket</h2>
+  <p><a href="/asyncapi-apiserver.yaml">AsyncAPI YAML</a></p>
+  <apiuikit-asyncapi-renderer spec="{{.}}" config='{"show":{"tryIt":true,"messageExamples":true}}'></apiuikit-asyncapi-renderer>
+</section>
+<script defer src="https://unpkg.com/@apiuikit/web-component@2.4.1/dist/web-component.iife.js"></script>
 <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
 <script>
-  window.onload = () => {
+  if (window.SwaggerUIBundle) {
     SwaggerUIBundle({ url: "/openapi-apiserver.yaml", dom_id: "#swagger-ui-apiserver" });
     SwaggerUIBundle({ url: "/openapi-scheduler.yaml", dom_id: "#swagger-ui-scheduler" });
-  };
+    SwaggerUIBundle({ url: "/openapi-nodeserver.yaml", dom_id: "#swagger-ui-nodeserver" });
+  }
 </script>
 </body>
 </html>

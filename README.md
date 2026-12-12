@@ -173,9 +173,11 @@ http://apiserver.local/docs
 
 Ручное тестирование API без фронтенда: [apiserver.local/docs](http://apiserver.local/docs).
 
-## Генерация API-контракта (TypeSpec → OpenAPI → Go)
+## Генерация API-контракта (TypeSpec → OpenAPI, AsyncAPI и Go)
 
-Контракт API описывается в **TypeSpec** (`typespec/`) и меняется только там. `make api` генерирует из него два OpenAPI-контракта и Go-код: `api/openapi-apiserver.yaml` → `internal/api/gen/apiserver/`, `api/openapi-scheduler.yaml` → `internal/api/gen/scheduler/`. Сгенерированный код не редактируется руками.
+Контракт HTTP API описывается в `typespec/main.tsp`, контракт WebSocket API — в `typespec/asyncapi/main.tsp`. Вносите правки в TypeSpec и запускайте `make spec-gen`, чтобы обновить три OpenAPI-спецификации и `api/asyncapi-apiserver.yaml`. Для совместимости с парсерами `make spec-gen` публикует WebSocket-контракт в формате AsyncAPI 3.0.0. Он доступен в разделе [WebSocket на странице документации](http://apiserver.local/docs#websocket) и по адресу [`/asyncapi-apiserver.yaml`](http://apiserver.local/asyncapi-apiserver.yaml).
+
+`make api` также генерирует Go-код из OpenAPI-спецификаций в `internal/api/gen/`.
 
 ## Жизненный цикл запуска pipeline
 
@@ -202,7 +204,7 @@ sequenceDiagram
     Sched->>DB: привязать имя workflow к run'у
 
     ARGO->>ARGO: топологическая сортировка, параллельный запуск
-    ARGO->>S3: поды: чтение кода и входов, запись выходов; логи подов
+    ARGO->>S3: поды: чтение кода и входов, запись выходов, логи подов
 
     ARGO-->>Sched: HTTP-колбэк: статус узла / run'а (lifecycle hooks)
     Sched->>DB: обновить статус

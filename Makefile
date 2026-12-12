@@ -1,8 +1,9 @@
 .PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load helm-install test lint db-reset
 
 spec-gen:
-	npm --prefix typespec install
+	npm --prefix typespec ci
 	npx --prefix ./typespec --no-install tsp compile ./typespec
+	npx --prefix ./typespec --no-install tsp compile ./typespec/asyncapi
 
 api-gen:
 	mkdir -p internal/api/gen/apiserver internal/api/gen/scheduler internal/api/gen/nodeserver
