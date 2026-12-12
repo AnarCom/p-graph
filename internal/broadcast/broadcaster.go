@@ -1,4 +1,4 @@
-package statusSvc
+package broadcast
 
 import (
 	"log/slog"
@@ -7,22 +7,22 @@ import (
 	"github.com/google/uuid"
 )
 
-type Broadcaster struct {
+type Broadcaster[T any] struct {
 	mu   sync.RWMutex
-	subs map[uuid.UUID][]chan RunState
+	subs map[uuid.UUID][]chan T
 }
 
-func NewBroadcaster() *Broadcaster {
-	return &Broadcaster{subs: map[uuid.UUID][]chan RunState{}}
+func New[T any]() *Broadcaster[T] {
+	return &Broadcaster[T]{subs: map[uuid.UUID][]chan T{}}
 }
 
-func (b *Broadcaster) Subscribe(runID uuid.UUID, ch chan RunState) {
+func (b *Broadcaster[T]) Subscribe(runID uuid.UUID, ch chan T) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.subs[runID] = append(b.subs[runID], ch)
 }
 
-func (b *Broadcaster) Unsubscribe(runID uuid.UUID, ch chan RunState) {
+func (b *Broadcaster[T]) Unsubscribe(runID uuid.UUID, ch chan T) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -40,7 +40,7 @@ func (b *Broadcaster) Unsubscribe(runID uuid.UUID, ch chan RunState) {
 	b.subs[runID] = subs
 }
 
-func (b *Broadcaster) Publish(runID uuid.UUID, state RunState) {
+func (b *Broadcaster[T]) Publish(runID uuid.UUID, state T) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 
@@ -48,7 +48,7 @@ func (b *Broadcaster) Publish(runID uuid.UUID, state RunState) {
 		select {
 		case ch <- state:
 		default:
-			slog.Warn("status broadcaster: dropping frame for slow subscriber", "run_id", runID)
+			slog.Warn("broadcaster: dropping frame for slow subscriber", "run_id", runID)
 		}
 	}
 }

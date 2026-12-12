@@ -6,4 +6,4 @@ if [ -n "${1:-}" ]; then
   python -m pip install --no-cache-dir -r /requirements.txt
 fi
 
-exec python /code.py
+exec python /line_tracer.py

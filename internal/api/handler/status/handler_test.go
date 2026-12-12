@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AnarCom/p-graph/internal/broadcast"
 	"github.com/AnarCom/p-graph/internal/model"
 	statusSvc "github.com/AnarCom/p-graph/internal/service/status"
+	"github.com/AnarCom/p-graph/internal/storage/inmemory"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"github.com/gorilla/websocket"
@@ -44,11 +46,11 @@ type wsMessage struct {
 	} `json:"nodes"`
 }
 
-func newTestHandler(t *testing.T, store *fakeRunStore) (*httptest.Server, *statusSvc.View, *statusSvc.Broadcaster) {
+func newTestHandler(t *testing.T, store *fakeRunStore) (*httptest.Server, *inmemory.Repository[uuid.UUID, statusSvc.RunState, statusSvc.StatusUpdate], *broadcast.Broadcaster[statusSvc.RunState]) {
 	t.Helper()
-	view := statusSvc.NewView()
-	broadcaster := statusSvc.NewBroadcaster()
-	service := statusSvc.NewStatusService(store, &fakeTransactor{}, view, broadcaster)
+	repository := inmemory.New[uuid.UUID, statusSvc.RunState, statusSvc.StatusUpdate]()
+	broadcaster := broadcast.New[statusSvc.RunState]()
+	service := statusSvc.NewStatusService(store, &fakeTransactor{}, repository, broadcaster)
 	handler := NewStatusHandler(service, WebSocketConfig{
 		WriteWait:        time.Second,
 		PongWait:         time.Second,
@@ -61,7 +63,7 @@ func newTestHandler(t *testing.T, store *fakeRunStore) (*httptest.Server, *statu
 	router.HandleFunc("/runs/{runId}/status", handler.GetRunStatus).Methods(http.MethodGet)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
-	return server, view, broadcaster
+	return server, repository, broadcaster
 }
 
 func dialStatusWS(t *testing.T, server *httptest.Server, runID uuid.UUID) *websocket.Conn {
@@ -95,10 +97,17 @@ func readMessage(t *testing.T, conn *websocket.Conn) wsMessage {
 	return message
 }
 
+func storeTestSnapshot(t *testing.T, v *inmemory.Repository[uuid.UUID, statusSvc.RunState, statusSvc.StatusUpdate], snapshot model.RunSnapshot) {
+	t.Helper()
+	if _, _, err := v.LoadOrStore(t.Context(), snapshot.RunID, statusSvc.NewRunState(snapshot)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestInitialSnapshotFromMemory(t *testing.T) {
 	runID := uuid.New()
-	server, view, _ := newTestHandler(t, &fakeRunStore{})
-	view.PutSnapshot(model.RunSnapshot{
+	server, repository, _ := newTestHandler(t, &fakeRunStore{})
+	storeTestSnapshot(t, repository, model.RunSnapshot{
 		RunID:     runID,
 		Status:    model.RunStatusRunning,
 		UpdatedAt: time.Unix(100, 0),
@@ -149,7 +158,7 @@ func TestSecondConnectionHitsMemory(t *testing.T) {
 			UpdatedAt: time.Unix(100, 0),
 		},
 	}
-	server, view, _ := newTestHandler(t, store)
+	server, repository, _ := newTestHandler(t, store)
 
 	first := dialStatusWS(t, server, runID)
 	readMessage(t, first)
@@ -163,8 +172,8 @@ func TestSecondConnectionHitsMemory(t *testing.T) {
 	if store.calls != 1 {
 		t.Fatalf("hydrate calls = %d, want 1 (second connection served from memory)", store.calls)
 	}
-	if _, ok := view.Get(runID); !ok {
-		t.Fatal("run must stay in view after hydration")
+	if _, found, err := repository.Get(t.Context(), runID); err != nil || !found {
+		t.Fatalf("Get after hydration: found = %v, error = %v", found, err)
 	}
 }
 
@@ -181,8 +190,8 @@ func TestRunNotFoundSendsErrorFrame(t *testing.T) {
 
 func TestClosesAfterRunAndNodesFinish(t *testing.T) {
 	runID := uuid.New()
-	server, view, broadcaster := newTestHandler(t, &fakeRunStore{})
-	view.PutSnapshot(model.RunSnapshot{
+	server, repository, broadcaster := newTestHandler(t, &fakeRunStore{})
+	storeTestSnapshot(t, repository, model.RunSnapshot{
 		RunID:     runID,
 		Status:    model.RunStatusRunning,
 		UpdatedAt: time.Unix(100, 0),
@@ -194,28 +203,31 @@ func TestClosesAfterRunAndNodesFinish(t *testing.T) {
 	conn := dialStatusWS(t, server, runID)
 	readMessage(t, conn)
 
-	if _, applied := view.Apply(runID.String(), model.StatusEvent{
+	run, applied, err := repository.Apply(t.Context(), runID, statusSvc.StatusUpdate{Event: model.StatusEvent{
 		Status:    model.RunStatusSucceeded,
 		UpdatedAt: time.Unix(200, 0),
-	}); !applied {
-		t.Fatal("event must be applied")
+	}})
+	if err != nil || !applied {
+		t.Fatalf("Apply: applied = %v, error = %v", applied, err)
 	}
-	state, _ := view.Get(runID)
-	broadcaster.Publish(runID, state)
+	broadcaster.Publish(runID, run)
 
 	message := readMessage(t, conn)
 	if message.Status != "Succeeded" || len(message.Nodes) != 1 || message.Nodes[0].Status != "Running" {
 		t.Fatalf("run completion frame = %+v", message)
 	}
 
-	if _, applied := view.Apply(runID.String()+":prepare", model.StatusEvent{
-		Status:    model.RunStatusSucceeded,
-		UpdatedAt: time.Unix(300, 0),
-	}); !applied {
-		t.Fatal("node status event must be applied")
+	run, applied, err = repository.Apply(t.Context(), runID, statusSvc.StatusUpdate{
+		NodeID: "prepare",
+		Event: model.StatusEvent{
+			Status:    model.RunStatusSucceeded,
+			UpdatedAt: time.Unix(300, 0),
+		},
+	})
+	if err != nil || !applied {
+		t.Fatalf("Apply: applied = %v, error = %v", applied, err)
 	}
-	state, _ = view.Get(runID)
-	broadcaster.Publish(runID, state)
+	broadcaster.Publish(runID, run)
 
 	message = readMessage(t, conn)
 	if message.Status != "Succeeded" || len(message.Nodes) != 1 || message.Nodes[0].Status != "Succeeded" {
@@ -254,9 +266,9 @@ func TestClosesAfterInitialTerminalSnapshot(t *testing.T) {
 
 func TestAutoCloseAfterLifetime(t *testing.T) {
 	runID := uuid.New()
-	view := statusSvc.NewView()
-	broadcaster := statusSvc.NewBroadcaster()
-	service := statusSvc.NewStatusService(&fakeRunStore{}, &fakeTransactor{}, view, broadcaster)
+	repository := inmemory.New[uuid.UUID, statusSvc.RunState, statusSvc.StatusUpdate]()
+	broadcaster := broadcast.New[statusSvc.RunState]()
+	service := statusSvc.NewStatusService(&fakeRunStore{}, &fakeTransactor{}, repository, broadcaster)
 	handler := NewStatusHandler(service, WebSocketConfig{
 		WriteWait:        time.Second,
 		PongWait:         time.Second,
@@ -264,7 +276,7 @@ func TestAutoCloseAfterLifetime(t *testing.T) {
 		CloseGracePeriod: time.Second,
 		MaxConnection:    100 * time.Millisecond,
 	})
-	view.PutSnapshot(model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
+	storeTestSnapshot(t, repository, model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
 
 	router := mux.NewRouter()
 	router.HandleFunc("/runs/{runId}/status", handler.GetRunStatus).Methods(http.MethodGet)

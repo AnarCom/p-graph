@@ -1,4 +1,4 @@
-package statusSvc
+package broadcast
 
 import (
 	"testing"
@@ -7,44 +7,52 @@ import (
 	"github.com/google/uuid"
 )
 
-func receiveState(t *testing.T, ch chan RunState) RunState {
+type frame struct {
+	Value int
+}
+
+func newTestBroadcaster() *Broadcaster[frame] {
+	return New[frame]()
+}
+
+func receive(t *testing.T, ch chan frame) frame {
 	t.Helper()
 	select {
-	case state := <-ch:
-		return state
+	case value := <-ch:
+		return value
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for frame")
-		return RunState{}
+		return frame{}
 	}
 }
 
 func TestPublishDeliversToSubscribers(t *testing.T) {
 	runID := uuid.New()
-	b := NewBroadcaster()
-	first := make(chan RunState, 16)
-	second := make(chan RunState, 16)
+	b := newTestBroadcaster()
+	first := make(chan frame, 16)
+	second := make(chan frame, 16)
 	b.Subscribe(runID, first)
 	b.Subscribe(runID, second)
 
-	state := RunState{Status: NewState("Running"), UpdatedAt: time.Unix(100, 0)}
+	state := frame{Value: 42}
 	b.Publish(runID, state)
 
-	if got := receiveState(t, first); got.Status != state.Status {
-		t.Fatalf("first subscriber status = %q", got.Status)
+	if got := receive(t, first); got.Value != state.Value {
+		t.Fatalf("first subscriber value = %d", got.Value)
 	}
-	if got := receiveState(t, second); got.Status != state.Status {
-		t.Fatalf("second subscriber status = %q", got.Status)
+	if got := receive(t, second); got.Value != state.Value {
+		t.Fatalf("second subscriber value = %d", got.Value)
 	}
 }
 
 func TestUnsubscribeStopsDelivery(t *testing.T) {
 	runID := uuid.New()
-	b := NewBroadcaster()
-	ch := make(chan RunState, 16)
+	b := newTestBroadcaster()
+	ch := make(chan frame, 16)
 	b.Subscribe(runID, ch)
 	b.Unsubscribe(runID, ch)
 
-	b.Publish(runID, RunState{})
+	b.Publish(runID, frame{})
 
 	select {
 	case state := <-ch:
@@ -55,47 +63,47 @@ func TestUnsubscribeStopsDelivery(t *testing.T) {
 
 func TestUnsubscribeKeepsOtherSubscribers(t *testing.T) {
 	runID := uuid.New()
-	b := NewBroadcaster()
-	first := make(chan RunState, 16)
-	second := make(chan RunState, 16)
+	b := newTestBroadcaster()
+	first := make(chan frame, 16)
+	second := make(chan frame, 16)
 	b.Subscribe(runID, first)
 	b.Subscribe(runID, second)
 	b.Unsubscribe(runID, first)
 
-	b.Publish(runID, RunState{})
+	b.Publish(runID, frame{})
 
 	select {
 	case state := <-first:
 		t.Fatalf("unsubscribed channel must not receive frames, got %+v", state)
 	default:
 	}
-	receiveState(t, second)
+	receive(t, second)
 }
 
 func TestPublishDropsOnFullBuffer(t *testing.T) {
 	runID := uuid.New()
-	b := NewBroadcaster()
-	ch := make(chan RunState, 1)
+	b := newTestBroadcaster()
+	ch := make(chan frame, 1)
 	b.Subscribe(runID, ch)
 
-	b.Publish(runID, RunState{})
-	b.Publish(runID, RunState{})
+	b.Publish(runID, frame{})
+	b.Publish(runID, frame{})
 
 	if len(ch) != 1 {
 		t.Fatalf("channel length = %d, want 1 (second frame dropped)", len(ch))
 	}
 }
 
-func TestPublishIgnoresOtherRuns(t *testing.T) {
-	b := NewBroadcaster()
-	ch := make(chan RunState, 16)
+func TestPublishIgnoresOtherKeys(t *testing.T) {
+	b := newTestBroadcaster()
+	ch := make(chan frame, 16)
 	b.Subscribe(uuid.New(), ch)
 
-	b.Publish(uuid.New(), RunState{})
+	b.Publish(uuid.New(), frame{})
 
 	select {
 	case state := <-ch:
-		t.Fatalf("channel must not receive frames for other runs, got %+v", state)
+		t.Fatalf("channel must not receive frames for other keys, got %+v", state)
 	default:
 	}
 }

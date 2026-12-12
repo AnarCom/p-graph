@@ -5,20 +5,27 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/google/uuid"
+
 	gen "github.com/AnarCom/p-graph/internal/api/gen/scheduler"
 	"github.com/AnarCom/p-graph/internal/model"
 	"github.com/AnarCom/p-graph/internal/service/statusupdate"
 	"github.com/AnarCom/p-graph/internal/storage"
 )
 
+type LinePublisher interface {
+	PublishNodeLine(ctx context.Context, runID, nodeID string, line int32) error
+}
+
 type SchedulerHandler struct {
 	writer     *statusupdate.StatusUpdateService
 	registry   RunnerRegistry
 	registryTx RegistryTransactor
+	lines      LinePublisher
 }
 
-func NewSchedulerHandler(writer *statusupdate.StatusUpdateService, registry RunnerRegistry, tx RegistryTransactor) *SchedulerHandler {
-	return &SchedulerHandler{writer: writer, registry: registry, registryTx: tx}
+func NewSchedulerHandler(writer *statusupdate.StatusUpdateService, registry RunnerRegistry, tx RegistryTransactor, lines LinePublisher) *SchedulerHandler {
+	return &SchedulerHandler{writer: writer, registry: registry, registryTx: tx, lines: lines}
 }
 
 func (h *SchedulerHandler) UpdateRunStatus(ctx context.Context, request gen.UpdateRunStatusRequestObject) (gen.UpdateRunStatusResponseObject, error) {
@@ -53,6 +60,23 @@ func (h *SchedulerHandler) UpdateNodeStatus(ctx context.Context, request gen.Upd
 		}
 	}
 	return gen.UpdateNodeStatus200JSONResponse{Accepted: accepted}, nil
+}
+
+func (h *SchedulerHandler) UpdateNodeLine(ctx context.Context, request gen.UpdateNodeLineRequestObject) (gen.UpdateNodeLineResponseObject, error) {
+	accepted := request.Body != nil && request.Body.Line > 0
+	if accepted {
+		if _, err := uuid.Parse(request.RunId); err != nil {
+			accepted = false
+		}
+	}
+	if accepted {
+		if err := h.lines.PublishNodeLine(ctx, request.RunId, request.NodeId, request.Body.Line); err != nil {
+			slog.WarnContext(ctx, "scheduler callback: publish node line",
+				"run_id", request.RunId, "node_id", request.NodeId, "error", err)
+			accepted = false
+		}
+	}
+	return gen.UpdateNodeLine200JSONResponse{Accepted: accepted}, nil
 }
 
 func validStatus(status string) bool {

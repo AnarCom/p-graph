@@ -19,6 +19,7 @@ kafka:
   brokers:
     - kafka-service.pgraph.svc:9092
   topic: run-status
+  line_topic: node-line
 logging:
   log_level: info
   log_format: text

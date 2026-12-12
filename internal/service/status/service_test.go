@@ -7,7 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/AnarCom/p-graph/internal/broadcast"
 	"github.com/AnarCom/p-graph/internal/model"
+	"github.com/AnarCom/p-graph/internal/storage/inmemory"
 )
 
 type fakeRunStore struct {
@@ -27,10 +29,10 @@ func (t *fakeTransactor) Do(ctx context.Context, fn func(ctx context.Context) er
 	return fn(ctx)
 }
 
-func newTestService(store *fakeRunStore) (*StatusService, *View, *Broadcaster) {
-	view := NewView()
-	broadcaster := NewBroadcaster()
-	return NewStatusService(store, &fakeTransactor{}, view, broadcaster), view, broadcaster
+func newTestService(store *fakeRunStore) (*StatusService, *inmemory.Repository[uuid.UUID, RunState, StatusUpdate], *broadcast.Broadcaster[RunState]) {
+	repository := inmemory.New[uuid.UUID, RunState, StatusUpdate]()
+	broadcaster := broadcast.New[RunState]()
+	return NewStatusService(store, &fakeTransactor{}, repository, broadcaster), repository, broadcaster
 }
 
 func receiveEvent(t *testing.T, events <-chan StreamEvent) StreamEvent {
@@ -49,8 +51,8 @@ func receiveEvent(t *testing.T, events <-chan StreamEvent) StreamEvent {
 
 func TestStreamSendsInitialFromMemory(t *testing.T) {
 	runID := uuid.New()
-	service, view, _ := newTestService(&fakeRunStore{})
-	view.PutSnapshot(model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
+	service, repository, _ := newTestService(&fakeRunStore{})
+	storeTestSnapshot(t, repository, model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
 
 	events := service.Stream(context.Background(), runID)
 
@@ -95,20 +97,20 @@ func TestStreamReportsRunNotFound(t *testing.T) {
 
 func TestStreamPumpsEvents(t *testing.T) {
 	runID := uuid.New()
-	service, view, broadcaster := newTestService(&fakeRunStore{})
-	view.PutSnapshot(model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
+	service, repository, broadcaster := newTestService(&fakeRunStore{})
+	storeTestSnapshot(t, repository, model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
 
 	events := service.Stream(context.Background(), runID)
 	receiveEvent(t, events)
 
-	if _, applied := view.Apply(runID.String(), model.StatusEvent{
+	run, applied, err := repository.Apply(t.Context(), runID, StatusUpdate{Event: model.StatusEvent{
 		Status:    model.RunStatusSucceeded,
 		UpdatedAt: time.Unix(200, 0),
-	}); !applied {
-		t.Fatal("event must be applied")
+	}})
+	if err != nil || !applied {
+		t.Fatalf("Apply: applied = %v, error = %v", applied, err)
 	}
-	state, _ := view.Get(runID)
-	broadcaster.Publish(runID, state)
+	broadcaster.Publish(runID, run)
 
 	event := receiveEvent(t, events)
 	if event.State.Status.RunStatus() != model.RunStatusSucceeded {
@@ -118,8 +120,8 @@ func TestStreamPumpsEvents(t *testing.T) {
 
 func TestStreamClosesOnContextCancel(t *testing.T) {
 	runID := uuid.New()
-	service, view, _ := newTestService(&fakeRunStore{})
-	view.PutSnapshot(model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
+	service, repository, _ := newTestService(&fakeRunStore{})
+	storeTestSnapshot(t, repository, model.RunSnapshot{RunID: runID, Status: model.RunStatusRunning, UpdatedAt: time.Unix(100, 0)})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	events := service.Stream(ctx, runID)

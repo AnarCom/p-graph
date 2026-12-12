@@ -1,21 +1,23 @@
-package kafka
+package run
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
 	kafkago "github.com/segmentio/kafka-go"
 
+	"github.com/AnarCom/p-graph/internal/kafka"
 	"github.com/AnarCom/p-graph/internal/model"
 	statusSvc "github.com/AnarCom/p-graph/internal/service/status"
+	"github.com/AnarCom/p-graph/internal/storage"
 )
 
-type StatusView interface {
-	Apply(key string, event model.StatusEvent) (uuid.UUID, bool)
-	Get(runID uuid.UUID) (statusSvc.RunState, bool)
+type RunStateRepository interface {
+	Apply(ctx context.Context, runID uuid.UUID, update statusSvc.StatusUpdate) (statusSvc.RunState, bool, error)
 }
 
 type StatusBroadcaster interface {
@@ -23,13 +25,20 @@ type StatusBroadcaster interface {
 }
 
 type Consumer struct {
-	reader      *kafkago.Reader
-	view        StatusView
-	broadcaster StatusBroadcaster
-	logger      *slog.Logger
+	reader            *kafkago.Reader
+	repository        RunStateRepository
+	broadcaster       StatusBroadcaster
+	logger            *slog.Logger
+	updateMaxAttempts int
 }
 
-func NewConsumer(brokers []string, topic, groupID string, view StatusView, broadcaster StatusBroadcaster) *Consumer {
+func NewConsumer(
+	brokers []string,
+	topic, groupID string,
+	updateMaxAttempts int,
+	repository RunStateRepository,
+	broadcaster StatusBroadcaster,
+) *Consumer {
 	groupID += "-" + uuid.NewString()
 	logger := slog.With("component", "kafka_consumer", "topic", topic, "group_id", groupID)
 	return &Consumer{
@@ -39,9 +48,10 @@ func NewConsumer(brokers []string, topic, groupID string, view StatusView, broad
 			Topic:       topic,
 			StartOffset: kafkago.LastOffset,
 		}),
-		view:        view,
-		broadcaster: broadcaster,
-		logger:      logger,
+		repository:        repository,
+		broadcaster:       broadcaster,
+		logger:            logger,
+		updateMaxAttempts: updateMaxAttempts,
 	}
 }
 
@@ -66,15 +76,21 @@ func (c *Consumer) Run(ctx context.Context) {
 		var event model.StatusEvent
 		if err := json.Unmarshal(message.Value, &event); err != nil {
 			logger.ErrorContext(ctx, "kafka status event decode failed", "error", err)
-		} else {
-			runID, applied := c.view.Apply(key, event)
-			if applied {
-				if state, ok := c.view.Get(runID); ok {
+		} else if runID, nodeID, err := kafka.ParseKey(key); err == nil {
+			if !kafka.RetryRepositoryUpdate(ctx, logger, c.updateMaxAttempts, func() error {
+				state, applied, err := c.repository.Apply(ctx, runID, statusSvc.StatusUpdate{NodeID: nodeID, Event: event})
+				if err != nil && !errors.Is(err, storage.ErrNotFound) {
+					return err
+				}
+				if applied {
 					c.broadcaster.Publish(runID, state)
 				}
+				logger.InfoContext(ctx, "kafka status event consumed",
+					"status", event.Status, "updated_at", event.UpdatedAt, "applied", applied)
+				return nil
+			}) {
+				return
 			}
-			logger.InfoContext(ctx, "kafka status event consumed",
-				"status", event.Status, "updated_at", event.UpdatedAt, "applied", applied)
 		}
 
 		if err := c.reader.CommitMessages(ctx, message); err != nil && ctx.Err() == nil {

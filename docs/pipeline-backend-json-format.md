@@ -78,8 +78,7 @@ HTTP API из main: каталог, чтение/сохранение/сброс
       ],
       "implementation": {
         "language": "python",
-        "entrypoint": "run",
-        "code": "def run(inputs):\n    # Runner передаст artifact.file как локальный путь\n    with open(inputs[\"file\"], encoding=\"utf-8\") as source:\n        text = source.read()\n    print(f\"Прочитано символов: {len(text)}\")\n    return {\"text\": text}\n",
+        "code": "from pathlib import Path\n\ntext = Path(\"/inputs/file\").read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\nPath(\"/outputs/text\").write_text(text, encoding=\"utf-8\")\n",
         "pythonVersion": "3.12",
         "requirements": []
       },
@@ -306,8 +305,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
 ```json
 {
   "language": "python",
-  "entrypoint": "run",
-  "code": "def run(inputs):\n    print(inputs[\"text\"])\n    return {\"result\": inputs[\"text\"]}\n",
+  "code": "from pathlib import Path\n\ntext = Path(\"/inputs/text\").read_text(encoding=\"utf-8\")\nprint(text)\nPath(\"/outputs/result\").write_text(text, encoding=\"utf-8\")\n",
   "pythonVersion": "3.12",
   "requirements": []
 }
@@ -318,8 +316,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
 | Поле implementation | Обязательное | Семантика |
 | --- | --- | --- |
 | `language` | да | `python` |
-| `entrypoint` | да | `run` |
-| `code` | да | Исходный Python-код с функцией run(inputs) |
+| `code` | да | Исходный код Python-скрипта |
 | `pythonVersion` | нет | Запрашиваемая версия `3.x` или `3.x.y`; при отсутствии — `3.12` |
 | `requirements` | нет | Массив прямых зависимостей; при отсутствии — пустой массив |
 
@@ -328,10 +325,9 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
 ```json
 {
   "language": "python",
-  "entrypoint": "run",
   "pythonVersion": "3.13",
   "requirements": ["requests==2.32.5"],
-  "code": "import requests\n\ndef run(inputs):\n    return {\"result\": requests.__version__}\n"
+  "code": "from pathlib import Path\n\nimport requests\n\nPath(\"/outputs/result\").write_text(requests.__version__, encoding=\"utf-8\")\n"
 }
 ```
 
@@ -381,17 +377,13 @@ schemaVersion/nodeCatalogVersion/typeVersion для этого расширен�
 
 ### Вызов Python-кода
 
-`run(inputs)` принимает словарь по именам входов и возвращает словарь по
-именам объявленных выходов. Ключи возвращаемого словаря должны соответствовать
-объявленным выходам, а значения — их типам. Возврат и Python-синтаксис должен
-проверять runner; frontend проверяет только наличие непустого кода и структуру
-описания. Переименование порта не переписывает пользовательский Python-код.
+Сервер исполняет `code.py` целиком. Runner подготавливает входы в
+`/inputs/<имя порта>`, а скрипт читает их и записывает результаты в
+`/outputs/<имя порта>`. Пути доступны внутри контейнера во время запуска.
+При переименовании порта обновите его имя в скрипте.
 
-Будущий runner материализует `artifact.file` в локальный путь в контейнере
-кубика до вызова функции. Этот путь существует только во время запуска.
-`print()` попадает в stdout; исключения и stderr — в логи попытки, статус
-операции становится Failed. Код не исполняется в браузере. Настройки окружения описаны выше;
-подготовка образа, установка зависимостей и изоляция исполнения остаются задачами backend.
+Вывод `print()` и ошибки доступны в логах попытки. За подготовку образа,
+установку зависимостей и изоляцию исполнения отвечает backend.
 
 ### Return
 

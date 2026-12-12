@@ -18,13 +18,13 @@ type RunStore interface {
 	GetSnapshot(ctx context.Context, runID uuid.UUID) (model.RunSnapshot, bool, error)
 }
 
-type Transactor interface {
-	Do(ctx context.Context, fn func(ctx context.Context) error) error
+type RunStateRepository interface {
+	Get(ctx context.Context, runID uuid.UUID) (RunState, bool, error)
+	LoadOrStore(ctx context.Context, runID uuid.UUID, state RunState) (RunState, bool, error)
 }
 
-type RunView interface {
-	Get(runID uuid.UUID) (RunState, bool)
-	PutSnapshot(snapshot model.RunSnapshot) RunState
+type Transactor interface {
+	Do(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
 type RunBroadcaster interface {
@@ -35,12 +35,12 @@ type RunBroadcaster interface {
 type StatusService struct {
 	runs        RunStore
 	tx          Transactor
-	view        RunView
+	repository  RunStateRepository
 	broadcaster RunBroadcaster
 }
 
-func NewStatusService(runs RunStore, tx Transactor, view RunView, broadcaster RunBroadcaster) *StatusService {
-	return &StatusService{runs: runs, tx: tx, view: view, broadcaster: broadcaster}
+func NewStatusService(runs RunStore, tx Transactor, repository RunStateRepository, broadcaster RunBroadcaster) *StatusService {
+	return &StatusService{runs: runs, tx: tx, repository: repository, broadcaster: broadcaster}
 }
 
 type StreamEvent struct {
@@ -101,8 +101,12 @@ func (s *StatusService) Stream(ctx context.Context, runID uuid.UUID) <-chan Stre
 }
 
 func (s *StatusService) EnsureRun(ctx context.Context, runID uuid.UUID) (RunState, bool, error) {
-	if state, ok := s.view.Get(runID); ok {
-		return state, true, nil
+	run, ok, err := s.repository.Get(ctx, runID)
+	if err != nil {
+		return RunState{}, false, err
+	}
+	if ok {
+		return run, true, nil
 	}
 	snapshot, err := s.getRunSnapshot(ctx, runID)
 	if err != nil {
@@ -111,7 +115,8 @@ func (s *StatusService) EnsureRun(ctx context.Context, runID uuid.UUID) (RunStat
 		}
 		return RunState{}, false, err
 	}
-	return s.view.PutSnapshot(snapshot), true, nil
+	run, _, err = s.repository.LoadOrStore(ctx, runID, NewRunState(snapshot))
+	return run, err == nil, err
 }
 
 func (s *StatusService) getRunSnapshot(ctx context.Context, runID uuid.UUID) (model.RunSnapshot, error) {

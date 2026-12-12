@@ -62,7 +62,7 @@ func TestRejectedStatusCallbacksDistinguishCancellationFromMissingRows(t *testin
 			service := statusupdate.NewStatusUpdateService(
 				runStorage.NewRunPostgresStorage(), operationStorage.NewOperationPostgresStorage(), tx, nil,
 			)
-			handler := NewSchedulerHandler(service, nil, tx)
+			handler := NewSchedulerHandler(service, nil, tx, nil)
 			runID := uuid.NewString()
 			body := &gen.CallbackStatusRequest{Status: gen.Failed}
 

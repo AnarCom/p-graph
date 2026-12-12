@@ -34,6 +34,18 @@ namespace scheduler {
     @body request: CallbackStatusRequest;
   ): CallbackResponse;
 
+  /** Текущая исполняемая строка кода узла (трейсер python-раннера). */
+  @operationId("updateNodeLine")
+  @summary("Текущая строка узла")
+  @tag("Internal callbacks")
+  @route("/internal/runs/{runId}/nodes/{nodeId}/line")
+  @post
+  op updateNodeLine(
+    @path runId: string;
+    @path nodeId: string;
+    @body request: NodeLineRequest;
+  ): CallbackResponse;
+
   @operationId("registerRunner")
   @summary("Зарегистрировать runner")
   @tag("Internal callbacks")

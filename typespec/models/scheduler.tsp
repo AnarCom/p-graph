@@ -18,6 +18,10 @@ namespace scheduler {
     accepted: boolean;
   }
 
+  model NodeLineRequest {
+    line: int32;
+  }
+
   model RunnerRegistration {
     runId: string;
     nodeId: string;

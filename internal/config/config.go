@@ -30,17 +30,19 @@ type WorkerConfig struct {
 }
 
 type WebSocketConfig struct {
-	WriteWaitSeconds          int `mapstructure:"write_wait_seconds"`
-	PongWaitSeconds           int `mapstructure:"pong_wait_seconds"`
-	PingPeriodSeconds         int `mapstructure:"ping_period_seconds"`
-	CloseGracePeriodSeconds   int `mapstructure:"close_grace_period_seconds"`
-	MaxConnectionSeconds      int `mapstructure:"max_connection_seconds"`
+	WriteWaitSeconds        int `mapstructure:"write_wait_seconds"`
+	PongWaitSeconds         int `mapstructure:"pong_wait_seconds"`
+	PingPeriodSeconds       int `mapstructure:"ping_period_seconds"`
+	CloseGracePeriodSeconds int `mapstructure:"close_grace_period_seconds"`
+	MaxConnectionSeconds    int `mapstructure:"max_connection_seconds"`
 }
 
 type KafkaConfig struct {
-	Brokers       []string `mapstructure:"brokers"`
-	Topic         string   `mapstructure:"topic"`
-	ConsumerGroup string   `mapstructure:"consumer_group"`
+	Brokers                     []string `mapstructure:"brokers"`
+	Topic                       string   `mapstructure:"topic"`
+	LineTopic                   string   `mapstructure:"line_topic"`
+	ConsumerGroup               string   `mapstructure:"consumer_group"`
+	RepositoryUpdateMaxAttempts int      `mapstructure:"repository_update_max_attempts"`
 }
 
 type LoggingConfig struct {
@@ -62,6 +64,7 @@ type Config struct {
 
 func Load() (*Config, error) {
 	v := viper.New()
+	v.SetDefault("kafka.repository_update_max_attempts", 3)
 
 	path := os.Getenv("CONFIG_PATH")
 
@@ -75,6 +78,9 @@ func Load() (*Config, error) {
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
 		return nil, err
+	}
+	if cfg.Kafka.RepositoryUpdateMaxAttempts < 1 {
+		return nil, fmt.Errorf("kafka.repository_update_max_attempts must be greater than zero")
 	}
 
 	return &cfg, nil

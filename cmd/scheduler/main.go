@@ -13,6 +13,8 @@ import (
 	runnerClient "github.com/AnarCom/p-graph/internal/client/runner"
 	"github.com/AnarCom/p-graph/internal/config"
 	"github.com/AnarCom/p-graph/internal/kafka"
+	linesKafka "github.com/AnarCom/p-graph/internal/kafka/lines"
+	runKafka "github.com/AnarCom/p-graph/internal/kafka/run"
 	"github.com/AnarCom/p-graph/internal/logging"
 	"github.com/AnarCom/p-graph/internal/middleware"
 	"github.com/AnarCom/p-graph/internal/service/statusupdate"
@@ -24,11 +26,12 @@ import (
 	cancellationWorker "github.com/AnarCom/p-graph/internal/worker/cancellation"
 	runsWorker "github.com/AnarCom/p-graph/internal/worker/runs"
 	"github.com/gorilla/mux"
+	kafkago "github.com/segmentio/kafka-go"
 )
 
-func ensureTopic(ctx context.Context, brokers []string, topic string) {
+func ensureTopic(ctx context.Context, brokers []string, topic string, cfgs ...kafkago.ConfigEntry) {
 	for {
-		if err := kafka.EnsureTopic(ctx, brokers, topic); err == nil {
+		if err := kafka.EnsureTopic(ctx, brokers, topic, cfgs...); err == nil {
 			return
 		} else {
 			slog.Warn("kafka ensure topic", "error", err)
@@ -63,13 +66,22 @@ func main() {
 	runs := runStorage.NewRunPostgresStorage()
 	operations := operationStorage.NewOperationPostgresStorage()
 	tx := storage.NewTransactor(pool)
-	producer := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
+	producer := runKafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
 	defer func() {
 		if err := producer.Close(); err != nil {
 			slog.Warn("kafka producer close", "error", err)
 		}
 	}()
 	go ensureTopic(ctx, cfg.Kafka.Brokers, cfg.Kafka.Topic)
+	lineProducer := linesKafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.LineTopic)
+	defer func() {
+		if err := lineProducer.Close(); err != nil {
+			slog.Warn("kafka line producer close", "error", err)
+		}
+	}()
+	go ensureTopic(ctx, cfg.Kafka.Brokers, cfg.Kafka.LineTopic,
+		kafkago.ConfigEntry{ConfigName: "cleanup.policy", ConfigValue: "delete"},
+		kafkago.ConfigEntry{ConfigName: "retention.ms", ConfigValue: "3600000"})
 	statusUpdateService := statusupdate.NewStatusUpdateService(runs, operations, tx, producer)
 
 	sources := runsWorker.S3Sources{
@@ -92,7 +104,7 @@ func main() {
 
 	root := mux.NewRouter()
 	root.Use(middleware.Logging, middleware.CORS)
-	apiHandler := schedulerHandler.NewSchedulerHandler(statusUpdateService, operations, tx)
+	apiHandler := schedulerHandler.NewSchedulerHandler(statusUpdateService, operations, tx, lineProducer)
 	root.PathPrefix("/").Handler(
 		gen.HandlerFromMux(
 			gen.NewStrictHandler(apiHandler, nil),
