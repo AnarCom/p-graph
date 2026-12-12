@@ -11,22 +11,46 @@ import {
   Typography,
 } from '@mui/material';
 import { basicSetup } from 'codemirror';
-import { EditorView, keymap } from '@codemirror/view';
+import { StateEffect, StateField } from '@codemirror/state';
+import { Decoration, EditorView, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { indentUnit } from '@codemirror/language';
 import { python } from '@codemirror/lang-python';
 import { oneDark } from '@codemirror/theme-one-dark';
+import { useRunLine } from '../runtime/useRunLine';
+
+const setRunningLine = StateEffect.define<number | undefined>();
+const runningLineMarker = Decoration.line({ class: 'cm-runningLine' });
+const runningLineField = StateField.define<number | undefined>({
+  create: () => undefined,
+  update(line, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setRunningLine)) line = effect.value;
+    }
+    return line;
+  },
+  provide: (field) => EditorView.decorations.compute([field, 'doc'], (state) => {
+    const number = state.field(field);
+    if (number === undefined || number > state.doc.lines) return Decoration.none;
+    return Decoration.set(runningLineMarker.range(state.doc.line(number).from));
+  }),
+});
 
 function PythonCodeField({
   code,
   onChange,
+  nodeId,
+  runLinesUrl,
 }: {
   code: string;
   onChange: (code: string) => void;
+  nodeId: string;
+  runLinesUrl?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   const currentOnChange = useRef(onChange);
+  const runningLine = useRunLine(runLinesUrl, nodeId);
   useEffect(() => {
     currentOnChange.current = onChange;
   }, [onChange]);
@@ -39,6 +63,7 @@ function PythonCodeField({
         basicSetup,
         python(),
         oneDark,
+        runningLineField,
         indentUnit.of('    '),
         keymap.of([indentWithTab]),
         EditorView.contentAttributes.of({ 'aria-label': 'Python-код' }),
@@ -48,6 +73,10 @@ function PythonCodeField({
             overflow: 'auto',
             fontFamily: 'monospace',
             fontSize: '14px',
+          },
+          '.cm-line.cm-runningLine': {
+            backgroundColor: 'rgba(74, 222, 128, 0.26)',
+            boxShadow: 'inset 3px 0 #4ade80',
           },
         }),
         EditorView.updateListener.of((update) => {
@@ -72,6 +101,9 @@ function PythonCodeField({
       });
     }
   }, [code]);
+  useEffect(() => {
+    editor.current?.dispatch({ effects: setRunningLine.of(runningLine) });
+  }, [runningLine]);
   return (
     <Box
       ref={container}
@@ -86,13 +118,15 @@ function PythonCodeField({
 }
 
 export function PythonEditor({
-  mode = 'function',
   code,
   onChange,
+  nodeId,
+  runLinesUrl,
 }: {
   code: string;
-  mode?: 'function' | 'script';
   onChange: (code: string) => void;
+  nodeId: string;
+  runLinesUrl?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -101,8 +135,7 @@ export function PythonEditor({
         Редактировать Python-код
       </Button>
       <Typography variant="caption" color="text.secondary">
-        Python · {mode === 'script' ? 'скрипт' : 'run(inputs)'} ·{' '}
-        {code.split('\n').length} строк
+        Python · {code.split('\n').length} строк
       </Typography>
       <Dialog
         open={open}
@@ -114,11 +147,17 @@ export function PythonEditor({
         <DialogContent>
           <Stack spacing={2}>
             <Alert severity="info">
-              {mode === 'script'
-                ? 'Скрипт исполняется целиком. Читайте входы из /inputs/<имя порта> и записывайте результаты в /outputs/<имя порта>. print() попадает в логи.'
-                : 'Опишите def run(inputs): входы доступны по имени в словаре inputs. Файл передаётся локальным путём, текст — строкой, JSON и числа — значениями. Верните словарь с именами выходов. Для файлового выхода верните путь к созданному файлу. print() попадает в логи. В HTTP-режиме на каждый вход допускается одна связь.'}
+              Читайте входы из /inputs/&lt;имя порта&gt; и записывайте результаты
+              в /outputs/&lt;имя порта&gt;. Вывод print() попадает в логи.
             </Alert>
-            {open && <PythonCodeField code={code} onChange={onChange} />}
+            {open && (
+              <PythonCodeField
+                code={code}
+                onChange={onChange}
+                nodeId={nodeId}
+                runLinesUrl={runLinesUrl}
+              />
+            )}
             <Typography variant="caption" color="text.secondary">
               Tab — отступ · Shift+Tab — убрать отступ · Ctrl/Cmd+Z — отмена ·
               Esc, затем Tab — выйти из редактора с клавиатуры

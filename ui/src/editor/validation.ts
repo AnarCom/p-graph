@@ -258,13 +258,12 @@ export function validateDefinition(
       );
       if (
         node.implementation?.language !== 'python' ||
-        node.implementation.entrypoint !== 'run' ||
         !node.implementation.code.trim()
       ) {
         issues.push(
           issue(
             'MISSING_PYTHON_CODE',
-            'Добавьте Python-код с функцией run(inputs)',
+            'Добавьте Python-код',
             { kind: 'node', nodeId: node.id },
           ),
         );

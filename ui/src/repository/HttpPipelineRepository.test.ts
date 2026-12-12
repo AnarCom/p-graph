@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, HttpPipelineRepository } from './HttpPipelineRepository';
 import { sampleDraft } from '../mocks/sampleDraft';
 import { backendDefinition } from '../runtime/contract';
-import { pythonContent } from '../runtime/pythonAdapter';
 
 const repository = () =>
   new HttpPipelineRepository({ baseUrl: 'http://example.test/api/v1' });
@@ -38,16 +37,19 @@ describe('HTTP repository', () => {
     expect(contentInit.headers.has('Content-Type')).toBe(false);
     const file = contentInit.body.get('file') as File;
     expect(file.name).toBe('code.py');
+    expect(await file.text()).toBe(
+      draft.definition.nodes[1]!.implementation!.code,
+    );
   });
 
   it('restores pipeline context, Python code, environment and return mappings', async () => {
     const draft = structuredClone(sampleDraft);
-    const code = draft.definition.nodes[1]!;
+    const code = draft.definition.nodes[1]!.implementation!.code;
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) =>
         url.endsWith('/content')
-          ? new Response(pythonContent(code))
+          ? new Response(code)
           : json({
               baseRevision: 4,
               definition: backendDefinition(draft.definition),
@@ -57,13 +59,27 @@ describe('HTTP repository', () => {
     const restored = await repository().getDraft('chosen-pipeline');
     expect(restored.pipelineId).toBe('chosen-pipeline');
     expect(restored.baseRevision).toBe(4);
-    expect(restored.definition.nodes[1]!.implementation?.code).toBe(
-      code.implementation!.code,
-    );
-    expect(restored.definition.nodes[1]!.implementation?.mode).toBe('function');
+    expect(restored.definition.nodes[1]!.implementation?.code).toBe(code);
     expect(restored.definition.nodes[3]!.outputs).toEqual(
       draft.definition.nodes[3]!.outputs,
     );
+  });
+
+  it('loads an existing executable file with a function marker verbatim', async () => {
+    const code = '# pgraph-function-v1:cGFzcw==\nprint("Существующий файл")\n';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/content')
+          ? new Response(code)
+          : json({
+              baseRevision: 4,
+              definition: backendDefinition(sampleDraft.definition),
+            }),
+      ),
+    );
+    const draft = await repository().getDraft(sampleDraft.pipelineId);
+    expect(draft.definition.nodes[1]!.implementation?.code).toBe(code);
   });
 
   it('rejects partial saves and exposes backend validation issues and conflicts', async () => {

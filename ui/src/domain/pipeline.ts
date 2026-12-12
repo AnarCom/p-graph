@@ -134,11 +134,9 @@ export interface ValidationResult {
 
 export interface PythonImplementation {
   language: 'python';
-  entrypoint: 'run';
   code: string;
   pythonVersion?: string;
   requirements?: string[];
-  mode?: 'function' | 'script';
 }
 
 export interface NodeLogs {

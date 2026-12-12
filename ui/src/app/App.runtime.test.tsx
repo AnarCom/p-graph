@@ -124,7 +124,7 @@ function backend(failUpload = false, initialRuns: Run[] = []) {
           : new Response(null, { status: 204 });
       if (path.endsWith('/nodes/python/content'))
         return new Response(
-          'open("/outputs/result", "w").write(open("/inputs/file").read().upper())',
+          'text = open("/inputs/file").read()\nopen("/outputs/result", "w").write(text.upper())',
         );
       if (path.endsWith('/draft/validate'))
         return json({ valid: true, issues: [] });
@@ -342,6 +342,56 @@ describe('HTTP execution UI', () => {
     expect(screen.getByRole('combobox', { name: 'Запуск' })).toHaveTextContent(
       'Ревизия 3 · Успешно',
     );
+  });
+
+  it('moves the Python line marker with the selected node and clears it on completion', async () => {
+    vi.stubGlobal('fetch', backend(false, [activeRun]));
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    function findSocket(stream: 'status' | 'lines') {
+      return FakeWebSocket.instances.find((socket) =>
+        socket.url.endsWith(`/runs/run-one/${stream}`),
+      );
+    }
+    await waitFor(() => expect(findSocket('status')).toBeDefined());
+    const status = findSocket('status')!;
+    const node = { nodeId: 'python', status: 'Running', attempt: 1 };
+    const snapshot = {
+      type: 'run_status',
+      status: 'Running',
+      updatedAt: '2026-12-04T10:00:00Z',
+      nodes: [node],
+    };
+    act(() => {
+      status.open();
+      status.emit(snapshot);
+      useEditorStore.getState().selectNode('python');
+    });
+    expect(findSocket('lines')).toBeUndefined();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Редактировать Python-код' }),
+    );
+    const content = await screen.findByRole('textbox', { name: 'Python-код' });
+    const markers = () => content.querySelectorAll('.cm-runningLine');
+    const lines = findSocket('lines')!;
+    act(() => {
+      lines.open();
+      lines.emit({ type: 'node_lines', nodes: [{ nodeId: 'end', line: 2 }] });
+    });
+    expect(markers()).toHaveLength(0);
+    act(() => lines.emit({ type: 'node_lines', nodes: [{ nodeId: 'python', line: 1 }] }));
+    expect(markers()).toHaveLength(1);
+    expect(markers()[0]).toHaveTextContent('text =');
+    act(() => lines.emit({ type: 'node_lines', nodes: [{ nodeId: 'python', line: 2 }] }));
+    expect(markers()).toHaveLength(1);
+    expect(markers()[0]).toHaveTextContent('text.upper()');
+    act(() => status.emit({ ...snapshot, nodes: [{ ...node, status: 'Succeeded' }] }));
+    expect(markers()).toHaveLength(0);
+    expect(lines.readyState).not.toBe(FakeWebSocket.OPEN);
+    expect(useEditorStore.getState().dirty).toBe(false);
   });
 
   it('cancels a job from the graph and keeps its button in sync with run history', async () => {

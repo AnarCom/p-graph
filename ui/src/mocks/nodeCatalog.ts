@@ -54,10 +54,9 @@ export const mockNodeCatalog: NodeCatalog = {
       outputs: [{ name: 'result', title: 'Результат', dataType: 'text' }],
       implementation: {
         language: 'python',
-        entrypoint: 'run',
         pythonVersion: '3.12',
         requirements: [],
-        code: 'def run(inputs):\n    text = inputs["text"]\n    print(text)\n    return {"result": text}\n',
+        code: 'from pathlib import Path\n\ntext = Path("/inputs/text").read_text(encoding="utf-8")\nprint(text)\nPath("/outputs/result").write_text(text, encoding="utf-8")\n',
       },
       configSchema: {
         $schema: schema,

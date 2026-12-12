@@ -49,8 +49,7 @@ export function migrateDefinition(
         outputs: [{ name: 'text', title: 'Текст', dataType: 'text' }],
         implementation: {
           language: 'python',
-          entrypoint: 'run',
-          code: `def run(inputs):\n    with open(inputs["file"], encoding=${JSON.stringify(encoding)}) as source:\n        text = source.read()\n    print(f"Прочитано символов: {len(text)}")\n    return {"text": text}\n`,
+          code: `from pathlib import Path\n\ntext = Path("/inputs/file").read_text(encoding=${JSON.stringify(encoding)})\nprint(f"Прочитано символов: {len(text)}")\nPath("/outputs/text").write_text(text, encoding="utf-8")\n`,
         },
       };
     }

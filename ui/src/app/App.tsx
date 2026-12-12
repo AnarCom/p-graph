@@ -228,6 +228,18 @@ export function App() {
   const selectedNode = definition?.nodes.find(
     (node) => node.id === selectedNodeId,
   );
+  const selectedNodeStatus = snapshot?.nodes.find(
+    (node) => node.nodeId === selectedNodeId,
+  );
+  const runLinesUrl =
+    !isMock &&
+    runId &&
+    snapshot &&
+    !terminalStatus(snapshot.status) &&
+    (selectedNodeStatus?.status === 'Running' ||
+      selectedNodeStatus?.status === 'Cancelling')
+      ? httpPipelineRepository.linesUrl(runId)
+      : undefined;
   const selectedNodeType =
     catalog && selectedNode
       ? resolveNodeType(catalog, selectedNode)
@@ -660,16 +672,11 @@ export function App() {
           logsAvailable={isMock || Boolean(runId)}
           runId={isMock ? undefined : (runId ?? undefined)}
           runtime={!isMock}
-          nodeStatus={snapshot?.nodes.find(
-            (status) => status.nodeId === selectedNodeId,
-          )}
+          nodeStatus={selectedNodeStatus}
+          runLinesUrl={runLinesUrl}
           onTextChange={(text) => {
             if (selectedNodeId)
               useEditorStore.getState().updateNodeText(selectedNodeId, text);
-          }}
-          onPythonModeChange={(mode) => {
-            if (selectedNodeId)
-              useEditorStore.getState().updateNodeMode(selectedNodeId, mode);
           }}
           onEnvironmentChange={(patch) => {
             if (selectedNodeId) updateNodeEnvironment(selectedNodeId, patch);

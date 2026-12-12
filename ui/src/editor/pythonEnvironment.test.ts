@@ -89,7 +89,7 @@ describe('Python environment contract', () => {
       .getState()
       .updateNodeCode(
         'python-read',
-        'import requests\n\ndef run(inputs):\n    return {"text": requests.__version__}\n',
+        'from pathlib import Path\n\nimport requests\n\nPath("/outputs/text").write_text(requests.__version__)\n',
       );
     const definition = serializeDefinition(
       useEditorStore.getState().definition!,

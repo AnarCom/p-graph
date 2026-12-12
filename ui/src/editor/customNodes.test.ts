@@ -321,7 +321,7 @@ describe('custom nodes and connections', () => {
     )!;
     useEditorStore.getState().addNode(type);
     const node = currentDefinition().nodes.at(-1)!;
-    const code = 'def run(inputs):\n    return {"answer": 42}\n';
+    const code = 'from pathlib import Path\n\nPath("/outputs/answer").write_text("42")\n';
     useEditorStore.getState().updateNodeCode(node.id, code);
     useEditorStore
       .getState()

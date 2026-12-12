@@ -40,7 +40,6 @@ interface EditorStore {
   ) => void;
   updateNodeCode: (nodeId: string, code: string) => void;
   updateNodeText: (nodeId: string, text: string) => void;
-  updateNodeMode: (nodeId: string, mode: 'script' | 'function') => void;
   updateNodeEnvironment: (
     nodeId: string,
     patch: Pick<PythonImplementation, 'pythonVersion' | 'requirements'>,
@@ -227,7 +226,6 @@ export const useEditorStore = create<EditorStore>((set) => ({
                   implementation: {
                     ...node.implementation,
                     language: 'python',
-                    entrypoint: 'run',
                     code,
                   },
                 }
@@ -254,21 +252,6 @@ export const useEditorStore = create<EditorStore>((set) => ({
       dirty: true,
       issues: [],
     })),
-  updateNodeMode: (nodeId, mode) =>
-    set((state) => ({
-      definition: state.definition
-        ? {
-            ...state.definition,
-            nodes: state.definition.nodes.map((node) =>
-              node.id === nodeId && node.implementation
-                ? { ...node, implementation: { ...node.implementation, mode } }
-                : node,
-            ),
-          }
-        : null,
-      dirty: true,
-      issues: [],
-    })),
 
   updateNodeEnvironment: (nodeId, patch) =>
     set((state) => {
@@ -282,7 +265,6 @@ export const useEditorStore = create<EditorStore>((set) => ({
                   ...node,
                   implementation: {
                     language: 'python',
-                    entrypoint: 'run',
                     code: '',
                     ...node.implementation,
                     ...structuredClone(patch),

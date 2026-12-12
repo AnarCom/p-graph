@@ -25,9 +25,7 @@ export function editorCatalog(catalog: NodeCatalog): NodeCatalog {
               editablePorts: true,
               implementation: {
                 language: 'python' as const,
-                entrypoint: 'run' as const,
-                mode: 'function' as const,
-                code: 'def run(inputs):\n    return {}\n',
+                code: 'print("Привет из Python")\n',
               },
             }
           : {}),

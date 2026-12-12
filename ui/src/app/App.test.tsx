@@ -13,7 +13,6 @@ import { useEditorStore } from '../editor/store';
 import { EditorView } from '@codemirror/view';
 import { LocalPipelineRepository } from '../repository/LocalPipelineRepository';
 import { sampleDraft } from '../mocks/sampleDraft';
-import { pythonContent } from '../runtime/pythonAdapter';
 import { backendDefinition } from '../runtime/contract';
 import { mockNodeCatalog } from '../mocks/nodeCatalog';
 
@@ -50,7 +49,7 @@ describe('App', () => {
       .mockImplementation(async (input) => {
         const url = String(input);
         if (url.endsWith('/content'))
-          return new Response(pythonContent(sampleDraft.definition.nodes[1]!));
+          return new Response(sampleDraft.definition.nodes[1]!.implementation!.code);
         if (url.endsWith('/runs')) return new Response('[]');
         if (url.endsWith('/revisions')) return new Response('{"revisions":[]}');
         return new Response(
@@ -227,7 +226,7 @@ describe('App', () => {
     );
     const content = await screen.findByRole('textbox', { name: 'Python-код' });
     const editor = EditorView.findFromDOM(content)!;
-    const code = 'def run(inputs):\n    return {"content": "updated"}\n';
+    const code = 'from pathlib import Path\n\nPath("/outputs/content").write_text("updated")\n';
     act(() =>
       editor.dispatch({
         changes: { from: 0, to: editor.state.doc.length, insert: code },

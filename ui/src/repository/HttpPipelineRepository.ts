@@ -18,7 +18,6 @@ import {
   editorCatalog,
   editorDefinition,
 } from '../runtime/contract';
-import { pythonContent, readPythonContent } from '../runtime/pythonAdapter';
 
 export class ApiError extends Error {
   constructor(
@@ -115,9 +114,8 @@ export class HttpPipelineRepository implements PipelineRepository {
         return {
           ...node,
           implementation: {
-            ...(content === null && node.implementation
-              ? node.implementation
-              : readPythonContent(content ?? '')),
+            language: 'python',
+            code: content ?? node.implementation?.code ?? '',
             pythonVersion:
               typeof node.config.pythonVersion === 'string'
                 ? node.config.pythonVersion
@@ -169,7 +167,7 @@ export class HttpPipelineRepository implements PipelineRepository {
         continue;
       const content =
         node.type === 'builtin.python'
-          ? pythonContent(node, draft.definition)
+          ? (node.implementation?.code ?? '')
           : String(node.ui?.textContent ?? '');
       const form = new FormData();
       form.append(
@@ -290,8 +288,14 @@ export class HttpPipelineRepository implements PipelineRepository {
     return this.json(`/runs/${segment(runId)}/outputs`);
   }
   statusUrl(runId: string) {
+    return this.runSocketUrl(runId, 'status');
+  }
+  linesUrl(runId: string) {
+    return this.runSocketUrl(runId, 'lines');
+  }
+  private runSocketUrl(runId: string, stream: 'status' | 'lines') {
     const url = new URL(
-      `${this.baseUrl}/runs/${segment(runId)}/status`,
+      `${this.baseUrl}/runs/${segment(runId)}/${stream}`,
       window.location.href,
     );
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';

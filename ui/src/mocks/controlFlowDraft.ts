@@ -18,10 +18,9 @@ export const controlFlowDraft: PipelineDraft = {
         outputs: [{ name: 'text', title: 'Текст', dataType: 'text' }],
         implementation: {
           language: 'python',
-          entrypoint: 'run',
           pythonVersion: '3.12',
           requirements: [],
-          code: 'def run(inputs):\n    print("Подготовлен текст")\n    return {"text": "Пример сигнала control"}\n',
+          code: 'from pathlib import Path\n\nprint("Подготовлен текст")\nPath("/outputs/text").write_text("Пример сигнала control", encoding="utf-8")\n',
         },
         ui: { position: { x: 40, y: 160 } },
       },
@@ -51,10 +50,9 @@ export const controlFlowDraft: PipelineDraft = {
         outputs: [{ name: 'result', title: 'Результат', dataType: 'text' }],
         implementation: {
           language: 'python',
-          entrypoint: 'run',
           pythonVersion: '3.12',
           requirements: [],
-          code: 'def run(inputs):\n    # Вход printed — сигнал готовности, пользовательских данных в нём нет.\n    # Этот шаг начинается только после успешного вывода в консоль.\n    print("Вывод в консоль завершён, выполняю следующий шаг")\n    return {"result": "Готово после печати"}\n',
+          code: 'from pathlib import Path\n\n# Вход printed позволяет дождаться завершения вывода в консоль.\nprint("Вывод в консоль завершён, выполняю следующий шаг")\nPath("/outputs/result").write_text("Готово после печати", encoding="utf-8")\n',
         },
         ui: { position: { x: 640, y: 160 } },
       },

@@ -46,10 +46,10 @@ interface NodeInspectorProps {
   repository: PipelineRepository;
   logsAvailable?: boolean;
   runId?: string;
+  runLinesUrl?: string;
   runtime?: boolean;
   nodeStatus?: NodeStatus;
   onTextChange?: (text: string) => void;
-  onPythonModeChange?: (mode: 'function' | 'script') => void;
   onCodeChange: (code: string) => void;
   onEnvironmentChange: (
     patch: Pick<PythonImplementation, 'pythonVersion' | 'requirements'>,
@@ -169,10 +169,10 @@ export function NodeInspector({
   repository,
   logsAvailable = true,
   runId,
+  runLinesUrl,
   runtime = false,
   nodeStatus,
   onTextChange,
-  onPythonModeChange,
   onModeChange,
   onIssueClick,
 }: NodeInspectorProps) {
@@ -365,21 +365,6 @@ export function NodeInspector({
               onChange={(e) => onTextChange?.(e.target.value)}
             />
           )}
-          {runtime && node.type === 'builtin.python' && (
-            <TextField
-              select
-              size="small"
-              label="Способ исполнения"
-              value={node.implementation?.mode ?? 'function'}
-              onChange={(e) =>
-                onPythonModeChange?.(e.target.value as 'function' | 'script')
-              }
-              helperText="Смена режима сохраняет текст кода. Проверьте его соответствие выбранному способу исполнения."
-            >
-              <MenuItem value="function">Функция run(inputs)</MenuItem>
-              <MenuItem value="script">Python-скрипт</MenuItem>
-            </TextField>
-          )}
           {nodeType?.editablePorts && (
             <>
               <PortsEditor
@@ -414,7 +399,8 @@ export function NodeInspector({
             <Suspense fallback={<Typography>Загрузка редактора…</Typography>}>
               <PythonEditor
                 key={node.id}
-                mode={node.implementation?.mode}
+                nodeId={node.id}
+                runLinesUrl={runLinesUrl}
                 code={node.implementation?.code ?? ''}
                 onChange={onCodeChange}
               />
