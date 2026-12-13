@@ -1,3 +1,5 @@
+PYTHON_VERSIONS := 3.12 3.13 3.14
+
 .PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load helm-install test lint db-reset
 
 spec-gen:
@@ -20,7 +22,7 @@ docker-build:
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=scheduler -t pgraph-scheduler .
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=migrator -t pgraph-migrator .
 	docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=nodeserver -t pgraph-nodeserver .
-	for version in 3.12 3.13 3.14; do docker build -f deploy/docker/python/Dockerfile --build-arg PYTHON_VERSION=$$version -t pgraph-python-runner:$$version deploy/docker; done
+	for version in $(PYTHON_VERSIONS); do docker build -f deploy/docker/python/Dockerfile --build-arg PYTHON_VERSION=$$version -t pgraph-python-runner:$$version deploy/docker; done
 
 minikube-start:
 	minikube start --driver=docker
@@ -30,7 +32,7 @@ minikube-images-load: docker-build
 	minikube image load pgraph-apiserver
 	minikube image load pgraph-scheduler
 	minikube image load pgraph-migrator
-	set -e; for version in 3.12 3.13 3.14; do minikube image load pgraph-python-runner:$$version; done
+	set -e; for version in $(PYTHON_VERSIONS); do minikube image load pgraph-python-runner:$$version; done
 
 helm-install: minikube-start minikube-images-load
 	sleep 10
