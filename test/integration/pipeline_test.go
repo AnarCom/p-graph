@@ -88,10 +88,12 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 		t.Fatalf("save pipeline draft: status %d, body %s", saveDraft.StatusCode(), saveDraft.GetBody())
 	}
 
-	code := "print('script running')\n" +
+	code := "import os\n" +
+		"assert not os.path.lexists('/var/run/secrets/kubernetes.io/serviceaccount/token'), 'Python must run without a Kubernetes token'\n" +
+		"print('script running')\n" +
 		"with open('/inputs/file', encoding='utf-8') as source:\n" +
 		"    text = source.read()\n" +
-		"with open('/outputs/result', 'w', encoding='utf-8') as output:\n" +
+		"with open('/tmp/outputs/result', 'w', encoding='utf-8') as output:\n" +
 		"    output.write(text.upper())\n"
 	scriptResponse, err := uploadNodeScript(ctx, client, pipelineID, code)
 	if err != nil {
@@ -170,6 +172,8 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 		t.Fatalf("new run status = %q, want Created", runResponse.JSON200.Status)
 	}
 
+	waitForNodeCompletion(t, ctx, baseURL, runID, pythonNodeID)
+
 	var outputs *genapi.RunOutputs
 	lastStatus := genapi.RunOutputStatus("NotReady")
 	for {
@@ -211,8 +215,6 @@ completed:
 	if portStatus != "Ready" {
 		t.Fatalf("end port %q status = %q, want Ready (outputs: %+v)", endPort, portStatus, outputs.Outputs)
 	}
-
-	waitForNodeCompletion(t, ctx, baseURL, runID, pythonNodeID)
 
 	logs, err := client.GetNodeLogsWithResponse(ctx, runID, pythonNodeID)
 	if err != nil {
@@ -279,11 +281,11 @@ func waitForNodeCompletion(t *testing.T, ctx context.Context, baseURL, runID, no
 			case "Succeeded":
 				nodeSucceeded = true
 			case "Failed", "Error", "Cancelled":
-				t.Fatalf("Python node ended with status %q", node.Status)
+				t.Fatalf("Python node %q in run %s ended with status %q", nodeID, runID, node.Status)
 			}
 		}
 		if snapshot.Status == "Failed" || snapshot.Status == "Error" || snapshot.Status == "Cancelled" {
-			t.Fatalf("pipeline run ended with status %q before node %q completed", snapshot.Status, nodeID)
+			t.Fatalf("pipeline run %s ended with status %q before node %q completed", runID, snapshot.Status, nodeID)
 		}
 		if snapshot.Status == "Succeeded" && nodeSucceeded {
 			return

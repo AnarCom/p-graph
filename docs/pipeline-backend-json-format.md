@@ -78,7 +78,7 @@ HTTP API из main: каталог, чтение/сохранение/сброс
       ],
       "implementation": {
         "language": "python",
-        "code": "from pathlib import Path\n\ntext = Path(\"/inputs/file\").read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\nPath(\"/outputs/text\").write_text(text, encoding=\"utf-8\")\n",
+        "code": "from pathlib import Path\n\ntext = Path(\"/inputs/file\").read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\nPath(\"/tmp/outputs/text\").write_text(text, encoding=\"utf-8\")\n",
         "pythonVersion": "3.12",
         "requirements": []
       },
@@ -305,7 +305,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
 ```json
 {
   "language": "python",
-  "code": "from pathlib import Path\n\ntext = Path(\"/inputs/text\").read_text(encoding=\"utf-8\")\nprint(text)\nPath(\"/outputs/result\").write_text(text, encoding=\"utf-8\")\n",
+  "code": "from pathlib import Path\n\ntext = Path(\"/inputs/text\").read_text(encoding=\"utf-8\")\nprint(text)\nPath(\"/tmp/outputs/result\").write_text(text, encoding=\"utf-8\")\n",
   "pythonVersion": "3.12",
   "requirements": []
 }
@@ -327,7 +327,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
   "language": "python",
   "pythonVersion": "3.13",
   "requirements": ["requests==2.32.5"],
-  "code": "from pathlib import Path\n\nimport requests\n\nPath(\"/outputs/result\").write_text(requests.__version__, encoding=\"utf-8\")\n"
+  "code": "from pathlib import Path\n\nimport requests\n\nPath(\"/tmp/outputs/result\").write_text(requests.__version__, encoding=\"utf-8\")\n"
 }
 ```
 
@@ -379,7 +379,7 @@ schemaVersion/nodeCatalogVersion/typeVersion для этого расширен�
 
 Сервер исполняет `code.py` целиком. Runner подготавливает входы в
 `/inputs/<имя порта>`, а скрипт читает их и записывает результаты в
-`/outputs/<имя порта>`. Пути доступны внутри контейнера во время запуска.
+`/tmp/outputs/<имя порта>`. Пути доступны внутри контейнера во время запуска.
 При переименовании порта обновите его имя в скрипте.
 
 Вывод `print()` и ошибки доступны в логах попытки. За подготовку образа,

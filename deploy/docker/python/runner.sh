@@ -2,8 +2,9 @@
 set -eu
 
 if [ -n "${1:-}" ]; then
-  printf '%s' "$1" | base64 -d > /requirements.txt
-  python -m pip install --no-cache-dir -r /requirements.txt
+  work_dir=$(mktemp -d)
+  printf '%s' "$1" | base64 -d > "$work_dir/requirements.txt"
+  python -m pip install --user --no-cache-dir -r "$work_dir/requirements.txt"
 fi
 
 exec python /line_tracer.py
