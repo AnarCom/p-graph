@@ -7,6 +7,32 @@ import (
 	"testing"
 )
 
+func TestLoadEnvOverrides(t *testing.T) {
+	settings := "listen_addr: \":8080\"\ndatabase_url: postgres://from-file@localhost:5432/pgraph\ns3:\n  endpoint: minio-service:9000\n"
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CONFIG_PATH", path)
+	t.Setenv("PGRAPH_DATABASE_URL", "postgres://pgraph:secret@postgres.pgraph.svc:5432/pgraph")
+	t.Setenv("PGRAPH_S3_ACCESS_KEY", "minioadmin")
+	t.Setenv("PGRAPH_S3_SECRET_KEY", "rootpass")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DatabaseURL != "postgres://pgraph:secret@postgres.pgraph.svc:5432/pgraph" {
+		t.Fatalf("DatabaseURL = %q, want env value", cfg.DatabaseURL)
+	}
+	if cfg.S3.AccessKey != "minioadmin" {
+		t.Fatalf("S3.AccessKey = %q, want env value", cfg.S3.AccessKey)
+	}
+	if cfg.S3.SecretKey != "rootpass" {
+		t.Fatalf("S3.SecretKey = %q, want env value", cfg.S3.SecretKey)
+	}
+}
+
 func TestLoadRepositoryUpdateMaxAttempts(t *testing.T) {
 	for _, test := range []struct {
 		name     string

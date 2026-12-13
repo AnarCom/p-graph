@@ -26,6 +26,11 @@ spec:
           env:
             - name: CONFIG_PATH
               value: /etc/scheduler/scheduler.yaml
+            - name: PGRAPH_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: DATABASE_URL
           ports:
             - containerPort: 8080
           volumeMounts:

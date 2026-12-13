@@ -1,14 +1,4 @@
 apiVersion: v1
-kind: Secret
-metadata:
-  name: minio-root
-  namespace: {{ .Values.argo.workflowNamespace }}
-type: Opaque
-stringData:
-  rootUser: minioadmin
-  rootPassword: minioadmin
----
-apiVersion: v1
 kind: ConfigMap
 metadata:
   name: artifact-repositories

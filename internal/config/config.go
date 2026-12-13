@@ -65,6 +65,9 @@ type Config struct {
 func Load() (*Config, error) {
 	v := viper.New()
 	v.SetDefault("kafka.repository_update_max_attempts", 3)
+	v.BindEnv("database_url", "PGRAPH_DATABASE_URL")
+	v.BindEnv("s3.access_key", "PGRAPH_S3_ACCESS_KEY")
+	v.BindEnv("s3.secret_key", "PGRAPH_S3_SECRET_KEY")
 
 	path := os.Getenv("CONFIG_PATH")
 
