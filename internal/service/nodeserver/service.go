@@ -12,7 +12,7 @@ import (
 	"syscall"
 )
 
-const outputDir = "/tmp/outputs"
+const defaultOutputDir = "/outputs"
 
 type RunnerRegistry interface {
 	Register(context.Context) (bool, error)
@@ -37,6 +37,10 @@ func NewService(registry RunnerRegistry) *Service {
 func (s *Service) Run(ctx context.Context, command []string, outputs []string) (int, error) {
 	if ctx.Err() != nil {
 		return 143, nil
+	}
+	outputDir := os.Getenv("PGRAPH_OUTPUT_DIR")
+	if outputDir == "" {
+		outputDir = defaultOutputDir
 	}
 	if err := os.MkdirAll(outputDir, 0755); err != nil {
 		return 1, fmt.Errorf("create output directory: %w", err)
