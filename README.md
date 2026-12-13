@@ -103,6 +103,7 @@ p-graph/
 │               ├── scheduler/  #     Scheduler (deployment, service)
 │               ├── migrator/   #     Job применения миграций
 │               ├── argo/       #     Argo Workflows (base, configmap, ingress)
+│               ├── vault/      #     Vault dev + External Secrets Operator (secretstore, externalsecret, bootstrap)
 │               └── workflow/   #     namespace workflow: SA, RBAC, artifacts
 ├── ui/                         # Frontend: React + React Flow
 ├── docs/                       # документация (runbook'и, формат графа, WebSocket)
@@ -142,12 +143,15 @@ minikube image load pgraph-scheduler:v1
 docker build -f deploy/docker/go/Dockerfile --build-arg SERVICE=migrator -t pgraph-migrator:v1 .
 minikube image load pgraph-migrator:v1
 
-# 3. Установить chart (namespace pgraph и namespace workflow создаются автоматически)
+# 3. Установить External Secrets Operator (один раз, или make eso-install)
+helm repo add external-secrets https://charts.external-secrets.io
+helm install external-secrets external-secrets/external-secrets \
+  -n external-secrets --create-namespace --set installCRDs=true
+
+# 4. Установить chart (namespace pgraph и namespace workflow создаются автоматически)
 helm install pgraph deploy/helm/pgraph -n pgraph --create-namespace
 
-Сервисы платформы и Argo Workflows работают в `pgraph`; сами Workflow и создаваемые ими Job — в `workflow`.
-
-# 4. Проверить, что всё поднялось
+# 5. Проверить, что всё поднялось
 kubectl get pods -n pgraph
 
 # 5. Подключиться к PostgreSQL (порт кластера напрямую недоступен на macOS)
@@ -158,15 +162,18 @@ psql -h 127.0.0.1 -U pgraph -d pgraph
 echo "127.0.0.1 minio.local" | sudo tee -a /etc/hosts > /dev/null # добавляем локальную DNS запись
 sudo minikube tunnel
 curl http://minio.local
-создать argo-bucket
 
 # 7. Для доступа к argo
-echo "127.0.0.1 minio.local" | sudo tee -a /etc/hosts > /dev/null
+echo "127.0.0.1 argo.local" | sudo tee -a /etc/hosts > /dev/null
 curl http://argo.local
 
 # 8. Для доступа к swagger-ui
 echo "127.0.0.1 apiserver.local" | sudo tee -a /etc/hosts > /dev/null
 http://apiserver.local/docs
+
+# 9. Для доступа к vault
+echo "127.0.0.1 vault.local" | sudo tee -a /etc/hosts > /dev/null
+curl http://vault.local
 ```
 
 ## Swagger UI

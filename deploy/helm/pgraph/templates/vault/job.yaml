@@ -1,0 +1,68 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vault-bootstrap
+  namespace: pgraph
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "1"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: vault-bootstrap
+    spec:
+      restartPolicy: Never
+      serviceAccountName: vault-bootstrap
+      volumes:
+        - name: reviewer-token
+          secret:
+            secretName: vault-reviewer-token
+      containers:
+        - name: vault-bootstrap
+          image: {{ .Values.vault.image }}
+          env:
+            - name: VAULT_ADDR
+              value: http://vault.pgraph.svc:8200
+            - name: VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vault-dev-root-token
+                  key: token
+          volumeMounts:
+            - name: reviewer-token
+              mountPath: /var/run/reviewer
+              readOnly: true
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              until vault status >/dev/null 2>&1; do sleep 2; done
+              until [ -s /var/run/reviewer/token ]; do sleep 1; done
+              vault secrets list | grep -q '^kv/' || vault secrets enable -path=kv kv-v2
+              vault auth list | grep -q '^kubernetes/' || vault auth enable kubernetes
+              vault write auth/kubernetes/config \
+                kubernetes_host=https://kubernetes.default.svc:443 \
+                kubernetes_ca_cert=@/var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
+                token_reviewer_jwt=$(cat /var/run/reviewer/token) \
+                disable_iss_validation=true
+              cat > /tmp/pgraph-read.hcl <<'HCL'
+              path "kv/data/pgraph/*" {
+                capabilities = ["read"]
+              }
+              HCL
+              vault policy write pgraph-read /tmp/pgraph-read.hcl
+              vault write auth/kubernetes/role/eso-ro \
+                bound_service_account_names=external-secrets \
+                bound_service_account_namespaces=pgraph \
+                policies=pgraph-read ttl=24h
+              PW="$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 24)"
+              vault kv get kv/pgraph/postgres >/dev/null 2>&1 || \
+                vault kv put kv/pgraph/postgres \
+                  POSTGRES_PASSWORD="$PW" \
+                  DATABASE_URL="postgres://pgraph:$PW@postgres.pgraph.svc:5432/pgraph?sslmode=disable"
+              vault kv get kv/pgraph/minio >/dev/null 2>&1 || \
+                vault kv put kv/pgraph/minio \
+                  rootUser=minioadmin \
+                  rootPassword="$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 24)"

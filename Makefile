@@ -1,6 +1,6 @@
 PYTHON_VERSIONS := 3.12 3.13 3.14
 
-.PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load helm-install test lint db-reset
+.PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load eso-install vault-token helm-install test lint db-reset
 
 spec-gen:
 	npm --prefix typespec ci
@@ -34,7 +34,16 @@ minikube-images-load: docker-build
 	minikube image load pgraph-migrator
 	set -e; for version in $(PYTHON_VERSIONS); do minikube image load pgraph-python-runner:$$version; done
 
-helm-install: minikube-start minikube-images-load
+eso-install:
+	helm repo add external-secrets https://charts.external-secrets.io --force-update
+	helm upgrade --install external-secrets external-secrets/external-secrets -n external-secrets --create-namespace --set installCRDs=true
+
+vault-token:
+	@kubectl get ns pgraph >/dev/null 2>&1 || kubectl create ns pgraph
+	@kubectl get secret vault-dev-root-token -n pgraph >/dev/null 2>&1 || \
+	  kubectl create secret generic vault-dev-root-token -n pgraph --from-literal=token=$$(openssl rand -hex 16)
+
+helm-install: minikube-start minikube-images-load eso-install vault-token
 	sleep 10
 	helm upgrade --install pgraph deploy/helm/pgraph -n pgraph --create-namespace
 

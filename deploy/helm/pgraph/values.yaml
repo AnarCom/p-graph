@@ -10,3 +10,6 @@ argo:
 migrator:
   image: pgraph-migrator
   kubectlImage: alpine/k8s:1.37.0
+
+vault:
+  image: hashicorp/vault:1.19

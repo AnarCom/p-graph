@@ -1,5 +1,4 @@
 listen_addr: ":8080"
-database_url: postgres://pgraph:pgraph-dev-password@postgres.pgraph.svc:5432/pgraph?sslmode=disable
 argo:
   server_url: https://argo-server.pgraph:2746
   namespace: {{ .Values.argo.workflowNamespace }}
@@ -10,8 +9,6 @@ s3:
   outputs_bucket: outputs
   logs_bucket: logs
   use_ssl: false
-  access_key: minioadmin
-  secret_key: minioadmin
 websocket:
   write_wait_seconds: 10
   pong_wait_seconds: 60
