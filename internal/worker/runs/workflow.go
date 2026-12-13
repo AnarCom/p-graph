@@ -17,14 +17,28 @@ import (
 const (
 	defaultPythonVersion = "3.12"
 	pythonRunnerImage    = "pgraph-python-runner"
+	pythonArtifactMode   = 0o644
 
 	codePath         = "/code.py"
 	inputPathPrefix  = "/inputs/"
-	outputPathPrefix = "/outputs/"
+	outputPathPrefix = "/tmp/outputs/"
 
 	consolePrintTemplateName = "console-print"
 	mainTemplateName         = "main"
 )
+
+// Remove k8s token from user access
+const pythonPodSpecPatch = `
+volumes:
+  - name: no-service-account
+    emptyDir: {}
+containers:
+  - name: main
+    volumeMounts:
+      - name: no-service-account
+        mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+        readOnly: true
+`
 
 type S3Sources struct {
 	Endpoint        string
@@ -86,6 +100,7 @@ type workflowArtifact struct {
 	S3   *s3Artifact `json:"s3,omitempty"`
 	Path string      `json:"path,omitempty"`
 	From string      `json:"from,omitempty"`
+	Mode int         `json:"mode,omitempty"`
 }
 
 type s3Artifact struct {
@@ -109,12 +124,13 @@ const (
 )
 
 type workflowTemplate struct {
-	Name      string         `json:"name"`
-	Inputs    *templateIO    `json:"inputs,omitempty"`
-	Outputs   *templateIO    `json:"outputs,omitempty"`
-	Container *containerSpec `json:"container,omitempty"`
-	DAG       *dagSpec       `json:"dag,omitempty"`
-	HTTP      *httpSpec      `json:"http,omitempty"`
+	Name         string         `json:"name"`
+	Inputs       *templateIO    `json:"inputs,omitempty"`
+	Outputs      *templateIO    `json:"outputs,omitempty"`
+	Container    *containerSpec `json:"container,omitempty"`
+	PodSpecPatch string         `json:"podSpecPatch,omitempty"`
+	DAG          *dagSpec       `json:"dag,omitempty"`
+	HTTP         *httpSpec      `json:"http,omitempty"`
 }
 
 type dagSpec struct {
@@ -399,11 +415,12 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 		return workflowTemplate{}, err
 	}
 
-	inputs := templateIO{Artifacts: []workflowArtifact{{Name: "code", Path: codePath}}}
+	inputs := templateIO{Artifacts: []workflowArtifact{{Name: "code", Path: codePath, Mode: pythonArtifactMode}}}
 	for _, port := range node.Inputs {
 		inputs.Artifacts = append(inputs.Artifacts, workflowArtifact{
 			Name: port.Name,
 			Path: inputPathPrefix + port.Name,
+			Mode: pythonArtifactMode,
 		})
 	}
 	outputs := templateIO{Artifacts: make([]workflowArtifact, 0, len(node.Outputs))}
@@ -416,9 +433,10 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 	}
 	args := []string{"/runner.sh", base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))}
 	return workflowTemplate{
-		Name:    name,
-		Inputs:  &inputs,
-		Outputs: &outputs,
+		Name:         name,
+		Inputs:       &inputs,
+		Outputs:      &outputs,
+		PodSpecPatch: pythonPodSpecPatch,
 		Container: &containerSpec{
 			Image:   image,
 			Command: []string{"/nodeserver"},

@@ -12,7 +12,7 @@ import (
 	"syscall"
 )
 
-const outputDir = "/outputs"
+const outputDir = "/tmp/outputs"
 
 type RunnerRegistry interface {
 	Register(context.Context) (bool, error)
