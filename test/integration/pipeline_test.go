@@ -89,12 +89,15 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 	}
 
 	code := "import os\n" +
+		"from pathlib import Path\n" +
+		"from node_files import inputs, outputs\n" +
 		"assert not os.path.lexists('/var/run/secrets/kubernetes.io/serviceaccount/token'), 'Python must run without a Kubernetes token'\n" +
+		"assert os.getuid() != 0, 'Python must run as a non-root user'\n" +
 		"print('script running')\n" +
-		"with open('/inputs/file', encoding='utf-8') as source:\n" +
-		"    text = source.read()\n" +
-		"with open('/tmp/outputs/result', 'w', encoding='utf-8') as output:\n" +
-		"    output.write(text.upper())\n"
+		"text = inputs['file'].read_text(encoding='utf-8')\n" +
+		"result = outputs['result']\n" +
+		"assert result == Path('/outputs/result')\n" +
+		"result.write_text(text.upper(), encoding='utf-8')\n"
 	scriptResponse, err := uploadNodeScript(ctx, client, pipelineID, code)
 	if err != nil {
 		t.Fatalf("upload Python code: %v", err)

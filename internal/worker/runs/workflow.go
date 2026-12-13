@@ -17,18 +17,20 @@ import (
 const (
 	defaultPythonVersion = "3.12"
 	pythonRunnerImage    = "pgraph-python-runner"
-	pythonArtifactMode   = 0o644
+	runnerArtifactMode   = 0o644
 
 	codePath         = "/code.py"
 	inputPathPrefix  = "/inputs/"
-	outputPathPrefix = "/tmp/outputs/"
+	outputDir        = "/outputs"
+	outputVolumeName = "runner-outputs"
 
 	consolePrintTemplateName = "console-print"
 	mainTemplateName         = "main"
 )
 
-// Remove k8s token from user access
-const pythonPodSpecPatch = `
+const runnerPodSpecPatch = `
+securityContext:
+  fsGroup: 10001
 volumes:
   - name: no-service-account
     emptyDir: {}
@@ -65,7 +67,13 @@ type workflowSpec struct {
 	ServiceAccountName string                  `json:"serviceAccountName"`
 	Entrypoint         string                  `json:"entrypoint"`
 	Templates          []workflowTemplate      `json:"templates"`
+	Volumes            []workflowVolume        `json:"volumes,omitempty"`
 	Hooks              map[string]workflowHook `json:"hooks,omitempty"`
+}
+
+type workflowVolume struct {
+	Name     string   `json:"name"`
+	EmptyDir struct{} `json:"emptyDir"`
 }
 
 type workflowHook struct {
@@ -152,10 +160,16 @@ type templateIO struct {
 }
 
 type containerSpec struct {
-	Image   string         `json:"image"`
-	Command []string       `json:"command"`
-	Args    []string       `json:"args,omitempty"`
-	Env     []containerEnv `json:"env,omitempty"`
+	Image        string                 `json:"image"`
+	Command      []string               `json:"command"`
+	Args         []string               `json:"args,omitempty"`
+	Env          []containerEnv         `json:"env,omitempty"`
+	VolumeMounts []containerVolumeMount `json:"volumeMounts,omitempty"`
+}
+
+type containerVolumeMount struct {
+	Name      string `json:"name"`
+	MountPath string `json:"mountPath"`
 }
 
 type containerEnv struct {
@@ -352,6 +366,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			ServiceAccountName: "argo",
 			Entrypoint:         mainTemplateName,
 			Templates:          templates,
+			Volumes:            []workflowVolume{{Name: outputVolumeName}},
 			Hooks: map[string]workflowHook{
 				"pending": {Expression: `workflow.status == "Pending"`, Template: "notify-run"},
 				"running": {Expression: `workflow.status == "Running"`, Template: "notify-run"},
@@ -414,35 +429,49 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 	if err != nil {
 		return workflowTemplate{}, err
 	}
+	args := []string{"/runner.sh", base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))}
+	return runnerTemplate(name, runID, node, sources, image, codePath, args)
+}
 
-	inputs := templateIO{Artifacts: []workflowArtifact{{Name: "code", Path: codePath, Mode: pythonArtifactMode}}}
+func runnerTemplate(name, runID string, node model.PipelineNode, sources S3Sources, image, scriptPath string, args []string) (workflowTemplate, error) {
+	inputs := templateIO{Artifacts: []workflowArtifact{{Name: "code", Path: scriptPath, Mode: runnerArtifactMode}}}
+	inputNames := make([]string, 0, len(node.Inputs))
 	for _, port := range node.Inputs {
+		inputNames = append(inputNames, port.Name)
 		inputs.Artifacts = append(inputs.Artifacts, workflowArtifact{
 			Name: port.Name,
 			Path: inputPathPrefix + port.Name,
-			Mode: pythonArtifactMode,
+			Mode: runnerArtifactMode,
 		})
+	}
+	inputNamesJSON, err := json.Marshal(inputNames)
+	if err != nil {
+		return workflowTemplate{}, fmt.Errorf("encode runner input names: %w", err)
 	}
 	outputs := templateIO{Artifacts: make([]workflowArtifact, 0, len(node.Outputs))}
 	for _, port := range node.Outputs {
 		outputs.Artifacts = append(outputs.Artifacts, workflowArtifact{
 			Name: port.Name,
-			Path: outputPathPrefix + port.Name,
+			Path: outputDir + "/" + port.Name,
 			S3:   s3Spec(sources, sources.OutputsBucket, runOutputKey(runID, node.ID, port.Name)),
 		})
 	}
-	args := []string{"/runner.sh", base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))}
 	return workflowTemplate{
 		Name:         name,
 		Inputs:       &inputs,
 		Outputs:      &outputs,
-		PodSpecPatch: pythonPodSpecPatch,
+		PodSpecPatch: runnerPodSpecPatch,
 		Container: &containerSpec{
 			Image:   image,
 			Command: []string{"/nodeserver"},
 			Args:    args,
+			VolumeMounts: []containerVolumeMount{
+				{Name: outputVolumeName, MountPath: outputDir},
+			},
 			Env: []containerEnv{
+				{Name: "PGRAPH_INPUTS", Value: string(inputNamesJSON)},
 				{Name: "PGRAPH_OUTPUTS", Value: outputNames(node.Outputs)},
+				{Name: "PGRAPH_OUTPUT_DIR", Value: outputDir},
 				{Name: "POD_IP", ValueFrom: &containerEnvRef{FieldRef: &containerFieldRef{FieldPath: "status.podIP"}}},
 				{Name: "PGRAPH_RUN_ID", Value: runID},
 				{Name: "PGRAPH_NODE_ID", Value: node.ID},

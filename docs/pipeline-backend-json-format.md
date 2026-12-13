@@ -78,7 +78,7 @@ HTTP API из main: каталог, чтение/сохранение/сброс
       ],
       "implementation": {
         "language": "python",
-        "code": "from pathlib import Path\n\ntext = Path(\"/inputs/file\").read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\nPath(\"/tmp/outputs/text\").write_text(text, encoding=\"utf-8\")\n",
+        "code": "from node_files import inputs, outputs\n\ntext = inputs[\"file\"].read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\noutputs[\"text\"].write_text(text, encoding=\"utf-8\")\n",
         "pythonVersion": "3.12",
         "requirements": []
       },
@@ -305,7 +305,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
 ```json
 {
   "language": "python",
-  "code": "from pathlib import Path\n\ntext = Path(\"/inputs/text\").read_text(encoding=\"utf-8\")\nprint(text)\nPath(\"/tmp/outputs/result\").write_text(text, encoding=\"utf-8\")\n",
+  "code": "from node_files import inputs, outputs\n\ntext = inputs[\"text\"].read_text(encoding=\"utf-8\")\nprint(text)\noutputs[\"result\"].write_text(text, encoding=\"utf-8\")\n",
   "pythonVersion": "3.12",
   "requirements": []
 }
@@ -327,7 +327,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
   "language": "python",
   "pythonVersion": "3.13",
   "requirements": ["requests==2.32.5"],
-  "code": "from pathlib import Path\n\nimport requests\n\nPath(\"/tmp/outputs/result\").write_text(requests.__version__, encoding=\"utf-8\")\n"
+  "code": "import requests\nfrom node_files import outputs\n\noutputs[\"result\"].write_text(requests.__version__, encoding=\"utf-8\")\n"
 }
 ```
 
@@ -377,10 +377,24 @@ schemaVersion/nodeCatalogVersion/typeVersion для этого расширен�
 
 ### Вызов Python-кода
 
-Сервер исполняет `code.py` целиком. Runner подготавливает входы в
-`/inputs/<имя порта>`, а скрипт читает их и записывает результаты в
-`/tmp/outputs/<имя порта>`. Пути доступны внутри контейнера во время запуска.
-При переименовании порта обновите его имя в скрипте.
+Сервер исполняет `code.py` целиком. В модуле `node_files` доступны словари `inputs`
+и `outputs`, где ключи — имена объявленных портов, а значения — объекты
+`pathlib.Path`. Модуль входит в образ раннера и доступен без установки.
+
+```python
+from node_files import inputs, outputs
+
+text = inputs["file"].read_text(encoding="utf-8")
+outputs["result"].write_text(text.upper(), encoding="utf-8")
+```
+
+Раннер подготавливает входные файлы до запуска `code.py`. Запись по пути выхода
+создаёт файл. Скрипт должен создать файл для каждого объявленного выхода.
+Двоичные файлы можно копировать с помощью `shutil.copyfile(inputs["file"], outputs["result"])`.
+При обращении к неизвестному порту возникает `KeyError`. При переименовании порта
+обновите его имя в скрипте. В контейнере входы доступны по пути
+`/inputs/<имя порта>`, а выходы сохраняются в `/outputs/<имя порта>`.
+У каждой ноды свой том для выходов.
 
 Вывод `print()` и ошибки доступны в логах попытки. За подготовку образа,
 установку зависимостей и изоляцию исполнения отвечает backend.

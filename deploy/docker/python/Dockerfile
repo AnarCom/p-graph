@@ -4,6 +4,7 @@ FROM python:${PYTHON_VERSION}-slim
 
 COPY python/runner.sh /
 COPY python/line_tracer.py /
+COPY python/node_files.py /
 COPY --from=nodeserver /app/service /nodeserver
 RUN groupadd --gid 10001 runner \
     && useradd --uid 10001 --gid 10001 --create-home runner \
