@@ -147,8 +147,20 @@ export function PythonEditor({
         <DialogContent>
           <Stack spacing={2}>
             <Alert severity="info">
-              Читайте входы из /inputs/&lt;имя порта&gt; и записывайте результаты
-              в /outputs/&lt;имя порта&gt;. Вывод print() попадает в логи.
+              Обращайтесь к файлам по имени порта.
+              <Box component="pre" sx={{ my: 1, overflowX: 'auto' }}>
+                <code>
+                  {'from node_io import inputs, outputs\n\n' +
+                    'text = inputs["file"].read_text(encoding="utf-8")\n' +
+                    'outputs["result"].write_text(text, encoding="utf-8")'}
+                </code>
+              </Box>
+              Для портов <code>integer</code>, <code>float</code>,{' '}
+              <code>boolean</code> и <code>json</code> используйте{' '}
+              <code>read_value("вход")</code> и{' '}
+              <code>write_value("выход", значение)</code> из <code>node_io</code>.
+              <br />
+              Вывод <code>print()</code> попадает в логи.
             </Alert>
             {open && (
               <PythonCodeField

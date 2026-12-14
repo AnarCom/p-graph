@@ -10,6 +10,7 @@ import type {
 } from '../domain/pipeline';
 import { resolveNodeType, validPortDefinitions } from './nodePorts';
 import { arePortTypesCompatible } from './portCompatibility';
+import { valueInputError, valueInputType } from '../domain/valueInput';
 
 function issue(
   code: string,
@@ -100,6 +101,15 @@ function validateConfig(
           },
         ),
       );
+    }
+  }
+
+  if (node.type === valueInputType) {
+    const error = valueInputError(node.config);
+    if (error) {
+      issues.push(issue('INVALID_CONFIG_VALUE', error, {
+        kind: 'config', nodeId: node.id, configPath: '/value',
+      }));
     }
   }
 

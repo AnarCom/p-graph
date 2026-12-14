@@ -8,6 +8,7 @@ import {
 import { mockNodeCatalog } from '../mocks/nodeCatalog';
 import { sampleDraft } from '../mocks/sampleDraft';
 import { canConnect } from '../editor/connections';
+import { valueInputType } from '../domain/valueInput';
 
 function example() {
   const def = structuredClone(sampleDraft.definition);
@@ -20,6 +21,32 @@ function example() {
 }
 
 describe('backend execution contract', () => {
+  it('uses the selected value input type for connections and validates the value', () => {
+    const def = example();
+    const catalog = editorCatalog(mockNodeCatalog);
+    const node = {
+      id: 'threshold',
+      type: valueInputType,
+      typeVersion: 1,
+      config: { dataType: 'float', value: '2,5' },
+    };
+    def.nodes.push(node);
+    const python = def.nodes.find((candidate) => candidate.id === 'python-read')!;
+    python.inputs!.push({ name: 'ratio', title: 'Доля', dataType: 'float' });
+    expect(canConnect(def, catalog, node.id, 'value', python.id, 'ratio')).toBe(true);
+    expect(canConnect(def, catalog, node.id, 'value', 'print-text', 'text')).toBe(false);
+    def.edges.push({
+      id: 'threshold-to-python',
+      source: { nodeId: node.id, port: 'value' },
+      target: { nodeId: python.id, port: 'ratio' },
+    });
+    expect(runtimeIssues(def, catalog)).toEqual([]);
+    node.config.value = 'Infinity';
+    expect(runtimeIssues(def, catalog)).toContainEqual(expect.objectContaining({
+      message: 'Введите конечное число',
+    }));
+  });
+
   it('maps named return results to end inputs and restores editor mappings', () => {
     const def = example();
     def.nodes[3]!.outputs!.push({

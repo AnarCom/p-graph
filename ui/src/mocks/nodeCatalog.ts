@@ -1,4 +1,5 @@
 import type { NodeCatalog } from '../domain/pipeline';
+import { valueInputType, valueInputTypes } from '../domain/valueInput';
 
 const schema = 'https://json-schema.org/draft/2020-12/schema';
 
@@ -35,6 +36,29 @@ export const mockNodeCatalog: NodeCatalog = {
       },
     },
     {
+      type: valueInputType,
+      version: 1,
+      title: 'Ввод значения',
+      description: 'Передать значение на вход операции',
+      category: 'text',
+      status: 'active',
+      inputs: [],
+      outputs: [{ name: 'value', title: 'Значение', dataType: 'text' }],
+      configSchema: {
+        $schema: schema,
+        type: 'object',
+        properties: {
+          dataType: {
+            type: 'string',
+            default: 'text',
+            enum: Object.keys(valueInputTypes),
+          },
+          value: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
       type: 'builtin.python',
       version: 1,
       title: 'Python кубик',
@@ -56,7 +80,7 @@ export const mockNodeCatalog: NodeCatalog = {
         language: 'python',
         pythonVersion: '3.12',
         requirements: [],
-        code: 'from pathlib import Path\n\ntext = Path("/inputs/text").read_text(encoding="utf-8")\nprint(text)\nPath("/outputs/result").write_text(text, encoding="utf-8")\n',
+        code: 'from node_io import inputs, outputs\n\ntext = inputs["text"].read_text(encoding="utf-8")\nprint(text)\noutputs["result"].write_text(text, encoding="utf-8")\n',
       },
       configSchema: {
         $schema: schema,

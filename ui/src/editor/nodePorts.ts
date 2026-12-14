@@ -3,6 +3,8 @@ import type {
   PipelineNode,
   PortDefinition,
 } from '../domain/pipeline';
+import { isSupportedPortType } from './portCompatibility';
+import { valueInputDataType, valueInputType } from '../domain/valueInput';
 
 // One resolver for canvas, inspector, validation and connection commands.
 export function resolveNodeType(catalog: NodeCatalog, node: PipelineNode) {
@@ -11,6 +13,15 @@ export function resolveNodeType(catalog: NodeCatalog, node: PipelineNode) {
       candidate.type === node.type && candidate.version === node.typeVersion,
   );
   if (!type) return undefined;
+  if (node.type === valueInputType) {
+    return {
+      ...type,
+      outputs: type.outputs.map((port) => ({
+        ...port,
+        dataType: valueInputDataType(node.config),
+      })),
+    };
+  }
   return {
     ...type,
     inputs: type.editablePorts ? (node.inputs ?? type.inputs) : type.inputs,
@@ -25,7 +36,7 @@ export function validPortDefinitions(ports: PortDefinition[], input: boolean) {
       !/^[A-Za-z_][A-Za-z0-9_]*$/.test(port.name) ||
       names.has(port.name) ||
       !port.title.trim() ||
-      !port.dataType.trim()
+      !isSupportedPortType(port.dataType)
     )
       return false;
     names.add(port.name);

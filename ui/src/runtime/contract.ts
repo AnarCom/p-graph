@@ -5,8 +5,13 @@ import type {
   PortDefinition,
   ValidationIssue,
 } from '../domain/pipeline';
+import { valueInputError, valueInputType } from '../domain/valueInput';
 import { pythonEnvironmentIssues } from '../editor/pythonEnvironment';
 import { resolveNodeType, validPortDefinitions } from '../editor/nodePorts';
+import {
+  arePortTypesCompatible,
+  isParameterPort,
+} from '../editor/portCompatibility';
 
 export function editorCatalog(catalog: NodeCatalog): NodeCatalog {
   return {
@@ -25,7 +30,15 @@ export function editorCatalog(catalog: NodeCatalog): NodeCatalog {
               editablePorts: true,
               implementation: {
                 language: 'python' as const,
-                code: 'print("Привет из Python")\n',
+                code: [
+                  'print("Привет из Python")',
+                  '',
+                  '# Пример для входа file и выхода result:',
+                  '# from node_io import inputs, outputs',
+                  '# text = inputs["file"].read_text(encoding="utf-8")',
+                  '# outputs["result"].write_text(text, encoding="utf-8")',
+                  '',
+                ].join('\n'),
               },
             }
           : {}),
@@ -189,10 +202,11 @@ export function runtimeIssues(
           ![
             'artifact.file',
             'text',
-            'number',
             'integer',
+            'float',
             'boolean',
             'json',
+            'control',
           ].includes(port.dataType)
         )
           add(
@@ -201,6 +215,10 @@ export function runtimeIssues(
             port.name,
           );
       }
+    }
+    if (node.type === valueInputType) {
+      const error = valueInputError(node.config);
+      if (error) add(error, node);
     }
     if (node.type === 'builtin.file-input') {
       const name = node.config.inputName;
@@ -218,12 +236,6 @@ export function runtimeIssues(
       if (count !== 1)
         add(
           `Вход «${port.title}» требует ровно одну связь для запуска`,
-          node,
-          port.name,
-        );
-      if (port.dataType === 'control')
-        add(
-          'Вход control пока не поддержан исполнителем Python',
           node,
           port.name,
         );
@@ -248,21 +260,25 @@ export function runtimeIssues(
     const dst = def.nodes.find((node) => node.id === edge.target.nodeId);
     const srcType = src ? resolveNodeType(catalog, src) : undefined;
     const dstType = dst ? resolveNodeType(catalog, dst) : undefined;
-    if (
-      !srcType?.outputs.some((port) => port.name === edge.source.port) ||
-      !dstType?.inputs.some((port) => port.name === edge.target.port)
-    )
+    const output = srcType?.outputs.find((port) => port.name === edge.source.port);
+    const input = dstType?.inputs.find((port) => port.name === edge.target.port);
+    if (!output || !input)
       add('Связь ссылается на отсутствующий кубик или порт', dst);
+    else if (
+      (isParameterPort(output.dataType) || isParameterPort(input.dataType) ||
+        output.dataType === 'control' || input.dataType === 'control') &&
+      !arePortTypesCompatible(output.dataType, input.dataType, true)
+    )
+      add('Выход и вход должны иметь совместимые типы данных', dst, input.name);
     if (src?.type === 'builtin.return')
       add('Исходящие связи из return запрещены', src);
     if (
       dst?.type === 'builtin.return' &&
-      !['builtin.python', 'builtin.file-input', 'builtin.text-input'].includes(
-        src?.type ?? '',
-      )
+      (output?.dataType === 'control' ||
+        !['builtin.python', 'builtin.file-input', valueInputType].includes(src?.type ?? ''))
     )
       add(
-        'В return можно передавать только результаты Python, файл или текст',
+        'В return можно передавать результаты Python, файлы и значения',
         dst,
       );
     adjacency.set(edge.source.nodeId, [

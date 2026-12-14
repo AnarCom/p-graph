@@ -28,8 +28,9 @@ export function canConnect(
   if (
     !output ||
     !input ||
+    (catalog.runtime && output.dataType === 'control' && target.type === 'builtin.return') ||
     !(
-      arePortTypesCompatible(output.dataType, input.dataType) ||
+      arePortTypesCompatible(output.dataType, input.dataType, catalog.runtime) ||
       (catalog.runtime &&
         output.dataType === 'artifact.file' &&
         input.dataType === 'text')

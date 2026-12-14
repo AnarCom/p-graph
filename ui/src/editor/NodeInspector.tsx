@@ -30,6 +30,12 @@ import type {
   PythonImplementation,
   ValidationIssue,
 } from '../domain/pipeline';
+import {
+  valueInputDataType,
+  valueInputError,
+  valueInputType,
+  valueInputTypes,
+} from '../domain/valueInput';
 
 const PythonEditor = lazy(() =>
   import('./PythonEditor').then((module) => ({ default: module.PythonEditor })),
@@ -176,6 +182,8 @@ export function NodeInspector({
   onModeChange,
   onIssueClick,
 }: NodeInspectorProps) {
+  const valueType =
+    node?.type === valueInputType ? valueInputDataType(node.config) : undefined;
   const locationLabel = (current: ValidationIssue) => {
     if (current.location.nodeId) return `Узел: ${current.location.nodeId}`;
     if (current.location.edgeId) return `Связь: ${current.location.edgeId}`;
@@ -356,14 +364,62 @@ export function NodeInspector({
               label={`${statusLabel[nodeStatus.status]} · попытка ${nodeStatus.attempt}${nodeStatus.exitCode === undefined ? '' : ` · код ${nodeStatus.exitCode}`}`}
             />
           )}
-          {runtime && node.type === 'builtin.text-input' && (
-            <TextField
-              label="Текст на входе"
-              multiline
-              minRows={5}
-              value={String(node.ui?.textContent ?? '')}
-              onChange={(e) => onTextChange?.(e.target.value)}
-            />
+          {valueType && (
+            <>
+              <TextField
+                select
+                size="small"
+                label="Тип значения"
+                value={Object.hasOwn(valueInputTypes, valueType) ? valueType : ''}
+                onChange={(event) => {
+                  const nextType = event.target.value;
+                  onConfigChange('dataType', nextType);
+                  if (nextType !== 'text')
+                    onConfigChange('value', nextType === 'boolean' ? 'false' : '');
+                }}
+              >
+                {Object.entries(valueInputTypes).map(([type, title]) => (
+                  <MenuItem key={type} value={type}>
+                    {title}
+                  </MenuItem>
+                ))}
+              </TextField>
+              {valueType === 'text' ? (
+                <TextField
+                  label="Значение"
+                  multiline
+                  minRows={5}
+                  value={String(node.ui?.textContent ?? '')}
+                  onChange={(event) => onTextChange?.(event.target.value)}
+                />
+              ) : valueType === 'boolean' ? (
+                <TextField
+                  select
+                  size="small"
+                  label="Значение"
+                  value={String(node.config.value ?? '')}
+                  onChange={(event) => onConfigChange('value', event.target.value)}
+                >
+                  <MenuItem value="true">Истина</MenuItem>
+                  <MenuItem value="false">Ложь</MenuItem>
+                </TextField>
+              ) : (
+                <TextField
+                  size="small"
+                  label="Значение"
+                  multiline={valueType === 'json'}
+                  minRows={valueType === 'json' ? 5 : undefined}
+                  value={String(node.config.value ?? '')}
+                  slotProps={{
+                    htmlInput: {
+                      inputMode: valueType === 'integer' ? 'numeric' : valueType === 'float' ? 'decimal' : undefined,
+                    },
+                  }}
+                  helperText={valueInputError(node.config)}
+                  onChange={(event) => onConfigChange('value', event.target.value)}
+                />
+              )}
+            </>
           )}
           {nodeType?.editablePorts && (
             <>
@@ -412,8 +468,9 @@ export function NodeInspector({
               .filter(
                 ([name]) =>
                   !(
-                    node.type === 'builtin.python' &&
-                    ['pythonVersion', 'requirements'].includes(name)
+                    node.type === valueInputType ||
+                    (node.type === 'builtin.python' &&
+                      ['pythonVersion', 'requirements'].includes(name))
                   ),
               )
               .map(([name, schema]) => {

@@ -321,12 +321,12 @@ describe('custom nodes and connections', () => {
     )!;
     useEditorStore.getState().addNode(type);
     const node = currentDefinition().nodes.at(-1)!;
-    const code = 'from pathlib import Path\n\nPath("/outputs/answer").write_text("42")\n';
+    const code = 'from node_io import write_value\n\nwrite_value("answer", 42)\n';
     useEditorStore.getState().updateNodeCode(node.id, code);
     useEditorStore
       .getState()
       .updateNodePorts(node.id, 'outputs', [
-        { name: 'answer', title: 'Ответ', dataType: 'number' },
+        { name: 'answer', title: 'Ответ', dataType: 'integer' },
       ]);
     const repository = new LocalPipelineRepository();
     await repository.saveDraft({

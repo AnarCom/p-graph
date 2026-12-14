@@ -38,6 +38,36 @@ describe('App', () => {
     ).toHaveAttribute('href', '?example=control');
   });
 
+  it('edits the type and value of a value input', async () => {
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Ввод значения/ }));
+    expect(screen.getByRole('textbox', { name: 'Значение' })).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Тип значения' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Целое число' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Значение' }), {
+      target: { value: '9007199254740993' },
+    });
+    expect(useEditorStore.getState().definition?.nodes.at(-1)?.config).toEqual({
+      dataType: 'integer', value: '9007199254740993',
+    });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Тип значения' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'JSON' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Значение' }), {
+      target: { value: '{"enabled":false}' },
+    });
+    expect(useEditorStore.getState().definition?.nodes.at(-1)?.config).toEqual({
+      dataType: 'json', value: '{"enabled":false}',
+    });
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Тип значения' }));
+    await screen.findByRole('option', { name: 'JSON' });
+    expect(screen.queryByRole('option', { name: /control/ })).not.toBeInTheDocument();
+  });
+
   it('keeps HTTP API as the default mode after integration with main', async () => {
     window.history.replaceState(
       {},

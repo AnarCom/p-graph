@@ -5,6 +5,7 @@ import type {
   ValidationIssue,
   ValidationResult,
 } from '../domain/pipeline';
+import { valueInputDataType, valueInputType } from '../domain/valueInput';
 import type { PipelineRepository } from './PipelineRepository';
 import type {
   Artifact,
@@ -91,7 +92,9 @@ export class HttpPipelineRepository implements PipelineRepository {
     const definition = editorDefinition(wire.definition);
     definition.nodes = await Promise.all(
       definition.nodes.map(async (node) => {
-        if (!['builtin.python', 'builtin.text-input'].includes(node.type))
+        const textInput =
+          node.type === valueInputType && valueInputDataType(node.config) === 'text';
+        if (node.type !== 'builtin.python' && !textInput)
           return node;
         let content: string | null = null;
         try {
@@ -103,7 +106,7 @@ export class HttpPipelineRepository implements PipelineRepository {
         } catch (error) {
           if (!(error instanceof ApiError && error.status === 404)) throw error;
         }
-        if (node.type === 'builtin.text-input')
+        if (textInput)
           return {
             ...node,
             ui: {
@@ -163,7 +166,9 @@ export class HttpPipelineRepository implements PipelineRepository {
     );
     // Do not report a successful save until every content upload has succeeded.
     for (const node of draft.definition.nodes) {
-      if (!['builtin.python', 'builtin.text-input'].includes(node.type))
+      const textInput =
+        node.type === valueInputType && valueInputDataType(node.config) === 'text';
+      if (node.type !== 'builtin.python' && !textInput)
         continue;
       const content =
         node.type === 'builtin.python'

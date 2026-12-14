@@ -12,10 +12,12 @@ import {
 } from '@mui/material';
 import type { PortDefinition } from '../domain/pipeline';
 import { validPortDefinitions } from './nodePorts';
+import { isSupportedPortType } from './portCompatibility';
 
 const portDataTypes = [
   'text',
-  'number',
+  'integer',
+  'float',
   'boolean',
   'json',
   'artifact.file',
@@ -131,7 +133,7 @@ export function PortsEditor({
                     fullWidth
                     size="small"
                     label="Тип данных"
-                    value={port.dataType}
+                    value={isSupportedPortType(port.dataType) ? port.dataType : ''}
                     disabled={Boolean(returnInputs)}
                     helperText={
                       returnInputs
@@ -155,9 +157,10 @@ export function PortsEditor({
                           {type}
                         </MenuItem>
                       ))}
-                    {!portDataTypes.includes(port.dataType) && (
-                      <MenuItem value={port.dataType}>{port.dataType}</MenuItem>
-                    )}
+                    {isSupportedPortType(port.dataType) &&
+                      !portDataTypes.includes(port.dataType) && (
+                        <MenuItem value={port.dataType}>{port.dataType}</MenuItem>
+                      )}
                   </TextField>
                 </Stack>
                 {input && (

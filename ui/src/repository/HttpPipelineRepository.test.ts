@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, HttpPipelineRepository } from './HttpPipelineRepository';
 import { sampleDraft } from '../mocks/sampleDraft';
 import { backendDefinition } from '../runtime/contract';
+import { valueInputType } from '../domain/valueInput';
 
 const repository = () =>
   new HttpPipelineRepository({ baseUrl: 'http://example.test/api/v1' });
@@ -63,6 +64,31 @@ describe('HTTP repository', () => {
     expect(restored.definition.nodes[3]!.outputs).toEqual(
       draft.definition.nodes[3]!.outputs,
     );
+  });
+
+  it('uploads text input content and saves scalar input values in the draft', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const draft = structuredClone(sampleDraft);
+    draft.definition.nodes = [
+      {
+        id: 'message', type: valueInputType, typeVersion: 1,
+        config: { dataType: 'text' }, ui: { textContent: 'Привет' },
+      },
+      {
+        id: 'enabled', type: valueInputType, typeVersion: 1,
+        config: { dataType: 'boolean', value: 'false' },
+      },
+    ];
+    draft.definition.edges = [];
+    await repository().saveDraft(draft);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const calls = fetchMock.mock.calls;
+    expect(JSON.parse(String(calls[0]![1].body)).definition.nodes[1].config)
+      .toEqual({ dataType: 'boolean', value: 'false' });
+    expect(calls[1]![0]).toMatch(/\/nodes\/message\/content$/);
+    const uploaded = (calls[1]![1].body as FormData).get('file') as File;
+    expect(await uploaded.text()).toBe('Привет');
   });
 
   it('loads an existing executable file with a function marker verbatim', async () => {
