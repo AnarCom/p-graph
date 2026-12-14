@@ -11,6 +11,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/AnarCom/p-graph/internal/model"
+	"github.com/AnarCom/p-graph/internal/types"
 )
 
 const (
@@ -65,14 +66,16 @@ func (v *draftValidator) schemaFor(nt model.NodeTypeDefinition) (*jsonschema.Sch
 }
 
 func (v *draftValidator) validateDefinition(def model.PipelineDefinition, catalog model.NodeCatalog) []model.ValidationIssue {
-	types := make(map[string]model.NodeTypeDefinition, len(catalog.NodeTypes))
+	nodeTypes := make(map[string]model.NodeTypeDefinition, len(catalog.NodeTypes))
 	for _, nt := range catalog.NodeTypes {
-		types[nodeTypeKey(nt.Type, nt.Version)] = nt
+		nodeTypes[nodeTypeKey(nt.Type, nt.Version)] = nt
 	}
 
 	var issues []model.ValidationIssue
+	nodes := make(map[string]*model.PipelineNode, len(def.Nodes))
 	for _, node := range def.Nodes {
-		nt, ok := types[nodeTypeKey(node.Type, node.TypeVersion)]
+		nodes[node.ID] = &node
+		nt, ok := nodeTypes[nodeTypeKey(node.Type, node.TypeVersion)]
 		if !ok {
 			issues = append(issues, model.ValidationIssue{
 				Code:    issueCodeUnknownNodeType,
@@ -85,6 +88,53 @@ func (v *draftValidator) validateDefinition(def model.PipelineDefinition, catalo
 			continue
 		}
 		issues = append(issues, v.validateNode(node, nt)...)
+		if node.Type == types.ValueInput {
+			if _, err := node.ValueParameter(); err != nil {
+				valuePath := "/value"
+				issues = append(issues, model.ValidationIssue{
+					Code:    issueCodeInvalidConfig,
+					Message: err.Error(),
+					Location: model.ValidationLocation{
+						Kind: model.ValidationLocationConfig, NodeID: &node.ID, ConfigPath: &valuePath,
+					},
+				})
+			}
+		}
+		if name, dataType, found := node.UnsupportedPort(); found {
+			issues = append(issues, model.ValidationIssue{
+				Code:    "UNSUPPORTED_PORT_TYPE",
+				Message: fmt.Sprintf("Тип порта %q не поддерживается", dataType),
+				Location: model.ValidationLocation{
+					Kind:   model.ValidationLocationPort,
+					NodeID: &node.ID,
+					Port:   &name,
+				},
+			})
+		}
+	}
+	for _, edge := range def.Edges {
+		source, target := nodes[edge.Source.NodeID], nodes[edge.Target.NodeID]
+		if source == nil || target == nil {
+			continue
+		}
+		var sourceType, targetType string
+		if port := source.OutputPort(edge.Source.Port); port != nil {
+			sourceType = port.DataType
+		}
+		if port := target.InputPort(edge.Target.Port); port != nil {
+			targetType = port.DataType
+		}
+		if !types.ExecutionPortsCompatible(sourceType, targetType) ||
+			(sourceType == types.ControlPort && target.Type == types.End) {
+			issues = append(issues, model.ValidationIssue{
+				Code:    "INCOMPATIBLE_PORT_TYPES",
+				Message: "Выход и вход должны иметь совместимые типы данных",
+				Location: model.ValidationLocation{
+					Kind:   model.ValidationLocationEdge,
+					EdgeID: &edge.ID,
+				},
+			})
+		}
 	}
 	return issues
 }

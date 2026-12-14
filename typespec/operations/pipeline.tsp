@@ -92,7 +92,7 @@ namespace apiserver {
   }
 
   /**
-   * Загружает контент узла (multipart: .py для builtin.python, .txt для builtin.text-input).
+   * Загружает контент узла (.py для builtin.python, .txt для текстового значения builtin.value-input).
    */
   @operationId("uploadNodeContent")
   @summary("Загрузить контент узла")

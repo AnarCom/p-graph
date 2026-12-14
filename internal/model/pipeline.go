@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/AnarCom/p-graph/internal/types"
+)
 
 type Pipeline struct {
 	PipelineID string
@@ -119,6 +123,47 @@ type PipelineNode struct {
 	Inputs      []InputPortDefinition
 	Outputs     []OutputPortDefinition
 	UI          *NodeUI
+}
+
+func (n *PipelineNode) InputPort(name string) *InputPortDefinition {
+	for i := range n.Inputs {
+		if n.Inputs[i].Name == name {
+			return &n.Inputs[i]
+		}
+	}
+	return nil
+}
+
+func (n *PipelineNode) OutputPort(name string) *OutputPortDefinition {
+	if n.Type == types.ConsolePrint && name == "done" {
+		return &OutputPortDefinition{Name: name, Title: "Завершено", DataType: types.ControlPort}
+	}
+	if n.Type == types.ValueInput {
+		if name == types.ValuePort {
+			return &OutputPortDefinition{Name: name, Title: "Значение", DataType: n.ValueInputType()}
+		}
+		return nil
+	}
+	for i := range n.Outputs {
+		if n.Outputs[i].Name == name {
+			return &n.Outputs[i]
+		}
+	}
+	return nil
+}
+
+func (n *PipelineNode) UnsupportedPort() (name string, dataType string, found bool) {
+	for _, port := range n.Inputs {
+		if !types.IsSupportedPortType(port.DataType) {
+			return port.Name, port.DataType, true
+		}
+	}
+	for _, port := range n.Outputs {
+		if !types.IsSupportedPortType(port.DataType) {
+			return port.Name, port.DataType, true
+		}
+	}
+	return "", "", false
 }
 
 type EdgeEndpoint struct {

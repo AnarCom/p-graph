@@ -3,7 +3,8 @@ package types
 
 const (
 	FileInput    = "builtin.file-input"
-	TextInput    = "builtin.text-input"
+	ValueInput   = "builtin.value-input"
+	ValuePort    = "value"
 	ConsolePrint = "builtin.console-print"
 	Python       = "builtin.python"
 	End          = "builtin.end"

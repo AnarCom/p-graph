@@ -27,10 +27,10 @@ VALUES (
             },
             {
                 "id": "input-text",
-                "type": "builtin.text-input",
+                "type": "builtin.value-input",
                 "typeVersion": 1,
-                "title": "Ввод текста",
-                "config": {},
+                "title": "Ввод значения",
+                "config": {"dataType": "text"},
                 "ui": {"position": {"x": 80, "y": 20}}
             },
             {
@@ -79,7 +79,7 @@ VALUES (
         "edges": [
             {"id": "edge-input-print", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "print-text", "port": "text"}},
             {"id": "edge-input-python", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "python-transform", "port": "file"}},
-            {"id": "edge-text-python", "source": {"nodeId": "input-text", "port": "text"}, "target": {"nodeId": "python-transform", "port": "text"}},
+            {"id": "edge-text-python", "source": {"nodeId": "input-text", "port": "value"}, "target": {"nodeId": "python-transform", "port": "text"}},
             {"id": "edge-python-python-2", "source": {"nodeId": "python-transform", "port": "result"}, "target": {"nodeId": "python-transform-2", "port": "file"}},
             {"id": "edge-python-2-end", "source": {"nodeId": "python-transform-2", "port": "result"}, "target": {"nodeId": "end", "port": "result"}}
         ],

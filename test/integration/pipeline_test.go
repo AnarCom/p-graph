@@ -90,7 +90,7 @@ func TestPipelineArtifactPythonEndToEnd(t *testing.T) {
 
 	code := "import os\n" +
 		"from pathlib import Path\n" +
-		"from node_files import inputs, outputs\n" +
+		"from node_io import inputs, outputs\n" +
 		"assert not os.path.lexists('/var/run/secrets/kubernetes.io/serviceaccount/token'), 'Python must run without a Kubernetes token'\n" +
 		"assert os.getuid() != 0, 'Python must run as a non-root user'\n" +
 		"print('script running')\n" +

@@ -78,7 +78,7 @@ HTTP API из main: каталог, чтение/сохранение/сброс
       ],
       "implementation": {
         "language": "python",
-        "code": "from node_files import inputs, outputs\n\ntext = inputs[\"file\"].read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\noutputs[\"text\"].write_text(text, encoding=\"utf-8\")\n",
+        "code": "from node_io import inputs, outputs\n\ntext = inputs[\"file\"].read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\noutputs[\"text\"].write_text(text, encoding=\"utf-8\")\n",
         "pythonVersion": "3.12",
         "requirements": []
       },
@@ -243,7 +243,7 @@ boolean; метаданные title, description, default, enum. Frontend стр
 Имена уникальны внутри каждого направления и соответствуют
 `^[A-Za-z_][A-Za-z0-9_]*$`. Вход и выход могут иметь одинаковое имя.
 `title` и `dataType` — непустые строки. Типы: `artifact.file`, `text`,
-`number`, `boolean`, `json`, `control` и расширяемые строковые идентификаторы.
+`integer`, `float`, `boolean`, `json`, `control` и расширяемые строковые идентификаторы.
 Вход `any` принимает любой тип; у обычных выходов нужен конкретный тип.
 Выход результата return может иметь `any`, если таков его вход-источник.
 
@@ -305,7 +305,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
 ```json
 {
   "language": "python",
-  "code": "from node_files import inputs, outputs\n\ntext = inputs[\"text\"].read_text(encoding=\"utf-8\")\nprint(text)\noutputs[\"result\"].write_text(text, encoding=\"utf-8\")\n",
+  "code": "from node_io import inputs, outputs\n\ntext = inputs[\"text\"].read_text(encoding=\"utf-8\")\nprint(text)\noutputs[\"result\"].write_text(text, encoding=\"utf-8\")\n",
   "pythonVersion": "3.12",
   "requirements": []
 }
@@ -327,7 +327,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
   "language": "python",
   "pythonVersion": "3.13",
   "requirements": ["requests==2.32.5"],
-  "code": "import requests\nfrom node_files import outputs\n\noutputs[\"result\"].write_text(requests.__version__, encoding=\"utf-8\")\n"
+  "code": "import requests\nfrom node_io import outputs\n\noutputs[\"result\"].write_text(requests.__version__, encoding=\"utf-8\")\n"
 }
 ```
 
@@ -375,14 +375,24 @@ UI показывает значение версии по умолчанию. �
 сохраняет код; изменение кода сохраняет окружение. Отдельной миграции и смены
 schemaVersion/nodeCatalogVersion/typeVersion для этого расширения не требуется.
 
+### Ввод значения
+
+Узел `builtin.value-input` имеет выход `value`. Поле `config.dataType`
+определяет его тип (`text`, `integer`, `float`, `boolean` или `json`). Для текста
+значение загружается как `.txt` через API контента узла. Для других типов
+`config.value` содержит строку с введённым значением. Это позволяет сохранить
+большие целые числа без округления. Планировщик преобразует значение в
+параметр Argo для подключённой ноды.
+
 ### Вызов Python-кода
 
-Сервер исполняет `code.py` целиком. В модуле `node_files` доступны словари `inputs`
-и `outputs`, где ключи — имена объявленных портов, а значения — объекты
-`pathlib.Path`. Модуль входит в образ раннера и доступен без установки.
+Сервер исполняет `code.py` целиком. В модуле `node_io` словарь `inputs`
+содержит пути к входным артефактам, а `outputs` — пути для записи выходов.
+Ключи словарей — имена портов, значения — объекты `pathlib.Path`. Модуль
+входит в образ раннера и доступен без установки.
 
 ```python
-from node_files import inputs, outputs
+from node_io import inputs, outputs
 
 text = inputs["file"].read_text(encoding="utf-8")
 outputs["result"].write_text(text.upper(), encoding="utf-8")
@@ -392,9 +402,32 @@ outputs["result"].write_text(text.upper(), encoding="utf-8")
 создаёт файл. Скрипт должен создать файл для каждого объявленного выхода.
 Двоичные файлы можно копировать с помощью `shutil.copyfile(inputs["file"], outputs["result"])`.
 При обращении к неизвестному порту возникает `KeyError`. При переименовании порта
-обновите его имя в скрипте. В контейнере входы доступны по пути
+обновите его имя в скрипте. В контейнере входные артефакты доступны по пути
 `/inputs/<имя порта>`, а выходы сохраняются в `/outputs/<имя порта>`.
 У каждой ноды свой том для выходов.
+
+Порты `integer`, `float` и `boolean` передаются как параметры Argo. В Python
+им соответствуют `int`, конечный `float` и `bool`. Типы проверяются строго,
+поэтому для `float` используйте `2.0`, а для `boolean` — `True` или `False`.
+Порт `json` передаёт JSON-значение. `read_value()` возвращает его как объект
+Python, а `write_value()` принимает значение, которое можно представить в JSON.
+Вход `any` принимает данные с подключённого выхода.
+
+```python
+from node_io import read_value, write_value
+
+count = read_value("count")  # вход integer
+write_value("ratio", count / 10)  # выход float
+write_value("ready", count > 0)  # выход boolean
+```
+
+`read_value()` читает входной параметр из окружения контейнера. Argo передаёт
+выход как параметр, считывая JSON-значение из локального файла, записанного
+`write_value()`. Результат `return` скачивается в этом же виде.
+
+Ребро `control` соединяет управляющие порты. При выходе из Python-ноды или
+блока «Вывести в консоль» получатель запускается после успешного завершения
+источника. В скрипте обрабатывать управляющий порт не нужно.
 
 Вывод `print()` и ошибки доступны в логах попытки. За подготовку образа,
 установку зависимостей и изоляцию исполнения отвечает backend.
