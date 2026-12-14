@@ -38,14 +38,6 @@ func (s *Service) Run(ctx context.Context, command []string, outputs []string) (
 	if ctx.Err() != nil {
 		return 143, nil
 	}
-	outputDir := os.Getenv("PGRAPH_OUTPUT_DIR")
-	if outputDir == "" {
-		outputDir = defaultOutputDir
-	}
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
-		return 1, fmt.Errorf("create output directory: %w", err)
-	}
-
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -86,6 +78,10 @@ func (s *Service) Run(ctx context.Context, command []string, outputs []string) (
 		return runnerExitStatus(waitErr)
 	}
 
+	outputDir := os.Getenv("PGRAPH_OUTPUT_DIR")
+	if outputDir == "" {
+		outputDir = defaultOutputDir
+	}
 	for _, name := range outputs {
 		if _, err := os.Stat(filepath.Join(outputDir, name)); err != nil {
 			if errors.Is(err, os.ErrNotExist) {

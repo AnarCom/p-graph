@@ -5,10 +5,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"regexp"
+	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -87,20 +90,58 @@ func (s *OutputService) GetRunOutputs(ctx context.Context, runID string) (RunOut
 	}
 
 	result.Outputs = make([]Output, 0, len(end.Inputs))
+	loadWorkflow := sync.OnceValues(func() (argo.WorkflowStatus, error) {
+		return s.argo.GetWorkflow(ctx, row.WorkflowName)
+	})
 	for _, port := range end.Inputs {
 		out := Output{Port: port.Name, Status: "NotReady"}
 		if edge, src, ok := findEdgeInto(def, end.ID, port.Name); ok {
 			key := ""
 			switch src.Type {
 			case types.Python:
-				key = fmt.Sprintf("runs/%s/%s/%s", row.RunID, taskName(src.ID), edge.Source.Port)
+				sourcePort := src.OutputPort(edge.Source.Port)
+				if sourcePort == nil || !types.IsSupportedPortType(sourcePort.DataType) || sourcePort.DataType == types.ControlPort {
+					out.Status = "Error"
+					break
+				}
+				if !types.IsParameterPort(sourcePort.DataType) {
+					key = fmt.Sprintf("runs/%s/%s/%s", row.RunID, taskName(src.ID), edge.Source.Port)
+					break
+				}
+				if row.WorkflowName == "" {
+					break
+				}
+				wf, err := loadWorkflow()
+				if err != nil {
+					if !errors.Is(err, argo.ErrWorkflowNotFound) {
+						out.Status = "Error"
+					}
+					break
+				}
+				node, ok := argo.FindPodNode(wf.Nodes, taskName(src.ID))
+				if !ok || node.Phase != "Succeeded" {
+					break
+				}
+				if _, ok := node.OutputParameter(edge.Source.Port); ok {
+					out.Status = "Ready"
+				} else {
+					out.Status = "Error"
+				}
 			case types.FileInput:
 				if name, ok := src.Config["inputName"].(string); ok {
 					if artifact, exists := resolved[name]; exists {
 						key = artifact.S3Key
 					}
 				}
-			case types.TextInput:
+			case types.ValueInput:
+				if src.ValueInputType() != "text" {
+					if _, err := src.ValueParameter(); err != nil {
+						out.Status = "Error"
+					} else if row.WorkflowName != "" {
+						out.Status = "Ready"
+					}
+					break
+				}
 				if content, exists, contentErr := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID); contentErr != nil {
 					out.Status = "Error"
 				} else if exists {
@@ -154,9 +195,20 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 
 	switch src.Type {
 	case types.Python:
+		sourcePort := src.OutputPort(edge.Source.Port)
+		if sourcePort == nil || !types.IsSupportedPortType(sourcePort.DataType) || sourcePort.DataType == types.ControlPort {
+			return nil, fmt.Errorf("%w: unsupported output port %q", ErrOutputNotFound, edge.Source.Port)
+		}
 		node, ok := argo.FindPodNode(wf.Nodes, taskName(src.ID))
 		if !ok || node.Phase != "Succeeded" {
 			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "output is not ready yet")
+		}
+		if types.IsParameterPort(sourcePort.DataType) {
+			value, ok := node.OutputParameter(edge.Source.Port)
+			if !ok {
+				return nil, fmt.Errorf("%w: output parameter %q is missing", ErrOutputNotFound, edge.Source.Port)
+			}
+			return downloadParameter(sourcePort.DataType, value)
 		}
 		key, ok := artifactKey(node, edge.Source.Port)
 		if !ok {
@@ -173,7 +225,14 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "source artifact not found")
 		}
 		return s.inputs.Get(ctx, artifact.S3Key)
-	case types.TextInput:
+	case types.ValueInput:
+		if src.ValueInputType() != "text" {
+			value, err := src.ValueParameter()
+			if err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrOutputNotFound, err)
+			}
+			return downloadParameter(src.ValueInputType(), value)
+		}
 		content, ok, err := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID)
 		if err != nil {
 			return nil, err
@@ -185,6 +244,17 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 	default:
 		return nil, fmt.Errorf("%w: unsupported source %q", ErrOutputNotFound, src.Type)
 	}
+}
+
+func downloadParameter(dataType, value string) (io.ReadCloser, error) {
+	if dataType == "json" {
+		decoded, err := base64.StdEncoding.DecodeString(value)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid JSON output encoding", ErrOutputNotFound)
+		}
+		return io.NopCloser(bytes.NewReader(decoded)), nil
+	}
+	return io.NopCloser(strings.NewReader(value)), nil
 }
 
 func (s *OutputService) getOutput(ctx context.Context, key string) (io.ReadCloser, error) {

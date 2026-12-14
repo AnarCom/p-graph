@@ -50,7 +50,12 @@ type WorkflowNode struct {
 }
 
 type nodeOutputs struct {
-	Artifacts []nodeArtifact `json:"artifacts"`
+	Artifacts  []nodeArtifact  `json:"artifacts"`
+	Parameters []nodeParameter `json:"parameters"`
+}
+type nodeParameter struct {
+	Name  string  `json:"name"`
+	Value *string `json:"value"`
 }
 
 type nodeArtifact struct {
@@ -60,6 +65,17 @@ type nodeArtifact struct {
 
 type s3Ref struct {
 	Key string `json:"key"`
+}
+
+func (node WorkflowNode) OutputParameter(name string) (string, bool) {
+	if node.Outputs != nil {
+		for _, param := range node.Outputs.Parameters {
+			if param.Name == name && param.Value != nil {
+				return *param.Value, true
+			}
+		}
+	}
+	return "", false
 }
 
 type WorkflowStatus struct {

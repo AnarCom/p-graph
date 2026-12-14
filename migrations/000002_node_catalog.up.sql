@@ -56,14 +56,22 @@ INSERT INTO node_types (type, version, title, description, category, status, inp
     }'::jsonb
 ),
 (
-    'builtin.text-input', 1,
-    'Ввод текста', 'Передать произвольный текст на вход операций', 'text', 'active',
+    'builtin.value-input', 1,
+    'Ввод значения', 'Передать значение на вход операции', 'text', 'active',
     '[]'::jsonb,
-    '[{"name": "text", "title": "Текст", "dataType": "text"}]'::jsonb,
+    '[{"name": "value", "title": "Значение", "dataType": "text"}]'::jsonb,
     '{
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {},
+        "properties": {
+            "dataType": {
+                "type": "string",
+                "title": "Тип значения",
+                "enum": ["text", "integer", "float", "boolean", "json"],
+                "default": "text"
+            },
+            "value": {"type": "string", "title": "Значение"}
+        },
         "additionalProperties": false
     }'::jsonb
 ),
@@ -84,5 +92,5 @@ INSERT INTO catalog_version_types (catalog_version, node_type, node_type_version
     ('0.1', 'builtin.file-input', 1),
     ('0.1', 'builtin.console-print', 1),
     ('0.1', 'builtin.python', 1),
-    ('0.1', 'builtin.text-input', 1),
+    ('0.1', 'builtin.value-input', 1),
     ('0.1', 'builtin.end', 1);

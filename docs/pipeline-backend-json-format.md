@@ -25,7 +25,7 @@ HTTP API из main: каталог, чтение/сохранение/сброс
 
 ## 2. Канонический граф
 
-В примере Python читает файл и передаёт текст в консоль и в return.
+Пример: входной файл → пользовательский Python-кубик → консоль → return.
 
 ```json
 {
@@ -78,7 +78,7 @@ HTTP API из main: каталог, чтение/сохранение/сброс
       ],
       "implementation": {
         "language": "python",
-        "code": "from node_files import inputs, outputs\n\ntext = inputs[\"file\"].read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\noutputs[\"text\"].write_text(text, encoding=\"utf-8\")\n",
+        "code": "from node_io import get_input_file, get_output_file\n\ntext = get_input_file(\"file\").read_text(encoding=\"utf-8\")\nprint(f\"Прочитано символов: {len(text)}\")\nget_output_file(\"text\").write_text(text, encoding=\"utf-8\")\n",
         "pythonVersion": "3.12",
         "requirements": []
       },
@@ -114,7 +114,7 @@ HTTP API из main: каталог, чтение/сохранение/сброс
         {
           "name": "in",
           "title": "Вход",
-          "dataType": "text",
+          "dataType": "any",
           "minConnections": 1,
           "maxConnections": null
         }
@@ -123,14 +123,14 @@ HTTP API из main: каталог, чтение/сохранение/сброс
         {
           "name": "result",
           "title": "Результат",
-          "dataType": "text",
+          "dataType": "any",
           "sourcePort": "in"
         }
       ],
       "ui": {
         "position": {
-          "x": 680,
-          "y": 440
+          "x": 980,
+          "y": 180
         }
       }
     }
@@ -159,10 +159,10 @@ HTTP API из main: каталог, чтение/сохранение/сброс
       }
     },
     {
-      "id": "edge-read-end",
+      "id": "edge-print-end",
       "source": {
-        "nodeId": "python-read",
-        "port": "text"
+        "nodeId": "print-text",
+        "port": "done"
       },
       "target": {
         "nodeId": "return",
@@ -242,15 +242,10 @@ boolean; метаданные title, description, default, enum. Frontend стр
 
 Имена уникальны внутри каждого направления и соответствуют
 `^[A-Za-z_][A-Za-z0-9_]*$`. Вход и выход могут иметь одинаковое имя.
-`title` — непустая строка. Редактор поддерживает два значения `dataType` —
-`artifact.file` (в интерфейсе `file`) и `text`. Результат return наследует
-тип входа.
-
-При открытии старых графов редактор заменяет типы `number`, `integer`,
-`boolean` и `json` на `text`. Для входа `any` он берёт тип первого
-подключённого выхода. Если источник неизвестен, используется тип нового
-порта по умолчанию — `artifact.file` в режиме API и `text` в деморежиме.
-Данные файлов и код кубиков при этом не меняются.
+`title` и `dataType` — непустые строки. Типы: `artifact.file`, `text`,
+`number`, `boolean`, `json`, `control` и расширяемые строковые идентификаторы.
+Вход `any` принимает любой тип; у обычных выходов нужен конкретный тип.
+Выход результата return может иметь `any`, если таков его вход-источник.
 
 Ограничения связей действуют для входов:
 
@@ -272,9 +267,8 @@ boolean; метаданные title, description, default, enum. Frontend стр
 
 Связь: `{ id, source: { nodeId, port }, target: { nodeId, port } }`.
 Источник — выход кубика, цель — вход. Разрешены несколько источников у одного
-пина и несколько разных входов у кубика. Типы должны совпадать. В режиме
-API допускается также связь `artifact.file` → `text`, а у каждого входа
-должна быть ровно одна связь. Полные дубликаты, превышение maxConnections, петли и
+пина и несколько разных входов у кубика. Типы должны совпадать, либо целевой
+тип должен быть `any`. Полные дубликаты, превышение maxConnections, петли и
 циклы запрещены. Разветвление одного выхода на несколько целей разрешено.
 
 Для разветвления создаются несколько обычных связей с одинаковым
@@ -289,8 +283,8 @@ API допускается также связь `artifact.file` → `text`, а 
 связей не задаёт последовательность веток. Этот порядок исполнения должен
 обеспечить будущий backend runner; текущий UI только описывает DAG.
 
-Связь означает передачу значения и зависимость выполнения.
-Переименование порта через UI обновляет связанные
+Связь означает передачу значения и зависимость выполнения. `control` передаёт
+только завершение операции. Переименование порта через UI обновляет связанные
 endpoints; удаление порта удаляет его связи. Смена типа или лимита сохраняет
 связи для исправления пользователем; проверка покажет несовместимость.
 
@@ -300,7 +294,7 @@ endpoints; удаление порта удаляет его связи. Сме�
 | --- | --- | --- |
 | `builtin.file-input` | 1 | Файловый вход, config.inputName ссылается на inputs графа; выход file: artifact.file |
 | `builtin.python` | 1 | Свой код, редактируемые входы и выходы |
-| `builtin.console-print` | 2 | text: text принимает одну или больше связей; печатает каждую строку с config.prefix. Выходов нет |
+| `builtin.console-print` | 2 | text: text принимает одну или больше связей; печатает каждую строку с config.prefix, выход done: control |
 | `builtin.return` | 1 | Завершение pipeline, редактируемые входы и результаты |
 
 `builtin.read-file` удалён из текущего каталога. Чтение файла можно описать
@@ -311,7 +305,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
 ```json
 {
   "language": "python",
-  "code": "from node_files import inputs, outputs\n\ntext = inputs[\"text\"].read_text(encoding=\"utf-8\")\nprint(text)\noutputs[\"result\"].write_text(text, encoding=\"utf-8\")\n",
+  "code": "from node_io import get_input_file, get_output_file\n\ntext = get_input_file(\"text\").read_text(encoding=\"utf-8\")\nprint(text)\nget_output_file(\"result\").write_text(text, encoding=\"utf-8\")\n",
   "pythonVersion": "3.12",
   "requirements": []
 }
@@ -333,7 +327,7 @@ Python-кодом. `builtin.end` заменён на `builtin.return`.
   "language": "python",
   "pythonVersion": "3.13",
   "requirements": ["requests==2.32.5"],
-  "code": "import requests\nfrom node_files import outputs\n\noutputs[\"result\"].write_text(requests.__version__, encoding=\"utf-8\")\n"
+  "code": "import requests\nfrom node_io import get_output_file\n\nget_output_file(\"result\").write_text(requests.__version__, encoding=\"utf-8\")\n"
 }
 ```
 
@@ -381,34 +375,66 @@ UI показывает значение версии по умолчанию. �
 сохраняет код; изменение кода сохраняет окружение. Отдельной миграции и смены
 schemaVersion/nodeCatalogVersion/typeVersion для этого расширения не требуется.
 
+### Ввод значения
+
+Узел `builtin.value-input` имеет выход `value`. Поле `config.dataType`
+определяет его тип (`text`, `integer`, `float`, `boolean` или `json`). Для текста
+значение загружается как `.txt` через API контента узла. Для других типов
+`config.value` содержит строку с введённым значением. Это позволяет сохранить
+большие целые числа без округления. Планировщик преобразует значение в
+параметр Argo для подключённой ноды.
+
 ### Вызов Python-кода
 
-Сервер исполняет `code.py` целиком. В модуле `node_files` доступны словари `inputs`
-и `outputs`, где ключи — имена объявленных портов, а значения — объекты
-`pathlib.Path`. Модуль входит в образ раннера и доступен без установки.
+Сервер исполняет `code.py` целиком. Функции `get_input_file()` и
+`get_output_file()` из модуля `node_io` возвращают `pathlib.Path` по имени
+порта. Модуль входит в образ раннера и доступен без установки.
 
 ```python
-from node_files import inputs, outputs
+from node_io import get_input_file, get_output_file
 
-text = inputs["file"].read_text(encoding="utf-8")
-outputs["result"].write_text(text.upper(), encoding="utf-8")
+text = get_input_file("file").read_text(encoding="utf-8")
+get_output_file("result").write_text(text.upper(), encoding="utf-8")
 ```
 
-Раннер подготавливает входные файлы до запуска `code.py`. Запись по пути выхода
-создаёт файл. Скрипт должен создать файл для каждого объявленного выхода.
-Двоичные файлы можно копировать с помощью `shutil.copyfile(inputs["file"], outputs["result"])`.
+Для двоичных файлов используйте `read_bytes()` и `write_bytes()`. Чтобы
+скопировать файл целиком, передайте оба пути в `shutil.copyfile()`.
+Скрипт должен записать данные для каждого объявленного файлового выхода и параметра.
 При обращении к неизвестному порту возникает `KeyError`. При переименовании порта
-обновите его имя в скрипте. В контейнере входы доступны по пути
+обновите его имя в скрипте. В контейнере входные артефакты доступны по пути
 `/inputs/<имя порта>`, а выходы сохраняются в `/outputs/<имя порта>`.
 У каждой ноды свой том для выходов.
+
+Порты `integer`, `float` и `boolean` передаются как параметры Argo. В Python
+им соответствуют `int`, конечный `float` и `bool`. Типы проверяются строго,
+поэтому для `float` используйте `2.0`, а для `boolean` — `True` или `False`.
+Порт `json` передаёт JSON-значение. `read_value()` возвращает его как объект
+Python, а `write_value()` принимает значение, которое можно представить в JSON.
+Вход `any` принимает данные с подключённого выхода.
+
+```python
+from node_io import read_value, write_value
+
+count = read_value("count")  # вход integer
+write_value("ratio", count / 10)  # выход float
+write_value("ready", count > 0)  # выход boolean
+```
+
+`read_value()` читает входной параметр из окружения контейнера. Argo передаёт
+выход как параметр, считывая JSON-значение из локального файла, записанного
+`write_value()`. Результат `return` скачивается в этом же виде.
+
+Ребро `control` соединяет управляющие порты. При выходе из Python-ноды или
+блока «Вывести в консоль» получатель запускается после успешного завершения
+источника. В скрипте обрабатывать управляющий порт не нужно.
 
 Вывод `print()` и ошибки доступны в логах попытки. За подготовку образа,
 установку зависимостей и изоляцию исполнения отвечает backend.
 
 ### Return
 
-В локальном режиме нужен один `builtin.return` хотя бы с одной входящей
-связью. Каждая ветка ведёт к return или к выводу в консоль. Исходящие связи
+В запускаемом графе ровно один `builtin.return`. Каждый узел должен иметь путь
+к нему, и сам return должен иметь хотя бы одну входящую связь. Исходящие связи
 запрещены: выходные пины показывают результаты всего pipeline.
 
 Каждый выход return содержит `sourcePort` — имя его входа. Например:
@@ -466,7 +492,7 @@ UTC ISO 8601. Панель отображает loading, error с повторо
 
 Проверка готовности дополнительно проверяет версии, наличие типов,
 configSchema, объявления портов, реализацию Python, endpoints и типы связей,
-лимиты, отсутствие дубликатов и циклов, return и достижимость конечных кубиков.
+лимиты, отсутствие дубликатов и циклов, return и достижимость return.
 Результат: `{ valid, issues: [{ code, message, location }] }`.
 Location содержит kind (graph/node/port/edge/config) и подходящие nodeId,
 edgeId, port или configPath (JSON Pointer). Ошибки кликабельны в UI.

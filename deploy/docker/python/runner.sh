@@ -7,4 +7,5 @@ if [ -n "${1:-}" ]; then
   python -m pip install --user --no-cache-dir -r "$work_dir/requirements.txt"
 fi
 
-exec python /line_tracer.py
+python /line_tracer.py
+exec python /node_io.py

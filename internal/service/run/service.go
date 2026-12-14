@@ -89,6 +89,16 @@ func ResolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id
 		return ResolvedRun{}, ErrPipelineNotFound
 	}
 	res := ResolvedRun{Definition: draft.Definition}
+	for _, node := range res.Definition.Nodes {
+		if name, dataType, found := node.UnsupportedPort(); found {
+			return ResolvedRun{}, fmt.Errorf("%w: node %q port %q has unsupported type %q", ErrInvalidPipeline, node.ID, name, dataType)
+		}
+		if node.Type == types.ValueInput {
+			if _, err := node.ValueParameter(); err != nil {
+				return ResolvedRun{}, fmt.Errorf("%w: node %q: %v", ErrInvalidPipeline, node.ID, err)
+			}
+		}
+	}
 
 	names, err := inputNames(res.Definition)
 	if err != nil {
@@ -127,7 +137,7 @@ func ResolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id
 
 	res.Contents = make(map[string]model.NodeContent)
 	for _, node := range res.Definition.Nodes {
-		if node.Type != types.Python && node.Type != types.TextInput {
+		if node.Type != types.Python && !(node.Type == types.ValueInput && node.ValueInputType() == "text") {
 			continue
 		}
 		content, ok, err := store.GetNodeContent(ctx, id, node.ID)
