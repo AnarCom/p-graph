@@ -3,7 +3,7 @@ FROM pgraph-nodeserver AS nodeserver
 FROM python:${PYTHON_VERSION}-slim
 
 COPY python/runner.sh /
-COPY python/line_tracer.py /
+COPY python/line_tracer.py /opt/pgraph/python/sitecustomize.py
 COPY python/node_io.py /
 COPY --from=nodeserver /app/service /nodeserver
 RUN groupadd --gid 10001 runner \

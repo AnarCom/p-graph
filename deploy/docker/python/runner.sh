@@ -7,5 +7,5 @@ if [ -n "${1:-}" ]; then
   python -m pip install --user --no-cache-dir -r "$work_dir/requirements.txt"
 fi
 
-python /line_tracer.py
+PYTHONPATH="/opt/pgraph/python${PYTHONPATH:+:$PYTHONPATH}" python /code.py
 exec python /node_io.py

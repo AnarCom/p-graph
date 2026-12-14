@@ -1,8 +1,8 @@
+import atexit
 import json
 import os
 import sys
 import threading
-import traceback
 import urllib.request
 from collections import deque
 
@@ -33,31 +33,7 @@ def _send_line(line):
         pass
 
 
-def _run_code() -> int:
-    try:
-        with open(CODE_FILE, "rb") as file:
-            source = file.read()
-        code = compile(source, CODE_FILE, "exec")
-    except Exception:
-        traceback.print_exc()
-        return 1
-
-    try:
-        exec(code, {"__name__": "__main__", "__file__": CODE_FILE})
-        return 0
-    except SystemExit as exit_code:
-        if isinstance(exit_code.code, int):
-            return exit_code.code
-        return 0 if exit_code.code is None else 1
-    except BaseException:
-        traceback.print_exc()
-        return 1
-
-
-def main() -> int:
-    if not URL:
-        return _run_code()
-
+def _start_tracing():
     lines = deque(maxlen=LINE_QUEUE_SIZE)
     lines_ready = threading.Condition()
     accepting_lines = True
@@ -78,15 +54,8 @@ def main() -> int:
                 line = lines.popleft()
             _send_line(line)
 
-    monitoring = sys.monitoring
-    monitoring.use_tool_id(1, "pgraph-line-tracker")
-    monitoring.register_callback(1, monitoring.events.LINE, on_line)
-    sender = threading.Thread(target=send_lines, daemon=True)
-    sender.start()
-    try:
-        monitoring.set_events(1, monitoring.events.LINE)
-        return _run_code()
-    finally:
+    def stop_tracing():
+        nonlocal accepting_lines
         with lines_ready:
             accepting_lines = False
             lines_ready.notify()
@@ -97,6 +66,14 @@ def main() -> int:
             pass
         sender.join()
 
+    monitoring = sys.monitoring
+    monitoring.use_tool_id(1, "pgraph-line-tracker")
+    monitoring.register_callback(1, monitoring.events.LINE, on_line)
+    sender = threading.Thread(target=send_lines, daemon=True)
+    sender.start()
+    atexit.register(stop_tracing)
+    monitoring.set_events(1, monitoring.events.LINE)
 
-if __name__ == "__main__":
-    sys.exit(main())
+
+if URL and sys.argv[0] == CODE_FILE:
+    _start_tracing()
