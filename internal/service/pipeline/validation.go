@@ -89,8 +89,8 @@ func (v *draftValidator) validateDefinition(def model.PipelineDefinition, catalo
 		}
 		issues = append(issues, v.validateNode(node, nt)...)
 		if node.Type == types.ValueInput {
-			if _, err := node.ValueParameter(); err != nil {
-				valuePath := "/value"
+			if _, err := node.ValueOutput(); err != nil {
+				valuePath := "/values"
 				issues = append(issues, model.ValidationIssue{
 					Code:    issueCodeInvalidConfig,
 					Message: err.Error(),
@@ -112,6 +112,7 @@ func (v *draftValidator) validateDefinition(def model.PipelineDefinition, catalo
 			})
 		}
 	}
+	valueConnections := make(map[string]bool)
 	for _, edge := range def.Edges {
 		source, target := nodes[edge.Source.NodeID], nodes[edge.Target.NodeID]
 		if source == nil || target == nil {
@@ -120,15 +121,40 @@ func (v *draftValidator) validateDefinition(def model.PipelineDefinition, catalo
 		var sourceType, targetType string
 		if port := source.OutputPort(edge.Source.Port); port != nil {
 			sourceType = port.DataType
+		} else if source.Type == types.ValueInput {
+			issues = append(issues, model.ValidationIssue{
+				Code:    "UNKNOWN_OUTPUT_PORT",
+				Message: fmt.Sprintf("У узла %q нет выхода %q", source.ID, edge.Source.Port),
+				Location: model.ValidationLocation{
+					Kind: model.ValidationLocationEdge, EdgeID: &edge.ID,
+				},
+			})
+			continue
+		}
+		if source.Type == types.ValueInput {
+			if valueConnections[source.ID] {
+				issues = append(issues, model.ValidationIssue{
+					Code:    "TOO_MANY_CONNECTIONS",
+					Message: "Из блока «Ввод значений» можно провести только одну стрелку",
+					Location: model.ValidationLocation{
+						Kind: model.ValidationLocationEdge, EdgeID: &edge.ID,
+					},
+				})
+			}
+			valueConnections[source.ID] = true
 		}
 		if port := target.InputPort(edge.Target.Port); port != nil {
 			targetType = port.DataType
 		}
 		if !types.ExecutionPortsCompatible(sourceType, targetType) ||
 			(sourceType == types.ControlPort && target.Type == types.End) {
+			message := "Выход и вход должны иметь совместимые типы данных"
+			if source.Type == types.ValueInput {
+				message = fmt.Sprintf("Тип выхода блока «Ввод значений» %q несовместим с типом входа %q", sourceType, targetType)
+			}
 			issues = append(issues, model.ValidationIssue{
 				Code:    "INCOMPATIBLE_PORT_TYPES",
-				Message: "Выход и вход должны иметь совместимые типы данных",
+				Message: message,
 				Location: model.ValidationLocation{
 					Kind:   model.ValidationLocationEdge,
 					EdgeID: &edge.ID,

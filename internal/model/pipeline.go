@@ -29,6 +29,7 @@ const (
 	ConfigValueTypeInteger ConfigValueType = "integer"
 	ConfigValueTypeBoolean ConfigValueType = "boolean"
 	ConfigValueTypeArray   ConfigValueType = "array"
+	ConfigValueTypeObject  ConfigValueType = "object"
 )
 
 type ValidationLocationKind string
@@ -140,7 +141,13 @@ func (n *PipelineNode) OutputPort(name string) *OutputPortDefinition {
 	}
 	if n.Type == types.ValueInput {
 		if name == types.ValuePort {
-			return &OutputPortDefinition{Name: name, Title: "Значение", DataType: n.ValueInputType()}
+			values, _ := n.Config["values"].([]any)
+			dataType := types.MultipartPort
+			if len(values) == 1 {
+				field, _ := values[0].(map[string]any)
+				dataType, _ = field["dataType"].(string)
+			}
+			return &OutputPortDefinition{Name: name, Title: "Выход", DataType: dataType}
 		}
 		return nil
 	}

@@ -57,21 +57,16 @@ INSERT INTO node_types (type, version, title, description, category, status, inp
 ),
 (
     'builtin.value-input', 1,
-    'Ввод значения', 'Передать значение на вход операции', 'text', 'active',
+    'Ввод значений', 'Передать одно значение или набор именованных полей', 'text', 'active',
     '[]'::jsonb,
-    '[{"name": "value", "title": "Значение", "dataType": "text"}]'::jsonb,
+    '[{"name": "value", "title": "Выход", "dataType": "text"}]'::jsonb,
     '{
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
         "properties": {
-            "dataType": {
-                "type": "string",
-                "title": "Тип значения",
-                "enum": ["text", "integer", "float", "boolean", "json"],
-                "default": "text"
-            },
-            "value": {"type": "string", "title": "Значение"}
+            "values": {"type": "array", "items": {"type": "object"}, "title": "Значения"}
         },
+        "required": ["values"],
         "additionalProperties": false
     }'::jsonb
 ),

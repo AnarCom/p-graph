@@ -18,12 +18,17 @@ _outputs: dict[str, Path] = {
 _parameter_inputs = json.loads(os.environ.get("PGRAPH_PARAMETER_INPUTS", "null")) or {}
 _parameter_outputs = json.loads(os.environ.get("PGRAPH_PARAMETER_OUTPUTS", "{}"))
 _scalar_types = {"integer": int, "float": float, "boolean": bool}
+_structured_types = {"json", "multipart"}
 
 type PortValue = None | int | float | bool | str | list[PortValue] | dict[str, PortValue]
 
 
 def _check_value(name: str, data_type: str, value: object) -> None:
     if data_type == "json":
+        return
+    if data_type == "multipart":
+        if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
+            raise ValueError(f"Port {name!r} expects a dictionary with string keys")
         return
     if type(value) is not _scalar_types[data_type]:
         raise ValueError(f"Port {name!r} expects {data_type}, got {type(value).__name__}")
@@ -67,7 +72,7 @@ def read_value(name: str) -> PortValue:
         raise ValueError(f"Input port {name!r} is a file. Use get_input_file({name!r}).")
     data_type = _parameter_inputs[name]
     raw = os.environ["PGRAPH_VALUE_" + name]
-    if data_type == "json":
+    if data_type in _structured_types:
         raw = base64.b64decode(raw, validate=True).decode("utf-8")
     return _decode_value(name, data_type, raw)
 
@@ -84,7 +89,7 @@ def validate_parameter_outputs() -> None:
         path = _outputs[name]
         raw = path.read_text(encoding="utf-8")
         _decode_value(name, data_type, raw)
-        if data_type == "json":
+        if data_type in _structured_types:
             path.write_bytes(base64.b64encode(raw.encode("utf-8")))
 
 

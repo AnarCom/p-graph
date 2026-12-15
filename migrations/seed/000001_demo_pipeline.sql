@@ -29,8 +29,11 @@ VALUES (
                 "id": "input-text",
                 "type": "builtin.value-input",
                 "typeVersion": 1,
-                "title": "Ввод значения",
-                "config": {"dataType": "text"},
+                "title": "Ввод значений",
+                "config": {"values": [
+                    {"name": "text", "title": "Текст", "dataType": "text", "value": ""},
+                    {"name": "uppercase", "title": "Верхний регистр", "dataType": "boolean", "value": "true"}
+                ]},
                 "ui": {"position": {"x": 80, "y": 20}}
             },
             {
@@ -41,7 +44,7 @@ VALUES (
                 "config": {},
                 "inputs": [
                     {"name": "file", "title": "Файл", "dataType": "artifact.file"},
-                    {"name": "text", "title": "Текст", "dataType": "text"}
+                    {"name": "settings", "title": "Значения", "dataType": "multipart"}
                 ],
                 "outputs": [{"name": "result", "title": "Результат", "dataType": "artifact.file"}],
                 "ui": {"position": {"x": 380, "y": 60}}
@@ -79,7 +82,7 @@ VALUES (
         "edges": [
             {"id": "edge-input-print", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "print-text", "port": "text"}},
             {"id": "edge-input-python", "source": {"nodeId": "input-file", "port": "file"}, "target": {"nodeId": "python-transform", "port": "file"}},
-            {"id": "edge-text-python", "source": {"nodeId": "input-text", "port": "value"}, "target": {"nodeId": "python-transform", "port": "text"}},
+            {"id": "edge-values-python", "source": {"nodeId": "input-text", "port": "value"}, "target": {"nodeId": "python-transform", "port": "settings"}},
             {"id": "edge-python-python-2", "source": {"nodeId": "python-transform", "port": "result"}, "target": {"nodeId": "python-transform-2", "port": "file"}},
             {"id": "edge-python-2-end", "source": {"nodeId": "python-transform-2", "port": "result"}, "target": {"nodeId": "end", "port": "result"}}
         ],

@@ -84,34 +84,87 @@ func TestScalarPortsUseParameters(t *testing.T) {
 	}
 }
 
-func TestValueInputSuppliesParametersAndText(t *testing.T) {
-	const payload = `{"note":"$(PGRAPH_RUN_ID) {{workflow.name}} Привет"}`
-	wantParameters := map[string]string{
-		"count": "9007199254740993", "ratio": "2.5", "enabled": "false",
-		"payload": base64.StdEncoding.EncodeToString([]byte(payload)),
+func TestValueInputSendsSingleFieldWithItsOwnType(t *testing.T) {
+	const text = "Привет\n{{workflow.name}}"
+	tests := []struct {
+		dataType string
+		value    string
+		want     string
+	}{
+		{dataType: "boolean", value: "false", want: "false"},
+		{dataType: "integer", value: "9007199254740993", want: "9007199254740993"},
+		{dataType: "float", value: "2,5", want: "2.5"},
+		{dataType: "json", value: `[1, true]`, want: base64.StdEncoding.EncodeToString([]byte(`[1,true]`))},
+		{dataType: "text", value: text},
 	}
-	values := []struct{ name, dataType, value string }{
-		{"count", "integer", "9007199254740993"},
-		{"ratio", "float", "2,5"},
-		{"enabled", "boolean", "false"},
-		{"payload", "json", payload},
-		{"message", "text", ""},
-	}
-	consumer := model.PipelineNode{ID: "consumer", Type: types.Python}
-	var def model.PipelineDefinition
-	for _, value := range values {
-		def.Nodes = append(def.Nodes, model.PipelineNode{
-			ID: value.name, Type: types.ValueInput,
-			Config: map[string]any{"dataType": value.dataType, "value": value.value},
+	for _, test := range tests {
+		t.Run(test.dataType, func(t *testing.T) {
+			def := model.PipelineDefinition{
+				Nodes: []model.PipelineNode{
+					{ID: "value", Type: types.ValueInput, Config: map[string]any{
+						"values": []any{map[string]any{
+							"name": "field", "title": "Field", "dataType": test.dataType, "value": test.value,
+						}},
+					}},
+					{ID: "consumer", Type: types.Python, Inputs: []model.InputPortDefinition{
+						{Name: "input", DataType: test.dataType},
+					}},
+				},
+				Edges: []model.PipelineEdge{{
+					Source: model.EdgeEndpoint{NodeID: "value", Port: types.ValuePort},
+					Target: model.EdgeEndpoint{NodeID: "consumer", Port: "input"},
+				}},
+			}
+			contents := map[string]model.NodeContent{"consumer": {S3Key: "consumer.py"}}
+			manifest, err := buildWorkflow(def, "pipeline", 1, "run", nil, contents, S3Sources{InputsBucket: "inputs"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wf workflow
+			if err := json.Unmarshal(manifest, &wf); err != nil {
+				t.Fatal(err)
+			}
+			args := wf.Spec.Templates[len(wf.Spec.Templates)-1].DAG.Tasks[0].Arguments
+			if test.dataType == "text" {
+				key := (model.ValueOutput{Value: text}).TextKey("pipeline")
+				if len(args.Parameters) != 0 || len(args.Artifacts) != 2 ||
+					args.Artifacts[1].Name != "input" || args.Artifacts[1].S3 == nil ||
+					args.Artifacts[1].S3.Key != key || args.Artifacts[1].S3.Bucket != "inputs" {
+					t.Fatalf("expected one text artifact, got %+v", args)
+				}
+				return
+			}
+			if len(args.Artifacts) != 1 || len(args.Parameters) != 1 ||
+				args.Parameters[0].Name != "input" || args.Parameters[0].Value != test.want {
+				t.Fatalf("expected parameter %q, got %+v", test.want, args)
+			}
 		})
-		def.Edges = append(def.Edges, model.PipelineEdge{
-			ID: value.name, Source: model.EdgeEndpoint{NodeID: value.name, Port: types.ValuePort},
-			Target: model.EdgeEndpoint{NodeID: consumer.ID, Port: value.name},
-		})
-		consumer.Inputs = append(consumer.Inputs, model.InputPortDefinition{Name: value.name, DataType: value.dataType})
 	}
-	def.Nodes = append(def.Nodes, consumer)
-	contents := map[string]model.NodeContent{"consumer": {S3Key: "consumer.py"}, "message": {S3Key: "message.txt"}}
+}
+
+func TestValueInputSendsAllValuesThroughOneMultipartPort(t *testing.T) {
+	def := model.PipelineDefinition{
+		Nodes: []model.PipelineNode{
+			{
+				ID: "settings", Type: types.ValueInput,
+				Config: map[string]any{"values": []any{
+					map[string]any{"name": "count", "title": "Count", "dataType": "integer", "value": "9007199254740993"},
+					map[string]any{"name": "message", "title": "Message", "dataType": "text", "value": "Привет\n{{workflow.name}}"},
+					map[string]any{"name": "enabled", "title": "Enabled", "dataType": "boolean", "value": "false"},
+					map[string]any{"name": "ratio", "title": "Ratio", "dataType": "float", "value": "2,5"},
+					map[string]any{"name": "payload", "title": "Payload", "dataType": "json", "value": `{"items":[true,null,3]}`},
+				}},
+			},
+			{ID: "consumer", Type: types.Python, Inputs: []model.InputPortDefinition{
+				{Name: "settings", DataType: types.MultipartPort},
+			}},
+		},
+		Edges: []model.PipelineEdge{{
+			Source: model.EdgeEndpoint{NodeID: "settings", Port: types.ValuePort},
+			Target: model.EdgeEndpoint{NodeID: "consumer", Port: "settings"},
+		}},
+	}
+	contents := map[string]model.NodeContent{"consumer": {S3Key: "consumer.py"}}
 	manifest, err := buildWorkflow(def, "pipeline", 1, "run", nil, contents, S3Sources{})
 	if err != nil {
 		t.Fatal(err)
@@ -120,32 +173,34 @@ func TestValueInputSuppliesParametersAndText(t *testing.T) {
 	if err := json.Unmarshal(manifest, &wf); err != nil {
 		t.Fatal(err)
 	}
-	tasks := wf.Spec.Templates[len(wf.Spec.Templates)-1].DAG.Tasks
-	if len(tasks) != 1 || len(tasks[0].Dependencies) != 0 {
-		t.Fatalf("expected only the consuming task, got %+v", tasks)
+	args := wf.Spec.Templates[len(wf.Spec.Templates)-1].DAG.Tasks[0].Arguments
+	if len(args.Artifacts) != 1 || len(args.Parameters) != 1 || args.Parameters[0].Name != "settings" {
+		t.Fatalf("expected one multipart parameter and the script artifact, got %+v", args)
 	}
-	args := tasks[0].Arguments
-	if len(args.Artifacts) != 2 || args.Artifacts[1].S3.Key != "message.txt" {
-		t.Fatalf("unexpected artifact arguments: %+v", args.Artifacts)
+	decoded, err := base64.StdEncoding.DecodeString(args.Parameters[0].Value)
+	const want = `{"count":9007199254740993,"enabled":false,"message":"Привет\n{{workflow.name}}","payload":{"items":[true,null,3]},"ratio":2.5}`
+	if err != nil || string(decoded) != want {
+		t.Fatalf("combined value = %s, error = %v", decoded, err)
 	}
-	if len(args.Parameters) != len(wantParameters) {
-		t.Fatalf("unexpected parameter arguments: %+v", args.Parameters)
-	}
-	for _, parameter := range args.Parameters {
-		if parameter.Value != wantParameters[parameter.Name] {
-			t.Fatalf("unexpected parameter argument: %+v", parameter)
-		}
-	}
-	def.Nodes[0].Config["value"] = "1.5"
+	def.Nodes[1].Inputs[0].DataType = "json"
 	if _, err := buildWorkflow(def, "pipeline", 1, "run", nil, contents, S3Sources{}); !errors.Is(err, runSvc.ErrInvalidPipeline) {
-		t.Fatalf("fractional integer input: expected invalid pipeline, got %v", err)
+		t.Fatalf("expected a multipart output connected to a JSON input to be rejected, got %v", err)
+	}
+	def.Nodes[1].Inputs[0].DataType = types.MultipartPort
+	def.Nodes[1].Inputs = append(def.Nodes[1].Inputs, model.InputPortDefinition{Name: "second", DataType: types.MultipartPort})
+	def.Edges = append(def.Edges, model.PipelineEdge{
+		Source: model.EdgeEndpoint{NodeID: "settings", Port: types.ValuePort},
+		Target: model.EdgeEndpoint{NodeID: "consumer", Port: "second"},
+	})
+	if _, err := buildWorkflow(def, "pipeline", 1, "run", nil, contents, S3Sources{}); !errors.Is(err, runSvc.ErrInvalidPipeline) {
+		t.Fatalf("expected a second value-input edge to be rejected, got %v", err)
 	}
 }
 
 func TestControlPortsOrderTasksWithoutFiles(t *testing.T) {
 	def := model.PipelineDefinition{
 		Nodes: []model.PipelineNode{
-			{ID: "text", Type: types.ValueInput, Config: map[string]any{"dataType": "text"}},
+			{ID: "text", Type: types.FileInput, Config: map[string]any{"inputName": "text"}},
 			{ID: "print", Type: types.ConsolePrint},
 			{ID: "first", Type: types.Python,
 				Inputs:  []model.InputPortDefinition{{Name: "printed", DataType: "control"}},
@@ -154,15 +209,16 @@ func TestControlPortsOrderTasksWithoutFiles(t *testing.T) {
 			{ID: "second", Type: types.Python, Inputs: []model.InputPortDefinition{{Name: "go", DataType: "control"}}},
 		},
 		Edges: []model.PipelineEdge{
-			{ID: "text", Source: model.EdgeEndpoint{NodeID: "text", Port: "value"}, Target: model.EdgeEndpoint{NodeID: "print", Port: "text"}},
+			{ID: "text", Source: model.EdgeEndpoint{NodeID: "text", Port: "file"}, Target: model.EdgeEndpoint{NodeID: "print", Port: "text"}},
 			{ID: "printed", Source: model.EdgeEndpoint{NodeID: "print", Port: "done"}, Target: model.EdgeEndpoint{NodeID: "first", Port: "printed"}},
 			{ID: "next", Source: model.EdgeEndpoint{NodeID: "first", Port: "done"}, Target: model.EdgeEndpoint{NodeID: "second", Port: "go"}},
 		},
 	}
 	contents := map[string]model.NodeContent{
-		"text": {S3Key: "input.txt"}, "first": {S3Key: "first.py"}, "second": {S3Key: "second.py"},
+		"first": {S3Key: "first.py"}, "second": {S3Key: "second.py"},
 	}
-	manifest, err := buildWorkflow(def, "pipeline", 1, "run", nil, contents, S3Sources{})
+	inputs := map[string]model.Artifact{"text": {S3Key: "input.txt"}}
+	manifest, err := buildWorkflow(def, "pipeline", 1, "run", inputs, contents, S3Sources{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,12 +244,7 @@ func TestControlPortsOrderTasksWithoutFiles(t *testing.T) {
 		t.Fatalf("unexpected control dependencies: %+v", tasks)
 	}
 	def.Nodes[3].Inputs[0].DataType = "any"
-	if _, err := buildWorkflow(def, "pipeline", 1, "run", nil, contents, S3Sources{}); !errors.Is(err, runSvc.ErrInvalidPipeline) {
+	if _, err := buildWorkflow(def, "pipeline", 1, "run", inputs, contents, S3Sources{}); !errors.Is(err, runSvc.ErrInvalidPipeline) {
 		t.Fatalf("control connected to a data input: expected invalid pipeline, got %v", err)
-	}
-	def.Nodes[3].Inputs[0].DataType = "control"
-	def.Nodes[0].Config["dataType"] = "control"
-	if _, err := buildWorkflow(def, "pipeline", 1, "run", nil, contents, S3Sources{}); !errors.Is(err, runSvc.ErrInvalidPipeline) {
-		t.Fatalf("control value input: expected invalid pipeline, got %v", err)
 	}
 }

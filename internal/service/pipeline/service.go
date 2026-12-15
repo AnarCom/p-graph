@@ -13,6 +13,7 @@ import (
 
 	"github.com/AnarCom/p-graph/internal/model"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
+	"github.com/AnarCom/p-graph/internal/types"
 )
 
 const (
@@ -282,6 +283,9 @@ func (s *PipelineService) PublishDraft(ctx context.Context, pipelineID string) (
 			return ErrDraftNotFound
 		}
 
+		if err := s.storeValueInputTexts(ctx, id.String(), draft.Definition); err != nil {
+			return err
+		}
 		revision, err = s.store.CreateRevision(ctx, id, draft)
 		if err != nil {
 			return fromStoreError(err)
@@ -297,6 +301,29 @@ func (s *PipelineService) PublishDraft(ctx context.Context, pipelineID string) (
 	}
 
 	return revision, nil
+}
+
+func (s *PipelineService) storeValueInputTexts(ctx context.Context, pipelineID string, def model.PipelineDefinition) error {
+	linked := make(map[string]bool)
+	for _, edge := range def.Edges {
+		linked[edge.Source.NodeID] = true
+	}
+	for _, node := range def.Nodes {
+		if node.Type != types.ValueInput || !linked[node.ID] {
+			continue
+		}
+		value, err := node.ValueOutput()
+		if err != nil {
+			return fmt.Errorf("prepare value input %q: %w", node.ID, err)
+		}
+		if value.DataType == "text" {
+			key := value.TextKey(pipelineID)
+			if err := s.input.Put(ctx, key, textMediaType, strings.NewReader(value.Value), int64(len(value.Value))); err != nil {
+				return fmt.Errorf("store text for value input %q: %w", node.ID, err)
+			}
+		}
+	}
+	return nil
 }
 
 func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string) (model.ValidationResult, error) {

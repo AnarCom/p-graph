@@ -89,12 +89,16 @@ func ResolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id
 		return ResolvedRun{}, ErrPipelineNotFound
 	}
 	res := ResolvedRun{Definition: draft.Definition}
+	var contentNodes []string
 	for _, node := range res.Definition.Nodes {
 		if name, dataType, found := node.UnsupportedPort(); found {
 			return ResolvedRun{}, fmt.Errorf("%w: node %q port %q has unsupported type %q", ErrInvalidPipeline, node.ID, name, dataType)
 		}
-		if node.Type == types.ValueInput {
-			if _, err := node.ValueParameter(); err != nil {
+		switch node.Type {
+		case types.Python:
+			contentNodes = append(contentNodes, node.ID)
+		case types.ValueInput:
+			if _, err := node.ValueOutput(); err != nil {
 				return ResolvedRun{}, fmt.Errorf("%w: node %q: %v", ErrInvalidPipeline, node.ID, err)
 			}
 		}
@@ -135,19 +139,16 @@ func ResolveRun(ctx context.Context, store RunStore, artifacts ArtifactStore, id
 		res.Effective[name] = raw
 	}
 
-	res.Contents = make(map[string]model.NodeContent)
-	for _, node := range res.Definition.Nodes {
-		if node.Type != types.Python && !(node.Type == types.ValueInput && node.ValueInputType() == "text") {
-			continue
-		}
-		content, ok, err := store.GetNodeContent(ctx, id, node.ID)
+	res.Contents = make(map[string]model.NodeContent, len(contentNodes))
+	for _, nodeID := range contentNodes {
+		content, ok, err := store.GetNodeContent(ctx, id, nodeID)
 		if err != nil {
 			return ResolvedRun{}, err
 		}
 		if !ok {
-			return ResolvedRun{}, fmt.Errorf("%w: %s", ErrNodeContentNotFound, node.ID)
+			return ResolvedRun{}, fmt.Errorf("%w: %s", ErrNodeContentNotFound, nodeID)
 		}
-		res.Contents[node.ID] = content
+		res.Contents[nodeID] = content
 	}
 
 	return res, nil

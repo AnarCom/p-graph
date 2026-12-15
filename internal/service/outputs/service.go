@@ -34,7 +34,6 @@ type RunRegistry interface {
 
 type PipelineStore interface {
 	GetRevision(ctx context.Context, pipelineID uuid.UUID, revision int32) (model.PipelineDraft, bool, error)
-	GetNodeContent(ctx context.Context, pipelineID uuid.UUID, nodeID string) (model.NodeContent, bool, error)
 }
 
 type ArtifactStore interface {
@@ -134,18 +133,10 @@ func (s *OutputService) GetRunOutputs(ctx context.Context, runID string) (RunOut
 					}
 				}
 			case types.ValueInput:
-				if src.ValueInputType() != "text" {
-					if _, err := src.ValueParameter(); err != nil {
-						out.Status = "Error"
-					} else if row.WorkflowName != "" {
-						out.Status = "Ready"
-					}
-					break
-				}
-				if content, exists, contentErr := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID); contentErr != nil {
+				if _, err := valueInputOutput(src, edge.Source.Port); err != nil {
 					out.Status = "Error"
-				} else if exists {
-					key = content.S3Key
+				} else if row.WorkflowName != "" {
+					out.Status = "Ready"
 				}
 			}
 			if key != "" {
@@ -226,31 +217,32 @@ func (s *OutputService) DownloadRunOutput(ctx context.Context, runID, port strin
 		}
 		return s.inputs.Get(ctx, artifact.S3Key)
 	case types.ValueInput:
-		if src.ValueInputType() != "text" {
-			value, err := src.ValueParameter()
-			if err != nil {
-				return nil, fmt.Errorf("%w: %v", ErrOutputNotFound, err)
-			}
-			return downloadParameter(src.ValueInputType(), value)
-		}
-		content, ok, err := s.pipelines.GetNodeContent(ctx, row.PipelineID, src.ID)
+		value, err := valueInputOutput(src, edge.Source.Port)
 		if err != nil {
 			return nil, err
 		}
-		if !ok {
-			return nil, fmt.Errorf("%w: %s", ErrOutputNotFound, "source node has no content")
-		}
-		return s.inputs.Get(ctx, content.S3Key)
+		return downloadParameter(value.DataType, value.Value)
 	default:
 		return nil, fmt.Errorf("%w: unsupported source %q", ErrOutputNotFound, src.Type)
 	}
 }
 
+func valueInputOutput(src *model.PipelineNode, port string) (model.ValueOutput, error) {
+	if port != types.ValuePort {
+		return model.ValueOutput{}, fmt.Errorf("%w: unknown value output %q", ErrOutputNotFound, port)
+	}
+	value, err := src.ValueOutput()
+	if err != nil {
+		return model.ValueOutput{}, fmt.Errorf("%w: %v", ErrOutputNotFound, err)
+	}
+	return value, nil
+}
+
 func downloadParameter(dataType, value string) (io.ReadCloser, error) {
-	if dataType == "json" {
+	if dataType == "json" || dataType == types.MultipartPort {
 		decoded, err := base64.StdEncoding.DecodeString(value)
 		if err != nil {
-			return nil, fmt.Errorf("%w: invalid JSON output encoding", ErrOutputNotFound)
+			return nil, fmt.Errorf("%w: invalid %s output encoding", ErrOutputNotFound, dataType)
 		}
 		return io.NopCloser(bytes.NewReader(decoded)), nil
 	}

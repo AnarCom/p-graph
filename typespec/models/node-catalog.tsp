@@ -28,6 +28,7 @@ namespace apiserver {
     "integer",
     "boolean",
     "array",
+    "object",
   }
 
   model ConfigItemsSchema {

@@ -1,6 +1,9 @@
 package types
 
-const ControlPort = "control"
+const (
+	ControlPort   = "control"
+	MultipartPort = "multipart"
+)
 
 func IsSupportedPortType(dataType string) bool {
 	return dataType != "" && dataType != "number"
@@ -8,7 +11,7 @@ func IsSupportedPortType(dataType string) bool {
 
 func IsParameterPort(dataType string) bool {
 	switch dataType {
-	case "integer", "float", "boolean", "json":
+	case "integer", "float", "boolean", "json", MultipartPort:
 		return true
 	default:
 		return false

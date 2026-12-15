@@ -199,7 +199,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 	tasks := make([]dagTask, 0, len(def.Nodes))
 	taskIndex := make(map[string]int, len(def.Nodes))
 	var templates []workflowTemplate
-	values := make(map[string]string)
+	values := make(map[string]model.ValueOutput)
 	consolePrintAdded := false
 	endCount := 0
 
@@ -210,11 +210,11 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		switch node.Type {
 		case types.FileInput:
 		case types.ValueInput:
-			value, err := node.ValueParameter()
+			nodeValue, err := node.ValueOutput()
 			if err != nil {
 				return nil, fmt.Errorf("%w: node %q: %v", runSvc.ErrInvalidPipeline, node.ID, err)
 			}
-			values[node.ID] = value
+			values[node.ID] = nodeValue
 		case types.End:
 			endCount++
 			if endCount > 1 {
@@ -254,6 +254,7 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 	}
 
 	connected := make(map[string]bool)
+	valueConnections := make(map[string]bool)
 	parameterInputs := make(map[string]map[string]string)
 	for _, edge := range def.Edges {
 		src := findNode(def, edge.Source.NodeID)
@@ -274,6 +275,12 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 		input := dst.InputPort(edge.Target.Port)
 		if output == nil && (src.Type == types.ValueInput || src.Type == types.ConsolePrint) {
 			return nil, fmt.Errorf("%w: node %q has no output %q", runSvc.ErrInvalidPipeline, src.ID, edge.Source.Port)
+		}
+		if src.Type == types.ValueInput {
+			if valueConnections[src.ID] {
+				return nil, fmt.Errorf("%w: value-input %q has more than one outgoing connection", runSvc.ErrInvalidPipeline, src.ID)
+			}
+			valueConnections[src.ID] = true
 		}
 		var sourceType, targetType string
 		if output != nil {
@@ -303,9 +310,6 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 					return nil, fmt.Errorf("node %q has no inputName config", src.ID)
 				}
 			case types.ValueInput:
-				if _, ok := contents[src.ID]; sourceType == "text" && !ok {
-					return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, src.ID)
-				}
 			default:
 				return nil, fmt.Errorf("%w: end node %q cannot read results from %q", runSvc.ErrInvalidPipeline, dst.ID, src.Type)
 			}
@@ -328,16 +332,16 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 			if dst.Type != types.Python || input == nil {
 				return nil, fmt.Errorf("%w: edge %q requires a Python input or a pipeline result", runSvc.ErrInvalidPipeline, edge.ID)
 			}
-			value := values[src.ID]
+			parameter := values[src.ID].Value
 			if src.Type == types.Python {
 				addDependency(task, src.ID)
-				value = fmt.Sprintf("{{tasks.%s.outputs.parameters.%s}}", taskName(src.ID), output.Name)
+				parameter = fmt.Sprintf("{{tasks.%s.outputs.parameters.%s}}", taskName(src.ID), output.Name)
 			}
 			if parameterInputs[dst.ID] == nil {
 				parameterInputs[dst.ID] = make(map[string]string)
 			}
 			parameterInputs[dst.ID][input.Name] = sourceType
-			task.Arguments.Parameters = append(task.Arguments.Parameters, templateParameter{Name: input.Name, Value: value})
+			task.Arguments.Parameters = append(task.Arguments.Parameters, templateParameter{Name: input.Name, Value: parameter})
 			continue
 		}
 
@@ -356,13 +360,9 @@ func buildWorkflow(def model.PipelineDefinition, pipelineID string, revision int
 				S3:   s3Spec(sources, sources.InputsBucket, artifact.S3Key),
 			})
 		case types.ValueInput:
-			content, ok := contents[src.ID]
-			if !ok {
-				return nil, fmt.Errorf("%w: %s", runSvc.ErrNodeContentNotFound, src.ID)
-			}
 			task.Arguments.Artifacts = append(task.Arguments.Artifacts, workflowArtifact{
 				Name: edge.Target.Port,
-				S3:   s3Spec(sources, sources.InputsBucket, content.S3Key),
+				S3:   s3Spec(sources, sources.InputsBucket, values[src.ID].TextKey(pipelineID)),
 			})
 		case types.Python:
 			if output == nil {
