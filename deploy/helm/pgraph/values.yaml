@@ -1,5 +1,15 @@
 apiserver:
   image: pgraph-apiserver
+  userComputeResources:
+    cpu: 8
+    ram: "32Gi"
+    vram: "0"
+    diskSpace: "100Gi"
+  pythonNodeResources:
+    cpu: 4
+    ram: "8Gi"
+    vram: "0"
+    diskSpace: "20Gi"
 
 scheduler:
   image: pgraph-scheduler

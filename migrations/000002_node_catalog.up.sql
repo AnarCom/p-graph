@@ -45,6 +45,11 @@ INSERT INTO node_types (type, version, title, description, category, status, inp
                 "enum": ["3.12", "3.13", "3.14"],
                 "default": "3.12"
             },
+            "bound": {"type": "string", "title": "Тип нагрузки", "enum": ["cpu", "gpu"]},
+            "cpu": {"type": "number", "title": "CPU (vCPU)"},
+            "ram": {"type": "string", "title": "RAM"},
+            "vram": {"type": "string", "title": "VRAM"},
+            "diskSpace": {"type": "string", "title": "Временный диск"},
             "requirements": {
                 "type": "array",
                 "items": {"type": "string"},

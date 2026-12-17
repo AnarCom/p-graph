@@ -65,3 +65,22 @@ func TestLoadRepositoryUpdateMaxAttempts(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadPythonNodeResources(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	settings := "python_node_resources:\n  cpu: 2.5\n  ram: 4Gi\n  vram: '0'\n  disk_space: 10Gi\n"
+	if err := os.WriteFile(path, []byte(settings), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CONFIG_PATH", path)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.PythonNodeResources.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PythonNodeResources.CPU != 2.5 || cfg.PythonNodeResources.DiskSpace != "10Gi" {
+		t.Fatalf("%+v", cfg.PythonNodeResources)
+	}
+}

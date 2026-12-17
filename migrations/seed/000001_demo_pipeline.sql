@@ -41,7 +41,7 @@ VALUES (
                 "type": "builtin.python",
                 "typeVersion": 1,
                 "title": "Python-обработка",
-                "config": {},
+                "config": {"bound": "cpu", "cpu": 0.5, "ram": "256Mi", "diskSpace": "1Gi"},
                 "inputs": [
                     {"name": "file", "title": "Файл", "dataType": "artifact.file"},
                     {"name": "settings", "title": "Значения", "dataType": "multipart"}
@@ -54,7 +54,7 @@ VALUES (
                 "type": "builtin.python",
                 "typeVersion": 1,
                 "title": "Python-обработка 2",
-                "config": {},
+                "config": {"bound": "cpu", "cpu": 0.5, "ram": "256Mi", "diskSpace": "1Gi"},
                 "inputs": [
                     {"name": "file", "title": "Файл", "dataType": "artifact.file"}
                 ],

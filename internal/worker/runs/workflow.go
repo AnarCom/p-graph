@@ -12,6 +12,7 @@ import (
 	"github.com/AnarCom/p-graph/internal/model"
 	runSvc "github.com/AnarCom/p-graph/internal/service/run"
 	"github.com/AnarCom/p-graph/internal/types"
+	resources "github.com/AnarCom/p-graph/internal/validation/resources"
 )
 
 const (
@@ -163,7 +164,12 @@ type templateIO struct {
 	Parameters []templateParameter `json:"parameters,omitempty"`
 }
 
+type containerResources struct {
+	Requests map[string]string `json:"requests"`
+}
+
 type containerSpec struct {
+	Resources    *containerResources    `json:"resources,omitempty"`
 	Image        string                 `json:"image"`
 	Command      []string               `json:"command"`
 	Args         []string               `json:"args,omitempty"`
@@ -486,7 +492,15 @@ func pythonTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 		return workflowTemplate{}, err
 	}
 	args := []string{"/runner.sh", base64.StdEncoding.EncodeToString([]byte(strings.Join(requirements, "\n")))}
-	return runnerTemplate(name, runID, node, sources, image, codePath, args, parameterInputs)
+	requests, err := resources.Requests(node.Config)
+	if err != nil {
+		return workflowTemplate{}, fmt.Errorf("%w: node %q: %v", runSvc.ErrInvalidPipeline, node.ID, err)
+	}
+	template, err := runnerTemplate(name, runID, node, sources, image, codePath, args, parameterInputs)
+	if err == nil && len(requests) > 0 {
+		template.Container.Resources = &containerResources{Requests: requests}
+	}
+	return template, err
 }
 
 func runnerTemplate(name, runID string, node model.PipelineNode, sources S3Sources, image, scriptPath string, args []string, parameterInputs map[string]string) (workflowTemplate, error) {

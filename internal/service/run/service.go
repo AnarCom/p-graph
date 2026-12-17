@@ -9,6 +9,7 @@ import (
 
 	"github.com/AnarCom/p-graph/internal/model"
 	"github.com/AnarCom/p-graph/internal/types"
+	resources "github.com/AnarCom/p-graph/internal/validation/resources"
 )
 
 type RunStore interface {
@@ -31,14 +32,19 @@ type Transactor interface {
 }
 
 type RunService struct {
-	store     RunStore
-	artifacts ArtifactStore
-	runs      RunRegistry
-	tx        Transactor
+	store          RunStore
+	artifacts      ArtifactStore
+	runs           RunRegistry
+	tx             Transactor
+	resourceLimits *resources.Limits
 }
 
-func NewRunService(store RunStore, artifacts ArtifactStore, runs RunRegistry, tx Transactor) *RunService {
-	return &RunService{store: store, artifacts: artifacts, runs: runs, tx: tx}
+func NewRunService(store RunStore, artifacts ArtifactStore, runs RunRegistry, tx Transactor, limits ...resources.Limits) *RunService {
+	s := &RunService{store: store, artifacts: artifacts, runs: runs, tx: tx}
+	if len(limits) > 0 {
+		s.resourceLimits = &limits[0]
+	}
+	return s
 }
 
 func (s *RunService) CreateRun(ctx context.Context, pipelineID string, revision int32, inputs map[string]string) (model.Run, error) {
@@ -52,6 +58,15 @@ func (s *RunService) CreateRun(ctx context.Context, pipelineID string, revision 
 		res, err := ResolveRun(ctx, s.store, s.artifacts, id, revision, inputs)
 		if err != nil {
 			return err
+		}
+
+		for _, node := range res.Definition.Nodes {
+			if node.Type != types.Python {
+				continue
+			}
+			if issues := resources.Validate(node.Config, s.resourceLimits); len(issues) > 0 {
+				return fmt.Errorf("%w: node %q: %s: %s", ErrInvalidPipeline, node.ID, issues[0].Field, issues[0].Message)
+			}
 		}
 
 		runID, err = s.runs.Create(ctx, id, revision, res.Effective)

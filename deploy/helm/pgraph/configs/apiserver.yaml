@@ -25,3 +25,15 @@ kafka:
 logging:
   log_level: info
   log_format: text
+
+python_node_resources:
+  cpu: {{ .Values.apiserver.pythonNodeResources.cpu }}
+  ram: {{ .Values.apiserver.pythonNodeResources.ram | quote }}
+  vram: {{ .Values.apiserver.pythonNodeResources.vram | quote }}
+  disk_space: {{ .Values.apiserver.pythonNodeResources.diskSpace | quote }}
+
+user_compute_resources:
+  cpu: {{ .Values.apiserver.userComputeResources.cpu }}
+  ram: {{ .Values.apiserver.userComputeResources.ram | quote }}
+  vram: {{ .Values.apiserver.userComputeResources.vram | quote }}
+  disk_space: {{ .Values.apiserver.userComputeResources.diskSpace | quote }}

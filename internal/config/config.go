@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	resources "github.com/AnarCom/p-graph/internal/validation/resources"
 	"github.com/spf13/viper"
 )
 
@@ -51,15 +52,17 @@ type LoggingConfig struct {
 }
 
 type Config struct {
-	ListenAddr      string          `mapstructure:"listen_addr"`
-	CallbackBaseURL string          `mapstructure:"callback_base_url"`
-	DatabaseURL     string          `mapstructure:"database_url"`
-	Argo            ArgoConfig      `mapstructure:"argo"`
-	S3              S3Config        `mapstructure:"s3"`
-	Worker          WorkerConfig    `mapstructure:"worker"`
-	WebSocket       WebSocketConfig `mapstructure:"websocket"`
-	Kafka           KafkaConfig     `mapstructure:"kafka"`
-	Logging         LoggingConfig   `mapstructure:"logging"`
+	UserComputeResources resources.Limits `mapstructure:"user_compute_resources"`
+	PythonNodeResources  resources.Limits `mapstructure:"python_node_resources"`
+	ListenAddr           string           `mapstructure:"listen_addr"`
+	CallbackBaseURL      string           `mapstructure:"callback_base_url"`
+	DatabaseURL          string           `mapstructure:"database_url"`
+	Argo                 ArgoConfig       `mapstructure:"argo"`
+	S3                   S3Config         `mapstructure:"s3"`
+	Worker               WorkerConfig     `mapstructure:"worker"`
+	WebSocket            WebSocketConfig  `mapstructure:"websocket"`
+	Kafka                KafkaConfig      `mapstructure:"kafka"`
+	Logging              LoggingConfig    `mapstructure:"logging"`
 }
 
 func Load() (*Config, error) {
@@ -108,4 +111,8 @@ func (cfg WebSocketConfig) Validate() error {
 		return fmt.Errorf("websocket.ping_period_seconds must be less than websocket.pong_wait_seconds")
 	}
 	return nil
+}
+
+func (cfg Config) ValidateResources() error {
+	return resources.ValidateHierarchy(cfg.PythonNodeResources, cfg.UserComputeResources)
 }

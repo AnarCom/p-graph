@@ -182,7 +182,7 @@ namespace apiserver {
   @post
   op publishDraft(
     @path pipelineId: string;
-  ): PublishedPipeline | PipelineNotFound | DraftNotFound;
+  ): PublishedPipeline | PipelineNotFound | DraftNotFound | InvalidDraft;
 
   /**
    * Проверяет сохранённый черновик пайплайна.

@@ -67,6 +67,9 @@ func main() {
 		logging.Fatal("apiserver: load config", "error", err)
 	}
 	logging.Setup(cfg.Logging)
+	if err := cfg.ValidateResources(); err != nil {
+		logging.Fatal("apiserver: invalid resource configuration", "error", err)
+	}
 	if err := cfg.WebSocket.Validate(); err != nil {
 		logging.Fatal("apiserver: validate websocket config", "error", err)
 	}
@@ -144,7 +147,7 @@ func main() {
 
 	httpServer := &httpServerHandler{
 		PipelineHandler: pipelineHandler.NewPipelineHandler(
-			pipelineSvc.NewPipelineService(pipelines, tx, codeObjects, inputsObjects),
+			pipelineSvc.NewPipelineService(pipelines, tx, codeObjects, inputsObjects, cfg.PythonNodeResources),
 		),
 		ArtifactHandler: artifactHandler.NewArtifactHandler(
 			artifactSvc.NewArtifactService(artifacts, tx, inputsObjects),
@@ -156,7 +159,7 @@ func main() {
 			logsSvc.NewLogService(runs, tx, argoClient, logsObjects),
 		),
 		RunHandler: runHandler.NewRunHandler(
-			runSvc.NewRunService(pipelines, artifacts, runs, tx), runs, tx, runs, operationStorage.NewOperationPostgresStorage(),
+			runSvc.NewRunService(pipelines, artifacts, runs, tx, cfg.PythonNodeResources), runs, tx, runs, operationStorage.NewOperationPostgresStorage(),
 		),
 		OutputHandler: outputsHandler.NewOutputHandler(
 			outputsSvc.NewOutputService(runs, pipelines, artifacts, tx, argoClient, inputsObjects, outputsObjects),

@@ -14,6 +14,7 @@ import (
 	"github.com/AnarCom/p-graph/internal/model"
 	pipelineStorage "github.com/AnarCom/p-graph/internal/storage/pipeline"
 	"github.com/AnarCom/p-graph/internal/types"
+	resources "github.com/AnarCom/p-graph/internal/validation/resources"
 )
 
 const (
@@ -52,15 +53,20 @@ type ObjectStorage interface {
 }
 
 type PipelineService struct {
-	store     PipelineStore
-	tx        Transactor
-	code      ObjectStorage
-	input     ObjectStorage
-	validator *draftValidator
+	store          PipelineStore
+	tx             Transactor
+	code           ObjectStorage
+	input          ObjectStorage
+	validator      *draftValidator
+	resourceLimits *resources.Limits
 }
 
-func NewPipelineService(store PipelineStore, tx Transactor, code, input ObjectStorage) *PipelineService {
-	return &PipelineService{store: store, tx: tx, code: code, input: input, validator: newDraftValidator()}
+func NewPipelineService(store PipelineStore, tx Transactor, code, input ObjectStorage, limits ...resources.Limits) *PipelineService {
+	s := &PipelineService{store: store, tx: tx, code: code, input: input, validator: newDraftValidator()}
+	if len(limits) > 0 {
+		s.resourceLimits = &limits[0]
+	}
+	return s
 }
 
 func (s *PipelineService) CreatePipeline(ctx context.Context, folderID *string, name string) (model.Pipeline, error) {
@@ -229,7 +235,7 @@ func (s *PipelineService) validateDefinition(ctx context.Context, def model.Pipe
 		return fromStoreError(err)
 	}
 
-	if issues := s.validator.validateDefinition(def, catalog); len(issues) > 0 {
+	if issues := append(s.validator.validateDefinition(def, catalog), s.resourceIssues(def)...); len(issues) > 0 {
 		return &InvalidDraftError{Issues: issues}
 	}
 	return nil
@@ -281,6 +287,10 @@ func (s *PipelineService) PublishDraft(ctx context.Context, pipelineID string) (
 		}
 		if !ok {
 			return ErrDraftNotFound
+		}
+
+		if issues := s.resourceIssues(draft.Definition); len(issues) > 0 {
+			return &InvalidDraftError{Issues: issues}
 		}
 
 		if err := s.storeValueInputTexts(ctx, id.String(), draft.Definition); err != nil {
@@ -362,7 +372,7 @@ func (s *PipelineService) ValidateDraft(ctx context.Context, pipelineID string) 
 			return fromStoreError(err)
 		}
 
-		if issues := s.validator.validateDefinition(draft.Definition, catalog); len(issues) > 0 {
+		if issues := append(s.validator.validateDefinition(draft.Definition, catalog), s.resourceIssues(draft.Definition)...); len(issues) > 0 {
 			result.Valid = false
 			result.Issues = issues
 		}
@@ -623,4 +633,18 @@ func parsePipelineID(pipelineID string) (uuid.UUID, error) {
 		return uuid.UUID{}, ErrPipelineNotFound
 	}
 	return id, nil
+}
+
+func (s *PipelineService) resourceIssues(def model.PipelineDefinition) []model.ValidationIssue {
+	var issues []model.ValidationIssue
+	for _, node := range def.Nodes {
+		if node.Type != types.Python {
+			continue
+		}
+		for _, issue := range resources.Validate(node.Config, s.resourceLimits) {
+			path := "/" + issue.Field
+			issues = append(issues, model.ValidationIssue{Code: "INVALID_CONFIG", Message: fmt.Sprintf("node %q: %s: %s", node.ID, issue.Field, issue.Message), Location: model.ValidationLocation{Kind: model.ValidationLocationConfig, NodeID: &node.ID, ConfigPath: &path}})
+		}
+	}
+	return issues
 }

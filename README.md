@@ -254,3 +254,38 @@ stateDiagram-v2
 ## License
 
 Проект распространяется под лицензией [Apache License 2.0](LICENSE).
+
+### Ресурсы Python-задач
+
+В `config` ноды `builtin.python` можно указать необязательные requests:
+
+```json
+{
+  "pythonVersion": "3.12",
+  "requirements": [],
+  "bound": "cpu",
+  "cpu": 0.5,
+  "ram": "256Mi",
+  "vram": "0",
+  "diskSpace": "1Gi"
+}
+```
+
+`cpu` задаётся в vCPU с точностью до 0.001; `ram`, `vram` и `diskSpace` — строками Kubernetes Quantity.
+CPU, RAM и диск должны быть положительными; VRAM допускает ноль. `bound` принимает `cpu` или `gpu`.
+Пропущенные поля не подставляются, `null` отклоняется.
+
+Apiserver проверяет каждый указанный ресурс по потолку одной задачи из секции `python_node_resources`
+(`cpu`, `ram`, `vram`, `disk_space`). В Helm значения задаются через `apiserver.pythonNodeResources`.
+Вторая секция `user_compute_resources` задаёт бюджет всех вычислений одного пользователя
+(Helm: `apiserver.userComputeResources`). При старте apiserver проверяется цепочка
+`request задачи <= python_node_resources <= user_compute_resources` для каждого ресурса.
+Обе секции обязательны; значения не определяются автоматически из кластера.
+Сумма ресурсов активных задач пользователя пока не учитывается.
+Проверка выполняется при сохранении, валидации, публикации и запуске ревизии.
+
+При создании Argo Workflow `cpu`, `ram` и `diskSpace` передаются соответственно в
+`container.resources.requests.cpu`, `memory` и `ephemeral-storage` основного контейнера задачи.
+`bound` и `vram` пока только сохраняются и проверяются, GPU этим не выделяется.
+Limits и общий бюджет workflow не задаются: requests используются для размещения и не ограничивают
+максимальное фактическое потребление.

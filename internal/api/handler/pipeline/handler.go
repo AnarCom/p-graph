@@ -171,7 +171,10 @@ func (h *PipelineHandler) ResetDraft(ctx context.Context, req gen.ResetDraftRequ
 
 func (h *PipelineHandler) PublishDraft(ctx context.Context, req gen.PublishDraftRequestObject) (gen.PublishDraftResponseObject, error) {
 	revision, err := h.pipelineSvc.PublishDraft(ctx, req.PipelineId)
+	var invalidDraft *pipelineSvc.InvalidDraftError
 	switch {
+	case errors.As(err, &invalidDraft):
+		return gen.PublishDraft400JSONResponse(invalidDraftToGen(invalidDraft)), nil
 	case errors.Is(err, pipelineSvc.ErrPipelineNotFound):
 		return publishDraftNotFound(gen.PipelineNotFound{Message: err.Error()}), nil
 	case errors.Is(err, pipelineSvc.ErrDraftNotFound):
