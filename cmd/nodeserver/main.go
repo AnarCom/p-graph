@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -9,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -73,7 +73,16 @@ func run(ctx context.Context, command []string) (int, error) {
 	var runErr error
 	server.BaseContext = func(net.Listener) context.Context {
 		background.Go(func() {
-			exitCode, runErr = service.Run(ctx, command, strings.Fields(os.Getenv("PGRAPH_OUTPUTS")))
+			var outputNames []string
+			outputsEnv := os.Getenv("PGRAPH_OUTPUTS")
+			if outputsEnv == "" {
+				outputsEnv = "[]"
+			}
+			if err := json.Unmarshal([]byte(outputsEnv), &outputNames); err != nil {
+				exitCode, runErr = 1, fmt.Errorf("parse PGRAPH_OUTPUTS: %w", err)
+			} else {
+				exitCode, runErr = service.Run(ctx, command, outputNames)
+			}
 			runErr = errors.Join(runErr, server.Close())
 		})
 		return ctx

@@ -234,7 +234,7 @@ func TestControlPortsOrderTasksWithoutFiles(t *testing.T) {
 			t.Fatalf("unexpected control payload on %s", template.Name)
 		}
 		for _, env := range template.Container.Env {
-			if env.Name == "PGRAPH_OUTPUTS" && env.Value != "" {
+			if env.Name == "PGRAPH_OUTPUTS" && env.Value != "[]" {
 				t.Fatalf("expected no file for control outputs, got %q", env.Value)
 			}
 		}

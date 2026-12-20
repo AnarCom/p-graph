@@ -12,7 +12,7 @@ _inputs: dict[str, Path] = {
 }
 _outputs: dict[str, Path] = {
     name: _output_dir / name
-    for name in os.environ.get("PGRAPH_OUTPUTS", "").split()
+    for name in json.loads(os.environ.get("PGRAPH_OUTPUTS", "[]"))
 }
 
 _parameter_inputs = json.loads(os.environ.get("PGRAPH_PARAMETER_INPUTS", "null")) or {}

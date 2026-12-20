@@ -564,6 +564,10 @@ func runnerTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 	if err != nil {
 		return workflowTemplate{}, fmt.Errorf("encode parameter output types: %w", err)
 	}
+	outputNamesJSON, err := json.Marshal(outputPortNames(node.Outputs))
+	if err != nil {
+		return workflowTemplate{}, fmt.Errorf("encode runner output names: %w", err)
+	}
 	return workflowTemplate{
 		Name:         name,
 		Inputs:       &inputs,
@@ -578,7 +582,7 @@ func runnerTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 			},
 			Env: append([]containerEnv{
 				{Name: "PGRAPH_INPUTS", Value: string(inputNamesJSON)},
-				{Name: "PGRAPH_OUTPUTS", Value: outputNames(node.Outputs)},
+				{Name: "PGRAPH_OUTPUTS", Value: string(outputNamesJSON)},
 				{Name: "PGRAPH_PARAMETER_INPUTS", Value: string(inputTypesJSON)},
 				{Name: "PGRAPH_PARAMETER_OUTPUTS", Value: string(outputTypesJSON)},
 				{Name: "PGRAPH_OUTPUT_DIR", Value: outputDir},
@@ -591,7 +595,7 @@ func runnerTemplate(name, runID string, node model.PipelineNode, sources S3Sourc
 	}, nil
 }
 
-func outputNames(outputs []model.OutputPortDefinition) string {
+func outputPortNames(outputs []model.OutputPortDefinition) []string {
 	names := make([]string, 0, len(outputs))
 	for _, output := range outputs {
 		if output.DataType != types.ControlPort {
@@ -599,7 +603,7 @@ func outputNames(outputs []model.OutputPortDefinition) string {
 		}
 	}
 
-	return strings.Join(names, " ")
+	return names
 }
 
 func pythonImage(node model.PipelineNode) (string, error) {
