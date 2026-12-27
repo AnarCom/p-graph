@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { appTheme } from './theme';
 import { App } from './App';
@@ -122,7 +123,7 @@ describe('App', () => {
     }
   });
 
-  it('opens the issues panel after failed validation', async () => {
+  it('opens graph issues after failed validation and keeps them separate from node settings', async () => {
     render(
       <ThemeProvider theme={appTheme}>
         <CssBaseline />
@@ -136,18 +137,38 @@ describe('App', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
 
-    await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Проблемы/ })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      );
-    });
-    expect(
-      screen.getByRole('button', { name: 'Показать' }),
-    ).toBeInTheDocument();
+    const panel = await screen.findByRole('complementary', { name: 'Проблемы графа' });
+    const showIssues = { name: `Показать проблемы (${useEditorStore.getState().issues.length})` };
+    expect(screen.queryByRole('button', showIssues)).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Название блока')).not.toBeInTheDocument();
+    const notification = screen.getByText(/Найдено проблем/).closest('.MuiSnackbar-root');
+    expect(notification).toHaveClass('MuiSnackbar-anchorOriginTopCenter');
+    expect(screen.queryByRole('button', { name: 'Показать' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Вход «Файл» требует связей: 1'));
+    const message = 'Вход «Файл» требует связей: 1';
+    fireEvent.click(within(panel).getByText(message));
     expect(useEditorStore.getState().selectedNodeId).toBe('python-read');
+    expect(panel).toBeVisible();
+
+    fireEvent.click(screen.getByLabelText('Настройки кубика · Обработать файл'));
+    const settings = screen.getByRole('complementary', { name: 'Настройки кубика' });
+    expect(within(settings).getByLabelText('Название блока')).toHaveValue('Обработать файл');
+    expect(within(settings).queryByText(/Проблемы/)).not.toBeInTheDocument();
+    expect(within(settings).queryByText(message)).not.toBeInTheDocument();
+    expect(panel).not.toBeInTheDocument();
+    expect(screen.getByRole('button', showIssues)).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', showIssues));
+    expect(settings).not.toBeInTheDocument();
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.queryByRole('button', showIssues)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть правую панель' }));
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', showIssues)).toBeVisible();
+
+    act(() => useEditorStore.getState().setIssues([]));
+    expect(screen.queryByRole('button', { name: /Показать проблемы/ })).not.toBeInTheDocument();
   });
 
   it('keeps the restored draft clean after reset', async () => {
@@ -204,7 +225,7 @@ describe('App', () => {
     );
     expect(screen.queryByRole('tab', { name: 'Кубик' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть правую панель' }));
-    expect(screen.queryByRole('tab', { name: 'Настройки' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Настройки кубика' })).not.toBeInTheDocument();
     expect(await screen.findByRole('textbox', { name: 'Python-код' })).toBeVisible();
     act(() => useEditorStore.getState().selectEdge('edge-read-print'));
     fireEvent.change(screen.getByLabelText('Имя связи'), {

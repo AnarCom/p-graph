@@ -21,13 +21,15 @@ import {
 } from '@mui/material';
 import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import { GraphCanvas, type NodeFocusRequest } from '../editor/GraphCanvas';
 import { JsonPreviewDialog } from '../editor/JsonPreviewDialog';
-import { NodeInspector, type InspectorMode } from '../editor/NodeInspector';
+import { GraphIssuesPanel } from '../editor/GraphIssuesPanel';
+import { NodeInspector } from '../editor/NodeInspector';
 import { NodePalette } from '../editor/NodePalette';
 import { serializeDefinition, toBackendJson } from '../editor/serialization';
 import { useEditorStore } from '../editor/store';
@@ -51,11 +53,11 @@ const PythonEditor = lazy(() =>
   import('../editor/PythonEditor').then((module) => ({ default: module.PythonEditor })),
 );
 
+type WorkspaceMode = 'content' | 'settings' | 'issues';
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ToastState {
   message: string;
-  opensIssues?: boolean;
 }
 
 export function App() {
@@ -146,7 +148,7 @@ export function App() {
     window.history.replaceState({}, '', url);
     selectRun(null);
     setFocusRequest(null);
-    setInspectorMode('content');
+    setWorkspaceMode('content');
     setKnownRuns([]);
     setFilenames({});
     setFilePickerNodeId(null);
@@ -181,14 +183,14 @@ export function App() {
   const [canvasVersion, setCanvasVersion] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [inspectorMode, setInspectorMode] = useState<InspectorMode>('content');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('content');
   const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(
     null,
   );
 
   const openNodeSettings = useCallback((nodeId: string) => {
     selectNode(nodeId);
-    setInspectorMode('settings');
+    setWorkspaceMode('settings');
     setLogsOpen(false);
   }, [selectNode]);
 
@@ -329,11 +331,8 @@ export function App() {
         const nextIssues = [...localIssues, ...result.issues];
         setIssues(nextIssues);
         if (nextIssues.length || !result.valid) {
-          setInspectorMode('issues');
-          setToast({
-            message: `Найдено проблем: ${nextIssues.length}`,
-            opensIssues: true,
-          });
+          setWorkspaceMode('issues');
+          setToast({ message: `Найдено проблем: ${nextIssues.length}` });
           return null;
         }
         if (action === 'run') {
@@ -347,7 +346,7 @@ export function App() {
         setSaveStatus('error');
         if (error instanceof ApiError && error.issues.length) {
           setIssues(error.issues);
-          setInspectorMode('issues');
+          setWorkspaceMode('issues');
         }
         setToast({
           message:
@@ -356,7 +355,6 @@ export function App() {
               : error instanceof Error
                 ? error.message
                 : 'Операция не выполнена',
-          opensIssues: error instanceof ApiError && error.issues.length > 0,
         });
         return null;
       } finally {
@@ -394,7 +392,7 @@ export function App() {
       setResetOpen(false);
       setCanvasVersion((version) => version + 1);
       setSaveStatus('idle');
-      setInspectorMode('content');
+      setWorkspaceMode('content');
       setFocusRequest(null);
       setToast({
         message: hasDemoLogs
@@ -648,6 +646,29 @@ export function App() {
         </Toolbar>
       </AppBar>
 
+      <Box sx={{ position: 'relative' }}>
+        <Snackbar
+          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+          open={Boolean(toast)}
+          autoHideDuration={3200}
+          onClose={(_, reason) => {
+            if (reason !== 'clickaway') setToast(null);
+          }}
+          message={toast?.message}
+          sx={{
+            position: 'absolute',
+            top: { xs: 80, sm: 80 },
+            '@media (min-width: 1280px)': { top: 12 },
+            '& .MuiSnackbarContent-root': {
+              minWidth: 0,
+              maxWidth: 440,
+              flexGrow: 0,
+              overflowWrap: 'anywhere',
+            },
+          }}
+        />
+      </Box>
+
       {pipelineBrowser}
       {switchDialog}
 
@@ -664,7 +685,7 @@ export function App() {
           nodeTypes={catalog.nodeTypes}
           onAdd={(nodeType) => {
             addNode(nodeType);
-            setInspectorMode('content');
+            setWorkspaceMode('content');
           }}
         />
 
@@ -682,7 +703,7 @@ export function App() {
                 setToast({ message: 'Эти порты нельзя соединить' })
               }
               onOpenNode={() => {
-                setInspectorMode('content');
+                setWorkspaceMode('content');
                 setLogsOpen(false);
               }}
               onOpenSettings={openNodeSettings}
@@ -732,16 +753,28 @@ export function App() {
                 </IconButton>
               </Tooltip>
             )}
-            {issues.length > 0 && (
-              <Chip
+            {issues.length > 0 && workspaceMode !== 'issues' && (
+              <Button
+                variant="contained"
                 color="error"
-                label={`Проблемы: ${issues.length}`}
-                onClick={() => setInspectorMode('issues')}
-                sx={{ position: 'absolute', right: 18, top: 18 }}
-              />
+                size="small"
+                endIcon={<ChevronRightRoundedIcon />}
+                onClick={() => setWorkspaceMode('issues')}
+                sx={{
+                  position: 'absolute',
+                  right: 18,
+                  top: 18,
+                  zIndex: 5,
+                  borderRadius: '999px',
+                  pl: 1.75,
+                  pr: 1.25,
+                }}
+              >
+                Показать проблемы ({issues.length})
+              </Button>
             )}
           </Box>
-          {selectedNode && inspectorMode === 'content' && !logsOpen && (
+          {selectedNode && workspaceMode === 'content' && !logsOpen && (
             <Stack
               component="section"
               aria-label={selectedNode.title || selectedNodeType?.title}
@@ -799,7 +832,7 @@ export function App() {
               setLogsOpen(true);
             }}
             inlineNode={
-              (!isMock || hasDemoLogs) && inspectorMode === 'content' && selectedNode &&
+              (!isMock || hasDemoLogs) && workspaceMode === 'content' && selectedNode &&
               ['builtin.python', 'builtin.console-print'].includes(selectedNode.type)
                 ? selectedNode
                 : undefined
@@ -807,46 +840,42 @@ export function App() {
           />
         </Box>
 
-        {inspectorMode !== 'content' && <NodeInspector
-          nodeStatus={selectedNodeStatus}
-          onEnvironmentChange={(patch) => {
-            if (selectedNodeId) updateNodeEnvironment(selectedNodeId, patch);
-          }}
-          mode={inspectorMode}
-          node={selectedNode}
-          nodeType={selectedNodeType}
-          issues={selectedIssues}
-          allIssues={issues}
-          onTitleChange={(title) => {
-            if (selectedNodeId) updateNodeTitle(selectedNodeId, title);
-          }}
-          onConfigChange={(name, value) => {
-            if (selectedNodeId) {
-              updateNodeConfig(selectedNodeId, name, value);
-            }
-          }}
-          onDelete={() => {
-            if (selectedNodeId) removeNode(selectedNodeId);
-          }}
-          onModeChange={setInspectorMode}
-          onIssueClick={(current) => {
-            const edge = current.location.edgeId
-              ? definition.edges.find(
-                  (candidate) => candidate.id === current.location.edgeId,
-                )
-              : undefined;
-            const nodeId = current.location.nodeId ?? edge?.target.nodeId;
-
-            if (nodeId) {
+        {workspaceMode === 'settings' && (
+          <NodeInspector
+            node={selectedNode}
+            nodeType={selectedNodeType}
+            nodeStatus={selectedNodeStatus}
+            issues={selectedIssues}
+            onEnvironmentChange={(patch) => {
+              if (selectedNodeId) updateNodeEnvironment(selectedNodeId, patch);
+            }}
+            onTitleChange={(title) => {
+              if (selectedNodeId) updateNodeTitle(selectedNodeId, title);
+            }}
+            onConfigChange={(name, value) => {
+              if (selectedNodeId) updateNodeConfig(selectedNodeId, name, value);
+            }}
+            onDelete={() => {
+              if (selectedNodeId) removeNode(selectedNodeId);
+              setWorkspaceMode('content');
+            }}
+            onClose={() => setWorkspaceMode('content')}
+          />
+        )}
+        {workspaceMode === 'issues' && (
+          <GraphIssuesPanel
+            definition={definition}
+            issues={issues}
+            onClose={() => setWorkspaceMode('content')}
+            onFocusNode={(nodeId) => {
               selectNode(nodeId);
               setFocusRequest((previous) => ({
                 nodeId,
                 requestId: (previous?.requestId ?? 0) + 1,
               }));
-            }
-            setInspectorMode('issues');
-          }}
-        />}
+            }}
+          />
+        )}
       </Box>
 
       <Dialog open={returnOpen} onClose={() => setReturnOpen(false)}>
@@ -943,30 +972,6 @@ export function App() {
           </Button>
         </DialogActions>
       </Dialog>
-
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={3200}
-        onClose={(_, reason) => {
-          if (reason !== 'clickaway') setToast(null);
-        }}
-        message={toast?.message}
-        onClick={() => {
-          if (toast?.opensIssues) setInspectorMode('issues');
-        }}
-        action={
-          toast?.opensIssues ? (
-            <Button
-              color="inherit"
-              size="small"
-              onClick={() => setInspectorMode('issues')}
-            >
-              Показать
-            </Button>
-          ) : undefined
-        }
-        sx={{ cursor: toast?.opensIssues ? 'pointer' : 'default' }}
-      />
     </Box>
   );
 }
