@@ -99,7 +99,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   const [pendingPipeline, setPendingPipeline] = useState<string | null>(null);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
   const { runId, selectRun, logNodeIds, setLogNodeIds } = useRunSelection(pipelineId);
-  const [knownRuns, setKnownRuns] = useState<Run[]>([]);
+  const [runs, setRuns] = useState<Run[] | null>(null);
   const [logsOpen, setLogsOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [filePickerNodeId, setFilePickerNodeId] = useState<string | null>(null);
@@ -192,7 +192,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
       ? resolveNodeType(catalog, selectedNode)
       : undefined;
   const nodeTitle = selectedNode?.title || selectedNodeType?.title || 'Кубик';
-  const logsRun = hasDemoLogs ? demoRun : knownRuns.find((run) => run.runId === runId) ?? null;
+  const logsRun = hasDemoLogs ? demoRun : runs?.find((run) => run.runId === runId) ?? null;
   const logsRunId = hasDemoLogs ? demoRunId : runId;
   const selectedIssues = issues.filter(
     (current) => current.location.nodeId === selectedNodeId,
@@ -488,7 +488,8 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                 prepareRun={prepareRun}
                 runId={runId}
                 onRun={selectRun}
-                onRunsChange={setKnownRuns}
+                runs={runs}
+                setRuns={setRuns}
                 logsOpen={logsOpen}
                 onToggleLogs={() => setLogsOpen((value) => !value)}
                 snapshot={snapshot}
@@ -576,7 +577,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
             definition={definition}
             runId={logsRunId}
             run={logsRun}
-            runs={knownRuns}
+            runs={runs ?? []}
             onRun={selectRun}
             snapshot={snapshot}
             mock={hasDemoLogs}
