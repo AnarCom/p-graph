@@ -32,6 +32,25 @@ describe('mock pipeline validation', () => {
     );
   });
 
+  it('links each config issue to its field and skips enum checks for invalid types', () => {
+    const catalog = structuredClone(mockNodeCatalog);
+    const definition = structuredClone(sampleDraft.definition);
+    const schema = catalog.nodeTypes.find((type) => type.type === 'builtin.file-input')!.configSchema;
+    schema.properties.mode = { type: 'string', enum: ['read'] };
+    schema.properties.limit = { type: 'integer', enum: [1, 2] };
+    const node = definition.nodes.find((entry) => entry.id === 'input-file')!;
+    node.config = { mode: 'write', limit: '1', extra: true };
+
+    const { issues } = validateDefinition(definition, catalog);
+    const fields = issues.filter(({ location }) => location.kind === 'config');
+    expect(fields.map(({ code, location }) => [code, location.nodeId, location.configPath])).toEqual([
+      ['MISSING_CONFIG', node.id, '/inputName'],
+      ['INVALID_CONFIG_VALUE', node.id, '/mode'],
+      ['INVALID_CONFIG_TYPE', node.id, '/limit'],
+      ['UNKNOWN_CONFIG_PROPERTY', node.id, '/extra'],
+    ]);
+  });
+
   it('checks file-input references against pipeline inputs', () => {
     const definition = structuredClone(sampleDraft.definition);
     const inputNode = definition.nodes.find(

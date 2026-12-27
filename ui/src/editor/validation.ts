@@ -40,67 +40,36 @@ function validateConfig(
   const issues: ValidationIssue[] = [];
   const schema = nodeType.configSchema;
 
-  for (const required of schema.required ?? []) {
-    const value = node.config[required];
+  function report(name: string, code: string, message: string) {
+    issues.push(issue(code, message, {
+      kind: 'config',
+      nodeId: node.id,
+      configPath: `/${name}`,
+    }));
+  }
 
+  for (const name of schema.required ?? []) {
+    const value = node.config[name];
     if (value === undefined || value === '') {
-      issues.push(
-        issue(
-          'MISSING_CONFIG',
-          `Заполните поле «${schema.properties[required]?.title ?? required}»`,
-          {
-            kind: 'config',
-            nodeId: node.id,
-            configPath: `/${required}`,
-          },
-        ),
-      );
+      const title = schema.properties[name]?.title ?? name;
+      report(name, 'MISSING_CONFIG', `Заполните поле «${title}»`);
     }
   }
 
   for (const [name, value] of Object.entries(node.config)) {
     const property = schema.properties[name];
-
     if (!property) {
       if (schema.additionalProperties === false) {
-        issues.push(
-          issue('UNKNOWN_CONFIG_PROPERTY', `Неизвестное поле config: ${name}`, {
-            kind: 'config',
-            nodeId: node.id,
-            configPath: `/${name}`,
-          }),
-        );
+        report(name, 'UNKNOWN_CONFIG_PROPERTY', `Неизвестное поле config: ${name}`);
       }
       continue;
     }
 
+    const title = property.title ?? name;
     if (!valueMatches(value, property)) {
-      issues.push(
-        issue(
-          'INVALID_CONFIG_TYPE',
-          `Неверный тип поля «${property.title ?? name}»`,
-          {
-            kind: 'config',
-            nodeId: node.id,
-            configPath: `/${name}`,
-          },
-        ),
-      );
-      continue;
-    }
-
-    if (property.enum && !property.enum.includes(value as never)) {
-      issues.push(
-        issue(
-          'INVALID_CONFIG_VALUE',
-          `Недопустимое значение поля «${property.title ?? name}»`,
-          {
-            kind: 'config',
-            nodeId: node.id,
-            configPath: `/${name}`,
-          },
-        ),
-      );
+      report(name, 'INVALID_CONFIG_TYPE', `Неверный тип поля «${title}»`);
+    } else if (property.enum && !property.enum.some((allowed) => allowed === value)) {
+      report(name, 'INVALID_CONFIG_VALUE', `Недопустимое значение поля «${title}»`);
     }
   }
 
