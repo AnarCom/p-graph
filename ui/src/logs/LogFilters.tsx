@@ -16,6 +16,7 @@ export function LogFilters({
   return (
     <>
       <Box
+        className="log-filters"
         sx={{
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',

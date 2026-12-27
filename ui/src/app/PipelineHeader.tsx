@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   AppBar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
-  Toolbar, Tooltip, Typography,
+  IconButton, Toolbar, Tooltip, Typography,
 } from '@mui/material';
+import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
 import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
@@ -21,11 +22,12 @@ interface PipelineHeaderProps {
   isMock: boolean;
   draftSourceId: string | null;
   onBrowse: () => void;
+  onOpenPalette?: () => void;
   onCopied: () => void;
 }
 
 export function PipelineHeader({
-  definition, draft, busy, isMock, draftSourceId, onBrowse, onCopied,
+  definition, draft, busy, isMock, draftSourceId, onBrowse, onOpenPalette, onCopied,
 }: PipelineHeaderProps) {
   const { dirty, saveStatus, reset, save, validate } = draft;
   const [dialog, setDialog] = useState<'return' | 'reset' | 'json' | null>(null);
@@ -53,24 +55,37 @@ export function PipelineHeader({
         <Toolbar
           sx={{
             minHeight: '64px !important',
-            gap: 1.5,
+            gap: { xs: 0.75, md: 1.5 },
+            '@media (max-width: 639px)': {
+              px: 1,
+              '& .MuiButton-startIcon': { display: 'none' },
+              '& .MuiButton-root': { minWidth: 0, px: 0.75, fontSize: 13 },
+            },
             flexWrap: 'wrap',
             py: 1,
           }}
         >
-          <Box
-            sx={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 36,
-              height: 36,
-              borderRadius: 1.5,
-              bgcolor: 'primary.main',
-              boxShadow: '0 8px 24px rgba(139, 92, 246, 0.35)',
-            }}
-          >
-            <AccountTreeRoundedIcon />
-          </Box>
+          {onOpenPalette ? (
+            <Tooltip title="Каталог кубиков">
+              <IconButton aria-label="Каталог кубиков" onClick={onOpenPalette} disabled={busy}>
+                <WidgetsRoundedIcon />
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <Box
+              sx={{
+                display: 'grid',
+                placeItems: 'center',
+                width: 36,
+                height: 36,
+                borderRadius: 1.5,
+                bgcolor: 'primary.main',
+                boxShadow: '0 8px 24px rgba(139, 92, 246, 0.35)',
+              }}
+            >
+              <AccountTreeRoundedIcon />
+            </Box>
+          )}
           <Box>
             <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
               p-graph

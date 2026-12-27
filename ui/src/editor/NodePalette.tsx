@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import type { NodeTypeDefinition } from '../domain/pipeline';
+import { PanelCloseButton } from './ResizableBottomPanel';
 import { encodeNodeTypeDrag, nodeTypeDragMime } from './paletteDrag';
 
 const categoryNames: Record<string, string> = {
@@ -22,9 +23,10 @@ const categoryNames: Record<string, string> = {
 interface NodePaletteProps {
   nodeTypes: NodeTypeDefinition[];
   onAdd: (nodeType: NodeTypeDefinition) => void;
+  onClose?: () => void;
 }
 
-export function NodePalette({ nodeTypes, onAdd }: NodePaletteProps) {
+export function NodePalette({ nodeTypes, onAdd, onClose }: NodePaletteProps) {
   const categories = Array.from(
     new Set(nodeTypes.map((nodeType) => nodeType.category)),
   );
@@ -33,8 +35,9 @@ export function NodePalette({ nodeTypes, onAdd }: NodePaletteProps) {
     <Box
       component="aside"
       sx={{
-        width: 256,
-        minWidth: 256,
+        width: 'clamp(220px, 20vw, 256px)',
+        height: '100%',
+        flexShrink: 0,
         borderRight: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.paper',
@@ -42,9 +45,12 @@ export function NodePalette({ nodeTypes, onAdd }: NodePaletteProps) {
       }}
     >
       <Box sx={{ px: 2, py: 1.75 }}>
-        <Typography variant="overline" color="text.secondary">
-          Каталог узлов
-        </Typography>
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <Typography variant="overline" color="text.secondary">
+            Каталог узлов
+          </Typography>
+          {onClose && <PanelCloseButton label="Закрыть каталог" onClose={onClose} />}
+        </Stack>
         <Typography variant="body2" sx={{ mt: 0.25 }}>
           Кликните или перетащите на canvas
         </Typography>

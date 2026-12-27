@@ -36,6 +36,7 @@ input {
 }
 
 .graph-workspace {
+  container: workspace / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -148,18 +149,6 @@ input {
 .react-flow__controls-button:focus-visible {
   outline: 2px solid var(--mui-palette-primary-main);
   outline-offset: -2px;
-}
-
-@media (max-width: 1100px) {
-  .editor-layout > aside:first-child {
-    width: 220px;
-    min-width: 220px;
-  }
-
-  .editor-layout > aside:last-child {
-    width: 280px;
-    min-width: 280px;
-  }
 }
 
 .node-content {
@@ -314,5 +303,30 @@ input {
   .canvas-wrap:has(.run-toolbar) .react-flow__panel.edge-properties {
     top: 66px;
     max-height: calc(100% - 96px);
+  }
+}
+
+@container workspace (max-width: 560px) {
+  .graph-workspace section:has(.log-toolbar) {
+    overflow-y: auto;
+  }
+
+  .graph-workspace section:has(.log-toolbar) > :last-child {
+    min-height: 72px;
+  }
+
+  .graph-workspace .log-toolbar {
+    column-gap: 4px;
+    row-gap: 10px;
+  }
+
+  .log-toolbar > .MuiTextField-root {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .graph-workspace .log-filters {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -179,6 +179,7 @@ export function RunLogsPanel({
       maximized={maximized}
     >
       <Stack
+        className="log-toolbar"
         direction="row"
         sx={{
           alignItems: 'center',

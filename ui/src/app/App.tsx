@@ -9,6 +9,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Drawer,
+  useMediaQuery,
   IconButton,
   Snackbar,
   Stack,
@@ -87,6 +89,9 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   }, [draftSourceId, isMock]);
   const [pipelinesOpen, setPipelinesOpen] = useState(!isMock && !pipelineId);
   const [pendingPipeline, setPendingPipeline] = useState<string | null>(null);
+  const compact = useMediaQuery('(max-width: 959px)');
+  const narrow = useMediaQuery('(max-width: 639px)');
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
   const { runId, selectRun, logNodeIds, setLogNodeIds } = useRunSelection(pipelineId);
   const [runs, setRuns] = useState<Run[] | null>(null);
@@ -268,6 +273,18 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
     );
   }
 
+  const palette = (
+    <NodePalette
+      nodeTypes={catalog.nodeTypes}
+      onClose={compact ? () => setPaletteOpen(false) : undefined}
+      onAdd={(nodeType) => {
+        setPaletteOpen(false);
+        addNode(nodeType);
+        setWorkspaceMode('content');
+      }}
+    />
+  );
+
   return (
     <Box className="app-shell">
       <PipelineHeader
@@ -277,6 +294,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
         isMock={isMock}
         draftSourceId={draftSourceId}
         onBrowse={() => setPipelinesOpen(true)}
+        onOpenPalette={compact ? () => setPaletteOpen(true) : undefined}
         onCopied={() => setToast({ message: 'JSON скопирован' })}
       />
 
@@ -315,13 +333,11 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
         }
         inert={busy || runtimeBusy || undefined}
       >
-        <NodePalette
-          nodeTypes={catalog.nodeTypes}
-          onAdd={(nodeType) => {
-            addNode(nodeType);
-            setWorkspaceMode('content');
-          }}
-        />
+        {compact ? (
+          <Drawer open={paletteOpen} onClose={() => setPaletteOpen(false)}>
+            {palette}
+          </Drawer>
+        ) : palette}
 
         <Box component="main" className="graph-workspace">
           <Box className="canvas-wrap">
@@ -484,6 +500,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
             issues={issues}
             onClose={() => setWorkspaceMode('content')}
             onFocusNode={(nodeId) => {
+              if (narrow) setWorkspaceMode('canvas');
               selectNode(nodeId);
               setFocusRequest((previous) => ({
                 nodeId,
