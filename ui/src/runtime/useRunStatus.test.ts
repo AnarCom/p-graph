@@ -29,15 +29,16 @@ describe('run WebSocket lifecycle', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
-  it('requests snapshots immediately and periodically, reconnects and stops after completion', () => {
+  it('waits for pushed snapshots, reconnects on disconnect and stops after completion', () => {
     const { result, unmount } = renderHook(() => useRunStatus(repo, 'run-one'));
     const first = FakeWebSocket.instances[0]!;
     expect(first.url).toBe('wss://example.test/api/v1/runs/run-one/status');
     act(() => first.open());
-    expect(first.sent).toEqual(['status']);
-    act(() => vi.advanceTimersByTime(2000));
-    expect(first.sent).toHaveLength(2);
     act(() => first.emit(snapshot));
+    act(() => vi.advanceTimersByTime(120000));
+    expect(first.sent).toEqual([]);
+    expect(first.readyState).toBe(FakeWebSocket.OPEN);
+    expect(FakeWebSocket.instances).toHaveLength(1);
     expect(result.current.snapshot?.nodes[0]?.nodeId).toBe('python');
     act(() => first.close());
     act(() => vi.advanceTimersByTime(1000));
@@ -48,9 +49,34 @@ describe('run WebSocket lifecycle', () => {
       second.emit(succeededSnapshot);
     });
     act(() => vi.advanceTimersByTime(20000));
-    expect(second.sent).toHaveLength(1);
+    expect(second.sent).toEqual([]);
     expect(FakeWebSocket.instances).toHaveLength(2);
     expect(result.current.connection).toBe('Завершён');
+    unmount();
+  });
+  it('supports request-only servers without overlapping polls or polling a completed run', () => {
+    const { result, unmount } = renderHook(() => useRunStatus(repo, 'run-one'));
+    const socket = FakeWebSocket.instances[0]!;
+    act(() => socket.open());
+    act(() => vi.advanceTimersByTime(500));
+    expect(socket.sent).toEqual(['status']);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(socket.sent).toHaveLength(1);
+    act(() => socket.emit(snapshot));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(socket.sent).toEqual(['status', 'status']);
+    act(() => socket.emit(succeededSnapshot));
+    act(() => vi.advanceTimersByTime(20000));
+    expect(socket.sent).toHaveLength(2);
+    expect(result.current.connection).toBe('Завершён');
+    unmount();
+  });
+
+  it('reconnects if the first snapshot never arrives', () => {
+    const { unmount } = renderHook(() => useRunStatus(repo, 'run-one'));
+    act(() => FakeWebSocket.instances[0]!.open());
+    act(() => vi.advanceTimersByTime(11000));
+    expect(FakeWebSocket.instances).toHaveLength(2);
     unmount();
   });
   it('discards the previous run snapshot and ignores late messages after switching', () => {
@@ -93,7 +119,7 @@ describe('run WebSocket lifecycle', () => {
     expect(socket.readyState).toBe(FakeWebSocket.OPEN);
 
     act(() => vi.advanceTimersByTime(2000));
-    expect(socket.sent).toHaveLength(2);
+    expect(socket.sent).toEqual([]);
     act(() => {
       socket.emit({
         ...cancelledRun,
@@ -105,9 +131,9 @@ describe('run WebSocket lifecycle', () => {
     expect(socket.readyState).not.toBe(FakeWebSocket.OPEN);
     act(() => vi.advanceTimersByTime(20000));
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(socket.sent).toHaveLength(2);
+    expect(socket.sent).toEqual([]);
   });
-  it('continues polling during cancellation and accepts omitted runs and nodes', () => {
+  it('stays connected during cancellation and accepts omitted runs and nodes', () => {
     const { result } = renderHook(() => useRunStatus(repo, 'run-one'));
     const socket = FakeWebSocket.instances[0]!;
     const omittedNode = { ...snapshot.nodes[0], status: 'Omitted' };
@@ -118,12 +144,12 @@ describe('run WebSocket lifecycle', () => {
     expect(result.current.snapshot?.status).toBe('Cancelling');
     expect(result.current.snapshot?.nodes[0]?.status).toBe('Omitted');
     act(() => vi.advanceTimersByTime(2000));
-    expect(socket.sent).toHaveLength(2);
+    expect(socket.sent).toEqual([]);
     act(() => socket.emit({ ...snapshot, status: 'Omitted', nodes: [omittedNode] }));
     expect(result.current.snapshot?.status).toBe('Omitted');
     expect(result.current.connection).toBe('Завершён');
     act(() => vi.advanceTimersByTime(2000));
-    expect(socket.sent).toHaveLength(2);
+    expect(socket.sent).toEqual([]);
   });
   it('rejects malformed or unknown status payloads', () => {
     expect(() => parseSnapshot('{"type":"run_status"}')).toThrow();

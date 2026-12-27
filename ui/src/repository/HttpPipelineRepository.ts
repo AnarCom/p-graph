@@ -5,6 +5,7 @@ import type {
   ValidationIssue,
   ValidationResult,
 } from '../domain/pipeline';
+import { BoundedCache } from './BoundedCache';
 import type { PipelineRepository } from './PipelineRepository';
 import type {
   Artifact,
@@ -35,7 +36,48 @@ const segment = encodeURIComponent;
 const pipelinePath = (id: string, suffix: string) =>
   `/pipelines/${segment(id)}/${suffix}`;
 
+// Drain started requests before reporting failure so a retry cannot race an earlier save.
+async function forEachContent<T>(items: T[], work: (item: T, index: number) => Promise<void>) {
+  let index = 0;
+  let stopped = false;
+  const worker = async () => {
+    while (!stopped && index < items.length) {
+      try {
+        const next = index++;
+        await work(items[next]!, next);
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
+    }
+  };
+  const results = await Promise.allSettled(Array.from({ length: Math.min(4, items.length) }, worker));
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) throw failure.reason;
+}
+
+interface Revision {
+  revision: number;
+  definition: PipelineDraft['definition'];
+  inputs: Record<string, string>;
+}
+
 export class HttpPipelineRepository implements PipelineRepository {
+  private readonly reads = new Map<string, Promise<unknown>>();
+  private readonly catalogs = new BoundedCache<NodeCatalog>(4);
+  private readonly revisions = new BoundedCache<PipelineDraft['definition']>(8);
+  private currentCatalog?: { value: NodeCatalog; expires: number };
+
+  private shareRead<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const pending = this.reads.get(key);
+    if (pending) return pending as Promise<T>;
+    const request = load().finally(() => {
+      if (this.reads.get(key) === request) this.reads.delete(key);
+    });
+    this.reads.set(key, request);
+    return request;
+  }
+
   readonly baseUrl: string;
   constructor(options: HttpPipelineRepositoryOptions = {}) {
     this.baseUrl = (
@@ -45,6 +87,13 @@ export class HttpPipelineRepository implements PipelineRepository {
     ).replace(/\/$/, '');
   }
   async request(path: string, init?: RequestInit): Promise<Response> {
+    // A read started before a write must not satisfy a subsequent refresh.
+    if (init?.method && init.method !== 'GET') this.reads.clear();
+    if (init?.signal) {
+      // Let a panel closed or remounted in the same tick cancel before fetch starts.
+      await Promise.resolve();
+      init.signal.throwIfAborted();
+    }
     const headers = new Headers(init?.headers);
     if (typeof init?.body === 'string')
       headers.set('Content-Type', 'application/json');
@@ -71,65 +120,77 @@ export class HttpPipelineRepository implements PipelineRepository {
     }
     return response;
   }
-  private async json<T>(path: string, init?: RequestInit): Promise<T> {
-    return (await this.request(path, init)).json() as Promise<T>;
+  private json<T>(path: string, init?: RequestInit): Promise<T> {
+    const load = async () => (await this.request(path, init)).json() as Promise<T>;
+    // Callers with an AbortSignal own their request independently.
+    return init?.method || init?.signal ? load() : this.shareRead(path, load);
   }
   private body(method: string, body: unknown): RequestInit {
     return { method, body: JSON.stringify(body) };
   }
   async getNodeCatalog(version?: string): Promise<NodeCatalog> {
-    return editorCatalog(
-      await this.json(
+    if (!version && this.currentCatalog && Date.now() < this.currentCatalog.expires)
+      return this.currentCatalog.value;
+    const cached = version && this.catalogs.get(version);
+    if (cached) return cached;
+    const catalog = editorCatalog(
+      await this.json<NodeCatalog>(
         `/node-catalog${version ? `?version=${segment(version)}` : ''}`,
       ),
     );
+    this.catalogs.set(catalog.catalogVersion, catalog);
+    if (!version) this.currentCatalog = { value: catalog, expires: Date.now() + 60_000 };
+    return catalog;
   }
   private async hydrateDraft(
     pipelineId: string,
     wire: Omit<PipelineDraft, 'pipelineId'>,
   ): Promise<PipelineDraft> {
     const definition = editorDefinition(wire.definition);
-    definition.nodes = await Promise.all(
-      definition.nodes.map(async (node) => {
-        if (!['builtin.python', 'builtin.text-input'].includes(node.type))
-          return node;
-        let content: string | null = null;
-        try {
-          content = await (
-            await this.request(
-              pipelinePath(pipelineId, `nodes/${segment(node.id)}/content`),
-            )
-          ).text();
-        } catch (error) {
-          if (!(error instanceof ApiError && error.status === 404)) throw error;
-        }
-        if (node.type === 'builtin.text-input')
-          return {
-            ...node,
-            ui: {
-              ...node.ui,
-              textContent: content ?? node.ui?.textContent ?? '',
-            },
-          };
-        return {
+    await forEachContent(definition.nodes, async (node, index) => {
+      if (!['builtin.python', 'builtin.text-input'].includes(node.type))
+        return;
+      let content: string | null = null;
+      try {
+        content = await (
+          await this.request(
+            pipelinePath(pipelineId, `nodes/${segment(node.id)}/content`),
+          )
+        ).text();
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+      }
+      if (node.type === 'builtin.text-input') {
+        definition.nodes[index] = {
           ...node,
-          implementation: {
-            language: 'python',
-            code: content ?? node.implementation?.code ?? '',
-            pythonVersion:
-              typeof node.config.pythonVersion === 'string'
-                ? node.config.pythonVersion
-                : (node.implementation?.pythonVersion ?? '3.12'),
-            requirements: Array.isArray(node.config.requirements)
-              ? (node.config.requirements as string[])
-              : (node.implementation?.requirements ?? []),
+          ui: {
+            ...node.ui,
+            textContent: content ?? node.ui?.textContent ?? '',
           },
         };
-      }),
-    );
+        return;
+      }
+      definition.nodes[index] = {
+        ...node,
+        implementation: {
+          language: 'python',
+          code: content ?? node.implementation?.code ?? '',
+          pythonVersion:
+            typeof node.config.pythonVersion === 'string'
+              ? node.config.pythonVersion
+              : (node.implementation?.pythonVersion ?? '3.12'),
+          requirements: Array.isArray(node.config.requirements)
+            ? (node.config.requirements as string[])
+            : (node.implementation?.requirements ?? []),
+        },
+      };
+    });
     return { ...wire, pipelineId, definition };
   }
-  async getDraft(pipelineId: string): Promise<PipelineDraft> {
+  getDraft(pipelineId: string): Promise<PipelineDraft> {
+    return this.shareRead(`draft:${pipelineId}`, () => this.loadDraft(pipelineId));
+  }
+  private async loadDraft(pipelineId: string): Promise<PipelineDraft> {
     try {
       return await this.hydrateDraft(
         pipelineId,
@@ -162,9 +223,9 @@ export class HttpPipelineRepository implements PipelineRepository {
       this.body('PUT', { baseRevision: draft.baseRevision, definition }),
     );
     // Do not report a successful save until every content upload has succeeded.
-    for (const node of draft.definition.nodes) {
+    await forEachContent(draft.definition.nodes, async (node) => {
       if (!['builtin.python', 'builtin.text-input'].includes(node.type))
-        continue;
+        return;
       const content =
         node.type === 'builtin.python'
           ? (node.implementation?.code ?? '')
@@ -179,7 +240,7 @@ export class HttpPipelineRepository implements PipelineRepository {
         pipelinePath(draft.pipelineId, `nodes/${segment(node.id)}/content`),
         { method: 'POST', body: form },
       );
-    }
+    });
   }
   async resetDraft(pipelineId: string) {
     return this.hydrateDraft(
@@ -277,10 +338,15 @@ export class HttpPipelineRepository implements PipelineRepository {
   listRevisions(pipelineId: string): Promise<{ revisions: number[] }> {
     return this.json(pipelinePath(pipelineId, 'revisions'));
   }
+  private async latestRevision(pipelineId: string) {
+    const wire = await this.json<Revision>(pipelinePath(pipelineId, 'revisions/latest'));
+    this.revisions.set(pipelinePath(pipelineId, `revisions/${wire.revision}`), wire.definition);
+    return wire;
+  }
   async getLatestDraft(pipelineId: string) {
-    let revision: { revision: number; definition: PipelineDraft['definition'] };
+    let revision: Revision;
     try {
-      revision = await this.json(pipelinePath(pipelineId, 'revisions/latest'));
+      revision = await this.latestRevision(pipelineId);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) return this.getDraft(pipelineId);
       throw error;
@@ -290,21 +356,19 @@ export class HttpPipelineRepository implements PipelineRepository {
       baseRevision: revision.revision,
     });
   }
-  async getRevisionInputs(pipelineId: string, revision: number) {
-    const { inputs } = await this.json<{ inputs: Record<string, string> }>(
-      pipelinePath(pipelineId, `revisions/${revision}`),
-    );
-    return inputs;
+  async getLatestRevisionInputs(pipelineId: string) {
+    return (await this.latestRevision(pipelineId)).inputs ?? {};
   }
   async getRevisionDefinition(
     pipelineId: string,
     revision: number,
     signal?: AbortSignal,
   ): Promise<PipelineDraft['definition']> {
-    const wire = await this.json<{ definition: PipelineDraft['definition'] }>(
-      pipelinePath(pipelineId, `revisions/${revision}`),
-      { signal },
-    );
+    const path = pipelinePath(pipelineId, `revisions/${revision}`);
+    const cached = this.revisions.get(path);
+    if (cached) return editorDefinition(cached);
+    const wire = await this.json<Revision>(path, { signal });
+    this.revisions.set(path, wire.definition);
     return editorDefinition(wire.definition);
   }
   getOutputs(runId: string, signal?: AbortSignal): Promise<{ outputs: RunOutput[] }> {

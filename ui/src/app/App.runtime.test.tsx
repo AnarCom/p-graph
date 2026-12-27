@@ -135,6 +135,7 @@ function backend(failUpload = false, initialRuns: Run[] = []) {
         return new Response(null, { status: 204 });
       if (/\/revisions\/\d+$/.test(path))
         return json({ revision: 4, definition, inputs: {} });
+      if (path.endsWith('/revisions/latest')) return json({ revision: 3, definition, inputs: {} });
       if (path.endsWith('/revisions')) return json({ revisions: [] });
       if (path.endsWith('/run')) {
         const run: Run = { ...activeRun, status: 'Created' };
@@ -227,6 +228,11 @@ describe('HTTP execution UI', () => {
         fetchMock.mock.calls.some(([url]) => String(url).endsWith('/run')),
       ).toBe(true),
     );
+    const paths = fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname);
+    expect(paths.filter((path) => path.endsWith('/runs'))).toHaveLength(1);
+    expect(paths.filter((path) => path.endsWith('/revisions/latest'))).toHaveLength(1);
+    expect(paths.some((path) => path.endsWith('/revisions'))).toBe(false);
+    expect(paths.some((path) => path.endsWith('/artifacts/artifact-one'))).toBe(false);
     const runRequest = fetchMock.mock.calls.find(([url]) =>
       String(url).endsWith('/run'),
     )!;

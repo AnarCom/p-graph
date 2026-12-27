@@ -40,8 +40,8 @@ export function useRunStatus(
       finished = false,
       retries = 0;
     let socket: WebSocket | undefined;
-    let poll: ReturnType<typeof setInterval> | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let poll: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     const update = (connection: string) => {
       if (!disposed)
@@ -61,6 +61,15 @@ export function useRunStatus(
         return;
       }
       const current = socket;
+      // Older servers only respond to "status". Allow a pushed snapshot first,
+      // and never have more than one fallback request outstanding.
+      let requested = false;
+      const requestStatus = () => {
+        if (disposed || finished || socket !== current || current.readyState !== WebSocket.OPEN)
+          return;
+        requested = true;
+        current.send('status');
+      };
       watchdog = setTimeout(() => current.close(), 10000);
       current.onopen = () => {
         if (disposed) {
@@ -69,12 +78,8 @@ export function useRunStatus(
         }
         clearTimeout(watchdog);
         update('Подключено');
+        poll = setTimeout(requestStatus, 500);
         watchdog = setTimeout(() => current.close(), 10000);
-        const request = () => {
-          if (current.readyState === WebSocket.OPEN) current.send('status');
-        };
-        request();
-        poll = setInterval(request, 2000);
       };
       current.onmessage = (event) => {
         if (
@@ -101,16 +106,18 @@ export function useRunStatus(
           const snapshot = parseSnapshot(String(event.data));
           retries = 0;
           clearTimeout(watchdog);
-          watchdog = setTimeout(() => current.close(), 10000);
+          clearTimeout(poll);
           setState({ runId, snapshot, connection: 'Подключено' });
           if (
             terminalStatus(snapshot.status) &&
             snapshot.nodes.every((node) => terminalStatus(node.status))
           ) {
-            clearTimeout(watchdog);
             finished = true;
             update('Завершён');
             current.close();
+          } else if (requested) {
+            requested = false;
+            poll = setTimeout(requestStatus, 2000);
           }
         } catch {
           update('Не удалось прочитать статус');
@@ -118,7 +125,7 @@ export function useRunStatus(
       };
       current.onclose = () => {
         if (socket !== current) return;
-        clearInterval(poll);
+        clearTimeout(poll);
         clearTimeout(watchdog);
         if (disposed || finished) return;
         update('Связь потеряна. Переподключение…');
@@ -129,8 +136,8 @@ export function useRunStatus(
     connect();
     return () => {
       disposed = true;
-      clearInterval(poll);
       clearTimeout(retry);
+      clearTimeout(poll);
       clearTimeout(watchdog);
       socket?.close();
     };

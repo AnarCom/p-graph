@@ -140,7 +140,6 @@ export function BackendPanel({
   const [filesOpen, setFilesOpen] = useState(false);
   const [runs, setRuns] = useState<Run[] | null>(null);
   useEffect(() => onRunsChange(runs ?? []), [runs, onRunsChange]);
-  const [revisions, setRevisions] = useState<number[]>([]);
   const [outputs, setOutputs] = useState<RunOutput[]>([]);
   const [error, setError] = useState('');
   const [outputError, setOutputError] = useState('');
@@ -150,6 +149,7 @@ export function BackendPanel({
   const alive = useRef(true);
   const currentDefinition = useRef(definition);
   currentDefinition.current = definition;
+  const runsRequest = useRef(0);
   const selectionRestored = useRef(runId !== null);
   const selectRun = useCallback(
     (id: string | null) => {
@@ -171,10 +171,10 @@ export function BackendPanel({
     };
   }, [onBusyChange]);
   useEffect(() => {
-    let active = true;
+    const request = ++runsRequest.current;
     repository.listRuns(pipelineId)
       .then((nextRuns) => {
-        if (!active) return;
+        if (request !== runsRequest.current) return;
         setRuns((previous) => {
           const knownStatuses = new Map(
             previous?.map((run) => [run.runId, run.status]),
@@ -195,44 +195,38 @@ export function BackendPanel({
         if (selectedRun) selectRun(selectedRun.runId);
       })
       .catch((err: Error) => {
-        if (active) setError(err.message);
-      });
-    repository.listRevisions(pipelineId)
-      .then((nextRevisions) => {
-        if (active) setRevisions(nextRevisions.revisions);
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
+        if (request === runsRequest.current) setError(err.message);
       });
     return () => {
-      active = false;
+      runsRequest.current++;
     };
   }, [repository, pipelineId, refresh, selectRun]);
   useEffect(() => {
     let active = true;
-    setMetadata({});
+    const missingIds = [...new Set(Object.values(assignments))]
+      .filter((id) => id && !Object.hasOwn(metadata, id));
+    if (!missingIds.length) return;
     Promise.all(
-      [...new Set(Object.values(assignments))]
-        .filter(Boolean)
-        .map(async (id) => {
-          try {
-            return [id, await repository.getArtifact(id)] as const;
-          } catch {
-            return [id, null] as const;
-          }
-        }),
+      missingIds.map(async (id) => {
+        try {
+          return [id, await repository.getArtifact(id)] as const;
+        } catch {
+          return [id, null] as const;
+        }
+      }),
     ).then((entries) => {
-      if (active) setMetadata(Object.fromEntries(entries));
+      if (active) setMetadata((previous) => ({ ...previous, ...Object.fromEntries(entries) }));
     });
     return () => {
       active = false;
     };
-  }, [repository, assignments, refresh]);
+  }, [repository, assignments, metadata]);
+  const hasFileNodes = definition.nodes.some(isFileNode);
   useEffect(() => {
-    if (!revisions.length || hasSavedAssignments(pipelineId)) return;
+    if (!hasFileNodes || hasSavedAssignments(pipelineId)) return;
     let active = true;
     repository
-      .getRevisionInputs(pipelineId, Math.max(...revisions))
+      .getLatestRevisionInputs(pipelineId)
       .then((inputs) => {
         if (active && !hasSavedAssignments(pipelineId))
           setAssignments((current) =>
@@ -245,7 +239,7 @@ export function BackendPanel({
     return () => {
       active = false;
     };
-  }, [repository, pipelineId, revisions]);
+  }, [repository, pipelineId, hasFileNodes, refresh]);
   const currentRun = runs?.find((run) => run.runId === runId);
   const selectedStatus = snapshot
     ? mergeRunStatus(currentRun?.status, snapshot.status)
@@ -373,13 +367,14 @@ export function BackendPanel({
         );
         const run = await repository.run(pipelineId, revision, inputs);
         if (!alive.current) return;
+        // A refresh started before this launch cannot contain the new run.
+        runsRequest.current++;
         setRuns((previous) => [
-          { ...run, createdAt: new Date().toISOString() },
+          { ...run, createdAt: run.createdAt ?? new Date().toISOString() },
           ...(previous ?? []).filter((previousRun) => previousRun.runId !== run.runId),
         ]);
         selectRun(run.runId);
         setPanel(null);
-        setRefresh((n) => n + 1);
       } finally {
         if (alive.current) setStarting(false);
       }
@@ -586,6 +581,7 @@ export function BackendPanel({
                 disabled={busy || disabled}
                 onClick={() => {
                   setError('');
+                  setMetadata({});
                   setRefresh((n) => n + 1);
                 }}
               >

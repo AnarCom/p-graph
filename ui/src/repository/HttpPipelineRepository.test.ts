@@ -174,4 +174,81 @@ describe('HTTP repository', () => {
     });
     expect(fetchMock.mock.calls.every(([, init]) => !init.method)).toBe(true);
   });
+
+  it('skips downloads cancelled during the same render cycle', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    const logs = repository().getNodeLogs('run', 'node', controller.signal);
+    controller.abort();
+    await expect(logs).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('shares pending draft and content reads without caching mutable drafts', async () => {
+    const fetch = vi.fn(async (url: string) => url.endsWith('/content')
+      ? new Response('print(1)')
+      : json({ baseRevision: 4, definition: backendDefinition(sampleDraft.definition) }));
+    vi.stubGlobal('fetch', fetch);
+    const repo = repository();
+    const [a, b] = await Promise.all([repo.getDraft('a'), repo.getDraft('a')]);
+    expect(a).toEqual(b);
+    const urls = fetch.mock.calls.map(([url]) => url);
+    expect(urls.length).toBeGreaterThan(1);
+    expect(new Set(urls).size).toBe(urls.length);
+    await repo.getDraft('a');
+    expect(fetch).toHaveBeenCalledTimes(2 * urls.length);
+  });
+
+  it('retries failed reads and keeps versioned catalogs separate', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(json({ message: 'down' }, 503))
+      .mockResolvedValueOnce(json({ catalogVersion: '1', nodeTypes: [] }))
+      .mockResolvedValueOnce(json({ catalogVersion: '2', nodeTypes: [] }));
+    vi.stubGlobal('fetch', fetch);
+    const repo = repository();
+    await expect(repo.getNodeCatalog()).rejects.toThrow('down');
+    await Promise.all([repo.getNodeCatalog(), repo.getNodeCatalog()]);
+    expect((await repo.getNodeCatalog('1')).catalogVersion).toBe('1');
+    expect((await repo.getNodeCatalog('2')).catalogVersion).toBe('2');
+    expect((await repo.getNodeCatalog()).catalogVersion).toBe('1');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('reuses the latest definition for logs but reads fresh inputs and isolates pipelines', async () => {
+    const fetch = vi.fn(async () => json({
+      revision: 4,
+      definition: backendDefinition(sampleDraft.definition),
+      inputs: { file: 'id' },
+    }));
+    vi.stubGlobal('fetch', fetch);
+    const repo = repository();
+    expect(await repo.getLatestRevisionInputs('a')).toEqual({ file: 'id' });
+    await repo.getRevisionDefinition('a', 4);
+    await repo.getRevisionDefinition('a', 4);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await repo.getLatestRevisionInputs('a');
+    await repo.getRevisionDefinition('b', 4);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('limits concurrent uploads and waits for started uploads on failure', async () => {
+    const draft = structuredClone(sampleDraft);
+    const python = draft.definition.nodes[1]!;
+    draft.definition.nodes = Array.from({ length: 8 }, (_, i) => ({ ...python, id: String(i) }));
+    const finish: ((response: Response) => void)[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) =>
+      init.method === 'PUT' ? new Response() :
+        new Promise<Response>((resolve) => finish.push(resolve))));
+    const settled = vi.fn();
+    const saving = repository().saveDraft(draft).catch(settled);
+    await vi.waitFor(() => expect(finish).toHaveLength(4));
+    finish[0]!(json({ message: 'failed' }, 500));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).not.toHaveBeenCalled();
+    for (const resolve of finish.slice(1)) resolve(new Response());
+    await saving;
+    expect(finish).toHaveLength(4);
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ status: 500 }));
+  });
 });

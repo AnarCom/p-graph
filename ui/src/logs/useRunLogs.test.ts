@@ -151,4 +151,53 @@ describe('run log loading', () => {
     expect(result.current.a?.text).toBe('cached');
     unmount();
   });
+
+  it('shares successful logs across panels, separates attempts and honors manual refresh', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(log('first'))
+      .mockResolvedValueOnce(log('updated'))
+      .mockResolvedValueOnce(log('second'));
+    const repo = repository(fetch);
+    const mount = () => renderHook(
+      ({ attempt, refresh }) => useRunLogs({
+        open: true, ready: true, runId: 'one', repository: repo, status: 'Succeeded',
+        nodes: [{ ...nodes[0]!, attempt }], refresh,
+      }), { initialProps: { attempt: 1, refresh: 0 } },
+    );
+    const first = mount();
+    await act(async () => {});
+    first.unmount();
+    const journal = mount();
+    expect(journal.result.current.a?.text).toBe('first');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => journal.rerender({ attempt: 1, refresh: 1 }));
+    expect(journal.result.current.a?.text).toBe('updated');
+    journal.unmount();
+    const reopened = mount();
+    expect(reopened.result.current.a?.text).toBe('updated');
+    await act(async () => reopened.rerender({ attempt: 2, refresh: 0 }));
+    expect(reopened.result.current.a?.text).toBe('second');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('retains pending downloads when another cube finishes and retries missing logs on reopen', async () => {
+    const pending = deferred<NodeLogs | null>();
+    const fetch = vi.fn().mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(null).mockResolvedValueOnce(log('available'));
+    const repo = repository(fetch);
+    const panel = renderHook(({ count, open }) => useRunLogs({
+      open, ready: true, runId: 'one', repository: repo,
+      nodes: nodes.slice(0, count), status: 'Succeeded', refresh: 0,
+    }), { initialProps: { count: 1, open: true } });
+    await act(async () => panel.rerender({ count: 2, open: true }));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0]![2].aborted).toBe(false);
+    await act(async () => pending.resolve(log('alpha')));
+    expect(panel.result.current.a?.text).toBe('alpha');
+    expect(panel.result.current.b?.available).toBe(false);
+    panel.rerender({ count: 2, open: false });
+    await act(async () => panel.rerender({ count: 2, open: true }));
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(panel.result.current.b?.text).toBe('available');
+  });
 });

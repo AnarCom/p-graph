@@ -95,7 +95,7 @@ describe('App', () => {
         if (url.endsWith('/content'))
           return new Response(sampleDraft.definition.nodes[1]!.implementation!.code);
         if (url.endsWith('/runs')) return new Response('[]');
-        if (url.endsWith('/revisions')) return new Response('{"revisions":[]}');
+        if (url.endsWith('/revisions/latest')) return new Response('{}', { status: 404 });
         return new Response(
           JSON.stringify(
             url.includes('/node-catalog')
