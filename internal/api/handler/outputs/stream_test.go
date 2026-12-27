@@ -1,7 +1,6 @@
 package outputsHandler
 
 import (
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,18 +29,59 @@ func TestDownloadClosesOnSuccessAndClientDisconnect(t *testing.T) {
 		if disconnect {
 			writer = disconnectedWriter{header: make(http.Header)}
 		}
-		err := response.VisitDownloadRunOutputResponse(writer)
+		var err error
+		var aborted any
+		func() {
+			defer func() { aborted = recover() }()
+			err = response.VisitDownloadRunOutputResponse(writer)
+		}()
 		if !body.closed {
 			t.Fatal("remote object left open")
 		}
-		if disconnect && !errors.Is(err, io.ErrClosedPipe) {
-			t.Fatalf("error %v", err)
+		if disconnect && aborted != http.ErrAbortHandler {
+			t.Fatalf("abort = %v", aborted)
 		}
 		if !disconnect {
+			if aborted != nil {
+				t.Fatalf("unexpected abort: %v", aborted)
+			}
 			rec := writer.(*httptest.ResponseRecorder)
 			if err != nil || rec.Code != 200 || rec.Body.String() != "output" {
 				t.Fatalf("response %v, %v", rec, err)
 			}
 		}
 	}
+}
+
+type failedSource struct{}
+
+func (failedSource) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+type signalledBody struct {
+	io.Reader
+	closed chan struct{}
+}
+
+func (b signalledBody) Close() error { close(b.closed); return nil }
+
+func TestSourceFailureDoesNotFinishTruncatedHTTPResponse(t *testing.T) {
+	closed := make(chan struct{})
+	body := signalledBody{Reader: io.MultiReader(strings.NewReader(strings.Repeat("x", 64*1024)), failedSource{}), closed: closed}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if err := (streamedOutputResponse{body: body}).VisitDownloadRunOutputResponse(w); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	response, err := server.Client().Get(server.URL)
+	if err == nil {
+		_, err = io.ReadAll(response.Body)
+		if closeErr := response.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}
+	if err == nil {
+		t.Fatal("client accepted truncated output as a complete response")
+	}
+	<-closed
 }

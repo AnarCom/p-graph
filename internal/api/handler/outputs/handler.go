@@ -60,5 +60,11 @@ func (r streamedOutputResponse) VisitDownloadRunOutputResponse(w http.ResponseWr
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.WriteHeader(http.StatusOK)
 	_, err := io.Copy(w, r.body)
-	return err
+	if err != nil {
+		// Headers are already committed. Returning an error to the generated
+		// handler would append an HTTP error to the file and finalize a truncated
+		// chunked response. Abort the transfer so clients observe a read failure.
+		panic(http.ErrAbortHandler)
+	}
+	return nil
 }
