@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Box,
   Button,
   Dialog,
-  DialogActions,
   DialogContent,
   DialogTitle,
-  Stack,
-  Typography,
 } from '@mui/material';
+import CodeIcon from '@mui/icons-material/Code';
+import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
 import { basicSetup } from 'codemirror';
 import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, keymap } from '@codemirror/view';
@@ -41,13 +39,11 @@ function PythonCodeField({
   onChange,
   nodeId,
   runLinesUrl,
-  compact = false,
 }: {
   code: string;
   onChange: (code: string) => void;
   nodeId: string;
   runLinesUrl?: string;
-  compact?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
@@ -70,7 +66,7 @@ function PythonCodeField({
         keymap.of([indentWithTab]),
         EditorView.contentAttributes.of({ 'aria-label': 'Python-код' }),
         EditorView.theme({
-          '&': { height: compact ? '100%' : '400px' },
+          '&': { height: '100%' },
           '.cm-scroller': {
             overflow: 'auto',
             fontFamily: 'monospace',
@@ -110,13 +106,53 @@ function PythonCodeField({
     <Box
       ref={container}
       sx={{
-        ...(compact && { flex: 1, minHeight: 80 }),
+        flex: 1,
+        minHeight: 80,
         border: '1px solid',
         borderColor: 'divider',
         borderRadius: 1,
         overflow: 'hidden',
       }}
     />
+  );
+}
+
+function EditorHints() {
+  return (
+    <Box
+      role="note"
+      aria-label="Подсказки редактора"
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'auto 1fr',
+        gap: 1,
+        alignItems: 'start',
+        px: 1.5,
+        py: 1,
+        borderRadius: 1,
+        bgcolor: 'action.hover',
+        color: 'text.secondary',
+        fontSize: 13,
+        lineHeight: '20px',
+        '& > div': { display: 'flex', flexWrap: 'wrap', columnGap: { xs: 2, md: 3 }, rowGap: 1 },
+        '& code, & kbd': { fontSize: 12, color: 'text.primary', mr: 0.25 },
+        '& kbd': { bgcolor: 'action.selected', px: 0.75, py: 0.25, borderRadius: '4px' },
+      }}
+    >
+      <CodeIcon fontSize="small" />
+      <div>
+        <span><code>/inputs/&lt;имя порта&gt;</code> чтение входов</span>
+        <span><code>/outputs/&lt;имя порта&gt;</code> запись результатов</span>
+        <span><code>print()</code> логи</span>
+      </div>
+      <KeyboardOutlinedIcon fontSize="small" />
+      <div>
+        <span><kbd>Tab</kbd> отступ</span>
+        <span><kbd>Shift+Tab</kbd> убрать отступ</span>
+        <span><kbd>Ctrl/Cmd+Z</kbd> отменить</span>
+        <span><kbd>Esc</kbd> свернуть редактор</span>
+      </div>
+    </Box>
   );
 }
 
@@ -137,41 +173,30 @@ export function PythonEditor({
   return (
     <>
       {inline && !open && (
-        <PythonCodeField compact code={code} onChange={onChange} nodeId={nodeId} runLinesUrl={runLinesUrl} />
+        <PythonCodeField code={code} onChange={onChange} nodeId={nodeId} runLinesUrl={runLinesUrl} />
       )}
       <Button size="small" variant={inline ? 'text' : 'contained'} onClick={() => setOpen(true)}>
         {inline ? 'Развернуть редактор' : 'Редактировать Python-код'}
       </Button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        maxWidth="md"
-        fullWidth
-      >
-        <DialogTitle>Python-код кубика</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2}>
-            <Alert severity="info">
-              Читайте входы из /inputs/&lt;имя порта&gt; и записывайте результаты
-              в /outputs/&lt;имя порта&gt;. Вывод print() попадает в логи.
-            </Alert>
-            {open && (
-              <PythonCodeField
-                code={code}
-                onChange={onChange}
-                nodeId={nodeId}
-                runLinesUrl={runLinesUrl}
-              />
-            )}
-            <Typography variant="caption" color="text.secondary">
-              Tab — отступ · Shift+Tab — убрать отступ · Ctrl/Cmd+Z — отмена ·
-              Esc, затем Tab — выйти из редактора с клавиатуры
-            </Typography>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
+      <Dialog open={open} onClose={() => setOpen(false)} fullScreen>
+        <Box
+          component="header"
+          sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 2 }}
+        >
+          <DialogTitle>Python-код кубика</DialogTitle>
           <Button onClick={() => setOpen(false)}>Готово</Button>
-        </DialogActions>
+        </Box>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1, pt: 0 }}>
+          <EditorHints />
+          {open && (
+            <PythonCodeField
+              code={code}
+              onChange={onChange}
+              nodeId={nodeId}
+              runLinesUrl={runLinesUrl}
+            />
+          )}
+        </DialogContent>
       </Dialog>
     </>
   );
