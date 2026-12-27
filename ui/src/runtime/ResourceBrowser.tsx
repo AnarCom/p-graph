@@ -19,6 +19,7 @@ import {
   Typography,
 } from '@mui/material';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+import { PanelCloseButton } from '../editor/PanelCloseButton';
 import type { HttpPipelineRepository } from '../repository/HttpPipelineRepository';
 import type { Artifact, Folder, PipelineSummary } from './types';
 
@@ -106,7 +107,12 @@ export function ResourceBrowser({
         fullWidth
         maxWidth="md"
       >
-        <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
+        {mode === 'files' && (
+          <Box sx={{ position: 'absolute', top: 16, right: 16 }}>
+            <PanelCloseButton label="Закрыть" onClose={onClose} disabled={busy} />
+          </Box>
+        )}
+        <DialogTitle sx={{ overflowWrap: 'anywhere', pr: mode === 'files' ? 7 : 3 }}>
           {title ?? (mode === 'files' ? 'Файлы и папки' : 'Выбрать граф')}
         </DialogTitle>
         <DialogContent>
@@ -255,9 +261,11 @@ export function ResourceBrowser({
               )}
           </Stack>
         </DialogContent>
-        <DialogActions sx={{ px: 2 }}>
-          <Button disabled={busy} onClick={onClose}>Закрыть</Button>
-        </DialogActions>
+        {mode === 'pipelines' && (
+          <DialogActions sx={{ px: 2 }}>
+            <Button disabled={busy} onClick={onClose}>Закрыть</Button>
+          </DialogActions>
+        )}
       </Dialog>
       {open && create && (
         <Dialog

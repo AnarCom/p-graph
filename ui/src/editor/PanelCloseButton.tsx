@@ -1,10 +1,16 @@
 import { IconButton, Tooltip } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 
-export function PanelCloseButton({ label, onClose }: { label: string; onClose: () => void }) {
+interface PanelCloseButtonProps {
+  label: string;
+  onClose: () => void;
+  disabled?: boolean;
+}
+
+export function PanelCloseButton({ label, onClose, disabled }: PanelCloseButtonProps) {
   return (
-    <Tooltip title={label}>
-      <IconButton size="small" aria-label={label} onClick={onClose}>
+    <Tooltip title={disabled ? '' : label}>
+      <IconButton size="small" aria-label={label} onClick={onClose} disabled={disabled}>
         <CloseRoundedIcon fontSize="small" />
       </IconButton>
     </Tooltip>
