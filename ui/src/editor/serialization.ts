@@ -1,14 +1,8 @@
 import type {
-  GraphUi,
-  NodeUi,
   PipelineDefinition,
   PipelineEdge,
   PipelineNode,
 } from '../domain/pipeline';
-
-function cloneRecord<T extends Record<string, unknown>>(value: T): T {
-  return structuredClone(value);
-}
 
 function serializeNode(node: PipelineNode): PipelineNode {
   return {
@@ -16,7 +10,7 @@ function serializeNode(node: PipelineNode): PipelineNode {
     type: node.type,
     typeVersion: node.typeVersion,
     ...(node.title === undefined ? {} : { title: node.title }),
-    config: cloneRecord(node.config),
+    config: structuredClone(node.config),
     ...(node.inputs === undefined
       ? {}
       : { inputs: structuredClone(node.inputs) }),
@@ -26,7 +20,7 @@ function serializeNode(node: PipelineNode): PipelineNode {
     ...(node.implementation === undefined
       ? {}
       : { implementation: structuredClone(node.implementation) }),
-    ...(node.ui === undefined ? {} : { ui: cloneRecord(node.ui) as NodeUi }),
+    ...(node.ui === undefined ? {} : { ui: structuredClone(node.ui) }),
   };
 }
 
@@ -55,7 +49,7 @@ export function serializeDefinition(
     edges: definition.edges.map(serializeEdge),
     ...(definition.ui === undefined
       ? {}
-      : { ui: cloneRecord(definition.ui) as GraphUi }),
+      : { ui: structuredClone(definition.ui) }),
   };
 }
 

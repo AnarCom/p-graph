@@ -287,8 +287,8 @@ export function App() {
   );
 
   const json = useMemo(
-    () => (definition ? toBackendJson(definition) : ''),
-    [definition],
+    () => (jsonOpen && definition ? toBackendJson(definition) : ''),
+    [jsonOpen, definition],
   );
 
   const execute = useCallback(

@@ -13,6 +13,7 @@ import { App } from './App';
 import { useEditorStore } from '../editor/store';
 import { redo, undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
+import * as serialization from '../editor/serialization';
 import { LocalPipelineRepository } from '../repository/LocalPipelineRepository';
 import { sampleDraft } from '../mocks/sampleDraft';
 import { backendDefinition } from '../runtime/contract';
@@ -39,6 +40,22 @@ describe('App', () => {
     expect(screen.queryByText('Готово')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Вернуться в pipeline' })).toHaveAttribute('href', '?');
 
+  });
+
+  it('serializes the latest graph only when opening JSON export', async () => {
+    const serialize = vi.spyOn(serialization, 'toBackendJson');
+    try {
+      render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+      await screen.findByTestId('rf__node-python-read');
+      act(() => useEditorStore.getState().updateNodeCode('python-read', 'print(42)'));
+      expect(serialize).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
+      const preview = within(await screen.findByRole('dialog')).getByRole('textbox');
+      expect((preview as HTMLTextAreaElement).value).toContain('print(42)');
+      expect(serialize).toHaveBeenCalledTimes(1);
+    } finally {
+      serialize.mockRestore();
+    }
   });
 
   it('shows graph control hints and updates the lock hint when toggled', async () => {
