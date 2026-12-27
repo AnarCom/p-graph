@@ -1,5 +1,5 @@
 import { resolveNodeType } from '../editor/nodePorts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   AppBar,
@@ -30,13 +30,10 @@ import { JsonPreviewDialog } from '../editor/JsonPreviewDialog';
 import { GraphIssuesPanel } from '../editor/GraphIssuesPanel';
 import { NodeInspector } from '../editor/NodeInspector';
 import { NodePalette } from '../editor/NodePalette';
-import { serializeDefinition, toBackendJson } from '../editor/serialization';
+import { toBackendJson } from '../editor/serialization';
 import { useEditorStore } from '../editor/store';
 import { LocalPipelineRepository, localPipelineRepository } from '../repository/LocalPipelineRepository';
-import {
-  ApiError,
-  httpPipelineRepository,
-} from '../repository/HttpPipelineRepository';
+import { httpPipelineRepository } from '../repository/HttpPipelineRepository';
 
 import TerminalRoundedIcon from '@mui/icons-material/TerminalRounded';
 import { NodeContentPanel } from '../editor/NodeContentPanel';
@@ -45,13 +42,12 @@ import type { Run } from '../runtime/types';
 import { demoRunId } from '../mocks/nodeLogs';
 import { BackendPanel } from '../runtime/BackendPanel';
 import { ResourceBrowser } from '../runtime/ResourceBrowser';
-import { runtimeIssues } from '../runtime/contract';
+import { usePipelineDraft } from './usePipelineDraft';
 import { terminalStatus, type RunStatus } from '../runtime/types';
 import { useRunSelection } from '../runtime/useRunSelection';
 import { useRunStatus } from '../runtime/useRunStatus';
 
 type WorkspaceMode = 'canvas' | 'content' | 'settings' | 'issues';
-type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ToastState {
   message: string;
@@ -75,12 +71,7 @@ export function App() {
   const pipelineId = isMock ? draftSourceId ?? 'pipeline-print-file' : httpPipelineId;
   const [pipelinesOpen, setPipelinesOpen] = useState(!isMock && !pipelineId);
   const [pendingPipeline, setPendingPipeline] = useState<string | null>(null);
-  const [loadedPipelineId, setLoadedPipelineId] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
-  const [baseRevision, setBaseRevision] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const operationLock = useRef(false);
   const { runId, selectRun, logNodeIds, setLogNodeIds, resetSelection } = useRunSelection(pipelineId);
   const [cancellationRequests, setCancellationRequests] = useState(
     () => new Set<string>(),
@@ -147,8 +138,6 @@ export function App() {
   const catalog = useEditorStore((state) => state.catalog);
   const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
   const issues = useEditorStore((state) => state.issues);
-  const dirty = useEditorStore((state) => state.dirty);
-  const hydrate = useEditorStore((state) => state.hydrate);
   const addNode = useEditorStore((state) => state.addNode);
   const updateNodeTitle = useEditorStore((state) => state.updateNodeTitle);
   const updateNodeConfig = useEditorStore((state) => state.updateNodeConfig);
@@ -157,13 +146,8 @@ export function App() {
   );
   const updateNodeCode = useEditorStore((state) => state.updateNodeCode);
   const removeNode = useEditorStore((state) => state.removeNode);
-  const setIssues = useEditorStore((state) => state.setIssues);
-  const markSaved = useEditorStore((state) => state.markSaved);
   const selectNode = useEditorStore((state) => state.selectNode);
 
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [jsonOpen, setJsonOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [canvasVersion, setCanvasVersion] = useState(0);
@@ -172,6 +156,19 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(
     null,
   );
+
+  const {
+    busy, dirty, loading, loadError, loadedPipelineId, saveStatus, retry, save, validate, prepareRun, reset,
+  } = usePipelineDraft({
+    pipelineId, repository, isMock, hasDemoLogs, setToast,
+    onIssues: () => setWorkspaceMode('issues'),
+    onReset: () => {
+      setResetOpen(false);
+      setCanvasVersion((version) => version + 1);
+      setWorkspaceMode('content');
+      setFocusRequest(null);
+    },
+  });
 
   const openNodeSettings = useCallback((nodeId: string) => {
     selectNode(nodeId);
@@ -216,50 +213,6 @@ export function App() {
     [markCancelling, nodeCancellationDisabled, runId, snapshot],
   );
 
-  useEffect(() => {
-    if (!pipelineId) {
-      setLoading(false);
-      return;
-    }
-    let active = true;
-    setLoading(true);
-    setLoadError(null);
-    setSaveStatus('idle');
-
-    Promise.all([repository.getDraft(pipelineId), repository.getNodeCatalog()])
-      .then(async ([draft, nextCatalog]) => {
-        if (nextCatalog.catalogVersion !== draft.definition.nodeCatalogVersion)
-          nextCatalog = await repository.getNodeCatalog(
-            draft.definition.nodeCatalogVersion,
-          );
-        if (active) {
-          hydrate(draft.definition, nextCatalog);
-          setBaseRevision(draft.baseRevision);
-          setLoadedPipelineId(pipelineId);
-        }
-      })
-      .catch((error: unknown) => {
-        if (active) {
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : 'Не удалось загрузить pipeline',
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [hydrate, pipelineId, repository, reload]);
-
-  useEffect(() => {
-    if (dirty) setSaveStatus('idle');
-  }, [dirty]);
-
   const selectedNode = definition?.nodes.find(
     (node) => node.id === selectedNodeId,
   );
@@ -290,117 +243,6 @@ export function App() {
     () => (jsonOpen && definition ? toBackendJson(definition) : ''),
     [jsonOpen, definition],
   );
-
-  const execute = useCallback(
-    async (action: 'save' | 'validate' | 'run'): Promise<number | null> => {
-      if (!definition || !catalog || operationLock.current) return null;
-      operationLock.current = true;
-      setBusy(true);
-      setSaveStatus('saving');
-      const draft = {
-        pipelineId,
-        baseRevision,
-        definition: serializeDefinition(definition),
-      };
-      try {
-        await repository.saveDraft(draft);
-        if (useEditorStore.getState().definition === definition) markSaved();
-        setSaveStatus('saved');
-        if (action === 'save') {
-          setToast({
-            message: isMock
-              ? 'Черновик сохранён в localStorage'
-              : 'Черновик сохранён на сервере',
-          });
-          return null;
-        }
-        const localIssues = isMock ? [] : runtimeIssues(definition, catalog);
-        const result = await repository.validateDraft(draft);
-        const nextIssues = [...localIssues, ...result.issues];
-        setIssues(nextIssues);
-        if (nextIssues.length || !result.valid) {
-          setWorkspaceMode('issues');
-          setToast({ message: `Найдено проблем: ${nextIssues.length}` });
-          return null;
-        }
-        if (action === 'run') {
-          const published = await httpPipelineRepository.publish(pipelineId);
-          setBaseRevision(published.revision);
-          return published.revision;
-        }
-        setToast({ message: 'Граф готов к запуску' });
-        return null;
-      } catch (error) {
-        setSaveStatus('error');
-        if (error instanceof ApiError && error.issues.length) {
-          setIssues(error.issues);
-          setWorkspaceMode('issues');
-        }
-        setToast({
-          message:
-            error instanceof ApiError && error.status === 409
-              ? 'Черновик изменён на сервере. Ваши правки сохранены в редакторе; откройте серверную версию в другой вкладке для сравнения.'
-              : error instanceof Error
-                ? error.message
-                : 'Операция не выполнена',
-        });
-        return null;
-      } finally {
-        operationLock.current = false;
-        setBusy(false);
-      }
-    },
-    [
-      definition,
-      catalog,
-      pipelineId,
-      baseRevision,
-      repository,
-      markSaved,
-      setIssues,
-      isMock,
-    ],
-  );
-  const save = () => execute('save');
-  const validate = () => execute('validate');
-
-  const reset = useCallback(async () => {
-    if (operationLock.current) return;
-    operationLock.current = true;
-    setBusy(true);
-    try {
-      let [draft, nextCatalog] = await Promise.all([
-        repository.resetDraft(pipelineId),
-        repository.getNodeCatalog(),
-      ]);
-      if (nextCatalog.catalogVersion !== draft.definition.nodeCatalogVersion)
-        nextCatalog = await repository.getNodeCatalog(draft.definition.nodeCatalogVersion);
-      hydrate(draft.definition, nextCatalog);
-      setBaseRevision(draft.baseRevision);
-      setResetOpen(false);
-      setCanvasVersion((version) => version + 1);
-      setSaveStatus('idle');
-      setWorkspaceMode('content');
-      setFocusRequest(null);
-      setToast({
-        message: hasDemoLogs
-          ? 'Демо-граф восстановлен'
-          : draft.baseRevision === null
-            ? 'Открыт граф пайплайна'
-            : `Открыта ревизия ${draft.baseRevision}`,
-      });
-    } catch (error) {
-      setToast({
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Не удалось сбросить черновик',
-      });
-    } finally {
-      operationLock.current = false;
-      setBusy(false);
-    }
-  }, [hydrate, pipelineId, repository, hasDemoLogs]);
 
   const pipelineBrowser = (
     <ResourceBrowser
@@ -466,7 +308,7 @@ export function App() {
       <Box className="center-screen">
         <Stack spacing={2}>
           <Alert severity="error">{loadError ?? 'Нет данных редактора'}</Alert>
-          <Button onClick={() => setReload((n) => n + 1)}>
+          <Button onClick={retry}>
             Повторить загрузку
           </Button>
           {!isMock && (
@@ -684,7 +526,7 @@ export function App() {
                 definition={definition}
                 disabled={busy}
                 onBusyChange={setRuntimeBusy}
-                prepareRun={() => execute('run')}
+                prepareRun={prepareRun}
                 runId={runId}
                 onRun={selectRun}
                 onRunsChange={setKnownRuns}
