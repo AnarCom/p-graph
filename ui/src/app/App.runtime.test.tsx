@@ -202,6 +202,19 @@ describe('HTTP execution UI', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Файлы для запуска');
   });
 
+  it('keeps the file panel content during its exit animation on a second click', async () => {
+    vi.stubGlobal('fetch', backend());
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    const button = await screen.findByRole('button', { name: 'Файлы для запуска' });
+    fireEvent.click(button);
+    const panel = screen.getByRole('region', { name: 'Файлы для запуска' });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).toHaveAccessibleName('Файлы для запуска');
+    expect(panel).not.toHaveTextContent('Запуски и результаты');
+    await waitFor(() => expect(panel).not.toBeInTheDocument());
+  });
+
   it('assigns a file, saves, validates, publishes, runs and shows real statuses, logs and downloads', async () => {
     const fetchMock = backend();
     vi.stubGlobal('fetch', fetchMock);

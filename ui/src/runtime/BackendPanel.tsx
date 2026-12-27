@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -102,11 +102,18 @@ export function BackendPanel({
   onCloseFilePicker: () => void;
   onArtifactsChange: (files: Record<string, string>) => void;
 }) {
-  const [panel, setPanel] = useState<'inputs' | 'runs' | null>(null);
+  // Grow keeps the panel mounted during exit. Keep rendering the same view until it unmounts.
+  const [{ view, open }, setPanel] = useState<{ view: 'inputs' | 'runs'; open: boolean }>({
+    view: 'inputs', open: false,
+  });
+  const panel = open ? view : null;
+  const closePanel = useCallback(() => {
+    setPanel((current) => current.open ? { ...current, open: false } : current);
+  }, []);
   const [starting, setStarting] = useState(false);
   useEffect(() => {
-    if (logsOpen) setPanel(null);
-  }, [logsOpen]);
+    if (logsOpen) closePanel();
+  }, [logsOpen, closePanel]);
   const [picker, setPicker] = useState<string | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
   const [error, setError] = useState('');
@@ -181,7 +188,7 @@ export function BackendPanel({
     </Button>
   );
   const filesTitle = inputPreview ? 'Файлы ревизии' : 'Файлы для запуска';
-  const panelTitle = panel === 'inputs' ? filesTitle : 'Запуски и результаты';
+  const panelTitle = view === 'inputs' ? filesTitle : 'Запуски и результаты';
   const runButtonLabel = stopping
     ? 'Останавливается'
     : activeRun ? 'Остановить' : 'Запустить';
@@ -195,7 +202,7 @@ export function BackendPanel({
         const run = await repository.run(pipelineId, revision, runInputs());
         if (!alive.current) return;
         addRun(run);
-        setPanel(null);
+        closePanel();
       } finally {
         if (alive.current) setStarting(false);
       }
@@ -216,7 +223,7 @@ export function BackendPanel({
     });
   };
   const togglePanel = (next: 'inputs' | 'runs') =>
-    setPanel((current) => (current === next ? null : next));
+    setPanel((current) => ({ view: next, open: !current.open || current.view !== next }));
   return (
     <Box
       sx={{ position: 'absolute', inset: 16, zIndex: 5, pointerEvents: 'none' }}
@@ -324,7 +331,7 @@ export function BackendPanel({
             disabled={disabled || busy}
             color={logsOpen ? 'primary' : 'default'}
             onClick={() => {
-              setPanel(null);
+              closePanel();
               onToggleLogs();
             }}
             sx={{ width: 36, height: 36 }}
@@ -359,7 +366,7 @@ export function BackendPanel({
         </Alert>
       )}
       <Grow
-        in={panel !== null}
+        in={open}
         mountOnEnter
         unmountOnExit
         style={{ transformOrigin: 'top left' }}
@@ -367,6 +374,7 @@ export function BackendPanel({
         <Paper
           role="region"
           aria-label={panelTitle}
+          inert={!open || undefined}
           elevation={8}
           sx={{
             position: 'absolute',
@@ -404,7 +412,7 @@ export function BackendPanel({
                 <RefreshRoundedIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-            <PanelCloseButton label="Закрыть панель запуска" onClose={() => setPanel(null)} />
+            <PanelCloseButton label="Закрыть панель запуска" onClose={closePanel} />
           </Stack>
           <Divider />
           <Stack spacing={2} sx={{ p: 2 }}>
@@ -414,7 +422,7 @@ export function BackendPanel({
               </Alert>
             )}
             {panel && backToDraft}
-            {panel === 'inputs' ? (
+            {view === 'inputs' ? (
               <>
                 {!fileNodes.length && (
                   <Typography variant="body2" color="text.secondary">
