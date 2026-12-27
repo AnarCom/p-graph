@@ -325,6 +325,22 @@ describe('App', () => {
     expect(useEditorStore.getState().dirty).toBe(false);
   });
 
+  it('expands console logs without layout controls and restores the panel height', async () => {
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    fireEvent.click(await screen.findByTestId('rf__node-print-text'));
+    const log = await screen.findByRole('log', { name: 'Логи кубика' });
+    const height = { name: 'Высота панели кубика' };
+    const handle = screen.getByRole('separator', height);
+    const initial = handle.getAttribute('aria-valuenow');
+    expect(screen.queryByRole('button', { name: 'В две колонки' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Развернуть панель кубика' }));
+    expect(handle).not.toBeInTheDocument();
+    expect(log).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Восстановить размер панели кубика' }));
+    expect(screen.getByRole('separator', height)).toHaveAttribute('aria-valuenow', initial);
+    expect(log).toBeVisible();
+  });
+
   it('expands code and logs together without resetting the editor, split or panel height', async () => {
     render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
     fireEvent.click(await screen.findByTestId('rf__node-python-read'));

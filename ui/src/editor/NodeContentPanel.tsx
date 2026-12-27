@@ -53,7 +53,7 @@ export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChan
       storageKey="p-graph:node-panel-height"
       defaultHeight={python ? 340 : 200}
       minHeight={python ? 180 : 120}
-      maximized={canSplit && maximized}
+      maximized={maximized}
     >
       <Stack className="node-content" sx={{ gap: 1 }}>
         <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
@@ -78,13 +78,11 @@ export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChan
               </ToggleButton>
             </ToggleButtonGroup>
           )}
-          {canSplit && (
-            <PanelExpandButton
-              panel="кубика"
-              maximized={maximized}
-              onToggle={() => setMaximized((value) => !value)}
-            />
-          )}
+          <PanelExpandButton
+            panel="кубика"
+            maximized={maximized}
+            onToggle={() => setMaximized((value) => !value)}
+          />
           {closeButton}
         </Stack>
         <Box className={columns ? 'node-panes node-panes-columns' : 'node-panes'}>
