@@ -14,6 +14,8 @@ import { useEditorStore } from '../editor/store';
 import type { Run } from '../runtime/types';
 import { FakeWebSocket } from '../test/FakeWebSocket';
 
+import type { PipelineDefinition } from '../domain/pipeline';
+
 const port = { name: 'file', title: 'Файл', dataType: 'artifact.file' };
 const definition = {
   schemaVersion: '0.1',
@@ -131,6 +133,8 @@ function backend(failUpload = false, initialRuns: Run[] = []) {
       if (path.endsWith('/draft/publish')) return json({ revision: 4 });
       if (path.endsWith('/draft') && init?.method === 'PUT')
         return new Response(null, { status: 204 });
+      if (/\/revisions\/\d+$/.test(path))
+        return json({ revision: 4, definition, inputs: {} });
       if (path.endsWith('/revisions')) return json({ revisions: [] });
       if (path.endsWith('/run')) {
         const run: Run = { ...activeRun, status: 'Created' };
@@ -202,7 +206,7 @@ describe('HTTP execution UI', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('HTTP API');
+    await screen.findByText('Редактор pipeline');
     expect(screen.getByRole('button', { name: 'Запустить' })).toBeDisabled();
     expect(screen.getByRole('main')).toContainElement(
       screen.getByRole('button', { name: 'Запустить' }),
@@ -211,8 +215,7 @@ describe('HTTP execution UI', () => {
       screen.queryByRole('region', { name: 'Файлы для запуска' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/^Pipeline:/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Файлы для запуска' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Выбрать файл' }));
+    fireEvent.click(await screen.findByLabelText('Выбрать файл · Файл'));
     await screen.findByText('input.txt');
     fireEvent.click(screen.getByRole('button', { name: 'Выбрать' }));
     await waitFor(() =>
@@ -235,6 +238,12 @@ describe('HTTP execution UI', () => {
       ([url, init]) => String(url).endsWith('/draft') && init?.method === 'PUT',
     )!;
     expect(JSON.parse(String(saveRequest[1]!.body)).baseRevision).toBe(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Запуски и результаты' }));
+    expect(await screen.findByText('Результаты появятся после завершения запуска')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть панель запуска' }));
+    act(() => useEditorStore.getState().selectNode('python'));
+    expect(await screen.findByText('Логи появятся после завершения кубика')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => /\/(outputs|logs)$/.test(String(url)))).toBe(false);
     await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
     act(() => {
       const socket = FakeWebSocket.instances[0]!;
@@ -253,8 +262,8 @@ describe('HTTP execution UI', () => {
       screen.queryByRole('button', { name: 'Остановить' }),
     ).not.toBeInTheDocument();
     act(() => useEditorStore.getState().selectNode('python'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Логи' }));
     expect(await screen.findByText('Python output')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/logs'))).toHaveLength(1);
     fireEvent.click(
       screen.getByRole('button', { name: 'Запуски и результаты' }),
     );
@@ -263,8 +272,9 @@ describe('HTTP execution UI', () => {
     );
     await waitFor(() => expect(anchor).toHaveBeenCalled());
     expect(createUrl).toHaveBeenCalled();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/outputs'))).toHaveLength(1);
     expect(
-      localStorage.getItem('p-graph:run-inputs:pipeline-one:v1'),
+      localStorage.getItem('p-graph:run-inputs:pipeline-one:v2'),
     ).toContain('artifact-one');
     unmount();
     anchor.mockRestore();
@@ -370,10 +380,6 @@ describe('HTTP execution UI', () => {
       status.emit(snapshot);
       useEditorStore.getState().selectNode('python');
     });
-    expect(findSocket('lines')).toBeUndefined();
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Редактировать Python-код' }),
-    );
     const content = await screen.findByRole('textbox', { name: 'Python-код' });
     const markers = () => content.querySelectorAll('.cm-runningLine');
     const lines = findSocket('lines')!;
@@ -555,7 +561,7 @@ describe('HTTP execution UI', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('HTTP API');
+    await screen.findByText('Редактор pipeline');
     act(() =>
       useEditorStore.getState().updateNodeTitle('python', 'Моя правка'),
     );
@@ -584,8 +590,57 @@ describe('HTTP execution UI', () => {
       fetchMock.mock.calls.some(([url]) => String(url).endsWith('/draft')),
     ).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Открыть pipeline' }));
-    await screen.findByText('HTTP API');
+    await screen.findByText('Редактор pipeline');
     expect(window.location.search).toContain('pipelineId=pipeline-one');
+  });
+
+  it('replaces an edited server draft with the published graph returned by reset', async () => {
+    const handler = backend();
+    const latest: PipelineDefinition = structuredClone(definition);
+    latest.nodes[1]!.title = 'Из опубликованной ревизии';
+    const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith('/draft') && init?.method === 'DELETE'
+        ? Promise.resolve(json({ baseRevision: 4, definition: latest }))
+        : handler(url, init),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    await screen.findByText('Редактор pipeline');
+    act(() => useEditorStore.getState().updateNodeTitle('python', 'Несохранённое имя'));
+    fireEvent.click(screen.getByRole('button', { name: 'Восстановить последнюю опубликованную ревизию' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    await screen.findByText('Открыта ревизия 4');
+    expect(useEditorStore.getState().definition?.nodes[1]?.title).toBe('Из опубликованной ревизии');
+    expect(useEditorStore.getState().dirty).toBe(false);
+  });
+
+  it('resets the local draft linked to a pipeline from its latest published revision', async () => {
+    window.history.replaceState({}, '', '/?mock=true&returnPipelineId=pipeline-one');
+    const handler = backend();
+    let revision = 3;
+    const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(url).endsWith('/revisions/latest')) return handler(url, init);
+      const latest: PipelineDefinition = structuredClone(definition);
+      latest.nodes[1]!.title = `Граф ревизии ${revision}`;
+      return Promise.resolve(json({ revision, definition: latest, inputs: {} }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    expect(await screen.findByRole('link', { name: 'Вернуться в pipeline' }))
+      .toHaveAttribute('href', '?pipelineId=pipeline-one');
+    expect(useEditorStore.getState().definition?.nodes[1]?.title).toBe('Граф ревизии 3');
+    act(() => useEditorStore.getState().updateNodeTitle('python', 'Локальное имя'));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await screen.findByText('Черновик сохранён в localStorage');
+    expect(localStorage.getItem('p-graph:mock-draft:pipeline-one:v1')).toContain('Локальное имя');
+
+    revision = 4;
+    fireEvent.click(screen.getByRole('button', { name: 'Восстановить последнюю опубликованную ревизию' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    await screen.findByText('Открыта ревизия 4');
+    expect(useEditorStore.getState().definition?.nodes[1]?.title).toBe('Граф ревизии 4');
+    expect(localStorage.getItem('p-graph:mock-draft:pipeline-one:v1')).toBeNull();
+    expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
   });
 
   it('does not publish an invalid draft', async () => {
@@ -615,7 +670,7 @@ describe('HTTP execution UI', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('HTTP API');
+    await screen.findByText('Редактор pipeline');
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Запустить' })).toBeEnabled(),
     );
@@ -628,5 +683,24 @@ describe('HTTP execution UI', () => {
           String(url).endsWith('/run'),
       ),
     ).toBe(false);
+  });
+  it('keeps the cube filter when choosing the first run from its log action', async () => {
+    sessionStorage.setItem('p-graph:selected-run:pipeline-one:v1', '');
+    vi.stubGlobal('fetch', backend(false, [{ ...activeRun, status: 'Succeeded' }]));
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    await screen.findByText('Редактор pipeline');
+    act(() => useEditorStore.getState().selectNode('python'));
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать запуск для логов' }));
+    expect(
+      screen.getByText('Выберите запуск, чтобы посмотреть его логи.'),
+    ).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Запуск' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Ревизия 4/ }));
+    expect(await screen.findByText('Python output')).toBeInTheDocument();
+    expect(screen.getByText(/Выбрано кубиков: 1/)).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { resolveNodeType } from '../editor/nodePorts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
 import {
   Alert,
   AppBar,
@@ -11,8 +11,10 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   Snackbar,
   Stack,
+  TextField,
   Toolbar,
   Tooltip,
   Typography,
@@ -22,25 +24,34 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
-import ScienceRoundedIcon from '@mui/icons-material/ScienceRounded';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import { GraphCanvas, type NodeFocusRequest } from '../editor/GraphCanvas';
 import { JsonPreviewDialog } from '../editor/JsonPreviewDialog';
 import { NodeInspector, type InspectorMode } from '../editor/NodeInspector';
 import { NodePalette } from '../editor/NodePalette';
 import { serializeDefinition, toBackendJson } from '../editor/serialization';
 import { useEditorStore } from '../editor/store';
-import { localPipelineRepository } from '../repository/LocalPipelineRepository';
+import { LocalPipelineRepository, localPipelineRepository } from '../repository/LocalPipelineRepository';
 import {
   ApiError,
   httpPipelineRepository,
 } from '../repository/HttpPipelineRepository';
 import { controlFlowDraft } from '../mocks/controlFlowDraft';
 
+import TerminalRoundedIcon from '@mui/icons-material/TerminalRounded';
+import { RunLogsPanel } from '../logs/RunLogsPanel';
+import type { Run } from '../runtime/types';
+import { demoRunId } from '../mocks/nodeLogs';
 import { BackendPanel } from '../runtime/BackendPanel';
 import { ResourceBrowser } from '../runtime/ResourceBrowser';
 import { runtimeIssues } from '../runtime/contract';
 import { terminalStatus, type RunStatus } from '../runtime/types';
 import { useRunStatus } from '../runtime/useRunStatus';
+
+const PythonEditor = lazy(() =>
+  import('../editor/PythonEditor').then((module) => ({ default: module.PythonEditor })),
+);
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -55,14 +66,22 @@ export function App() {
   const isMock =
     isControlExample ||
     new URLSearchParams(window.location.search).get('mock') === 'true';
-  const repository = isMock ? localPipelineRepository : httpPipelineRepository;
+  const returnPipelineId = new URLSearchParams(window.location.search).get('returnPipelineId');
+  const returnHref = returnPipelineId ? `?pipelineId=${encodeURIComponent(returnPipelineId)}` : '?';
+  const draftSourceId = isMock && !isControlExample ? returnPipelineId : null;
+  const hasDemoLogs = isMock && !draftSourceId;
+  const repository = useMemo(() => {
+    if (draftSourceId)
+      return new LocalPipelineRepository({ pipelineId: draftSourceId, repository: httpPipelineRepository });
+    return isMock ? localPipelineRepository : httpPipelineRepository;
+  }, [draftSourceId, isMock]);
   const [httpPipelineId, setHttpPipelineId] = useState(
     () => new URLSearchParams(window.location.search).get('pipelineId') ?? '',
   );
   const pipelineId = isControlExample
     ? controlFlowDraft.pipelineId
     : isMock
-      ? 'pipeline-print-file'
+      ? draftSourceId ?? 'pipeline-print-file'
       : httpPipelineId;
   const [pipelinesOpen, setPipelinesOpen] = useState(!isMock && !pipelineId);
   const [pendingPipeline, setPendingPipeline] = useState<string | null>(null);
@@ -73,10 +92,35 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const operationLock = useRef(false);
   const [runId, setRunId] = useState<string | null>(null);
+  const selectedRunRef = useRef<string | null>(null);
   const [cancellationRequests, setCancellationRequests] = useState(
     () => new Set<string>(),
   );
   const pendingNodeCancellations = useRef(new Set<string>());
+  const [knownRuns, setKnownRuns] = useState<Run[]>([]);
+  const [logsOpen, setLogsOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
+  const [filePickerNodeId, setFilePickerNodeId] = useState<string | null>(null);
+  const [filenames, setFilenames] = useState<Record<string, string>>({});
+  const [logNodeIds, setLogNodeIds] = useState<string[]>([]);
+  const demoRun: Run = { runId: demoRunId, revision: 0, status: 'Succeeded' };
+  const selectRun = useCallback(
+    (id: string | null) => {
+      if (selectedRunRef.current !== null && id !== selectedRunRef.current) setLogNodeIds([]);
+      selectedRunRef.current = id;
+      setRunId(id);
+    },
+    [],
+  );
+  const loadLogDefinition = useCallback(
+    (revision: number, signal: AbortSignal) =>
+      httpPipelineRepository.getRevisionDefinition(
+        pipelineId,
+        revision,
+        signal,
+      ),
+    [pipelineId],
+  );
   const { snapshot: liveSnapshot, connection } = useRunStatus(
     httpPipelineRepository,
     isMock ? null : runId,
@@ -109,7 +153,14 @@ export function App() {
     const url = new URL(window.location.href);
     url.searchParams.set('pipelineId', id);
     window.history.replaceState({}, '', url);
-    setRunId(null);
+    selectRun(null);
+    setFocusRequest(null);
+    setInspectorMode('content');
+    setKnownRuns([]);
+    setFilenames({});
+    setFilePickerNodeId(null);
+    setLogsOpen(false);
+    setLogNodeIds([]);
     setHttpPipelineId(id);
     setPendingPipeline(null);
   };
@@ -122,7 +173,6 @@ export function App() {
   const addNode = useEditorStore((state) => state.addNode);
   const updateNodeTitle = useEditorStore((state) => state.updateNodeTitle);
   const updateNodeConfig = useEditorStore((state) => state.updateNodeConfig);
-  const updateNodePorts = useEditorStore((state) => state.updateNodePorts);
   const updateNodeEnvironment = useEditorStore(
     (state) => state.updateNodeEnvironment,
   );
@@ -137,9 +187,10 @@ export function App() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [jsonOpen, setJsonOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [canvasVersion, setCanvasVersion] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [inspectorMode, setInspectorMode] = useState<InspectorMode>('settings');
+  const [inspectorMode, setInspectorMode] = useState<InspectorMode>('content');
   const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(
     null,
   );
@@ -335,18 +386,25 @@ export function App() {
     operationLock.current = true;
     setBusy(true);
     try {
-      const [draft, nextCatalog] = await Promise.all([
+      let [draft, nextCatalog] = await Promise.all([
         repository.resetDraft(pipelineId),
         repository.getNodeCatalog(),
       ]);
+      if (nextCatalog.catalogVersion !== draft.definition.nodeCatalogVersion)
+        nextCatalog = await repository.getNodeCatalog(draft.definition.nodeCatalogVersion);
       hydrate(draft.definition, nextCatalog);
       setBaseRevision(draft.baseRevision);
       setResetOpen(false);
+      setCanvasVersion((version) => version + 1);
       setSaveStatus('idle');
-      setInspectorMode('settings');
+      setInspectorMode('content');
       setFocusRequest(null);
       setToast({
-        message: isMock ? 'Демо-граф восстановлен' : 'Черновик сброшен',
+        message: hasDemoLogs
+          ? 'Демо-граф восстановлен'
+          : draft.baseRevision === null
+            ? 'Открыт граф пайплайна'
+            : `Открыта ревизия ${draft.baseRevision}`,
       });
     } catch (error) {
       setToast({
@@ -359,7 +417,7 @@ export function App() {
       operationLock.current = false;
       setBusy(false);
     }
-  }, [hydrate, pipelineId, repository, isMock]);
+  }, [hydrate, pipelineId, repository, hasDemoLogs]);
 
   const pipelineBrowser = (
     <ResourceBrowser
@@ -401,7 +459,7 @@ export function App() {
             Выбрать или создать pipeline
           </Button>
           <Button component="a" href="?mock=true">
-            Локальный редактор
+            Черновик
           </Button>
           {pipelineBrowser}
           {switchDialog}
@@ -437,7 +495,7 @@ export function App() {
           {switchDialog}
           {!isMock && (
             <Button variant="outlined" component="a" href="?mock=true">
-              Открыть локальный редактор
+              Открыть черновик
             </Button>
           )}
         </Stack>
@@ -486,18 +544,9 @@ export function App() {
             <Typography variant="caption" color="text.secondary">
               {isControlExample
                 ? 'Пример: сигнал control'
-                : 'Редактор pipeline'}
+                : isMock ? 'Черновик' : 'Редактор pipeline'}
             </Typography>
           </Box>
-
-          <Chip
-            icon={<ScienceRoundedIcon />}
-            label={isMock ? 'Mock backend' : 'HTTP API'}
-            size="small"
-            color="secondary"
-            variant="outlined"
-            sx={{ ml: 1 }}
-          />
 
           <Box sx={{ flex: 1 }} />
 
@@ -518,26 +567,29 @@ export function App() {
               </Button>
             </>
           )}
-          {!isMock && (
+          {isMock ? (
             <Button
-              color="inherit"
               component="a"
-              href="?mock=true"
-              target="_blank"
-              rel="noopener"
+              href={returnHref}
+              startIcon={<ArrowBackRoundedIcon />}
+              onClick={(event) => {
+                if (dirty && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                  event.preventDefault();
+                  setReturnOpen(true);
+                }
+              }}
             >
-              Локальный редактор
+              Вернуться в pipeline
             </Button>
-          )}
-          {isMock && !isControlExample && (
+          ) : (
             <Button
               color="inherit"
               component="a"
-              href="?example=control"
+              href={`?mock=true&returnPipelineId=${encodeURIComponent(pipelineId)}`}
               target="_blank"
               rel="noopener"
             >
-              Пример control
+              Черновик
             </Button>
           )}
 
@@ -561,9 +613,9 @@ export function App() {
 
           <Tooltip
             title={
-              isMock
+              hasDemoLogs
                 ? 'Вернуть исходный демонстрационный граф'
-                : 'Сбросить черновик на сервере'
+                : 'Восстановить последнюю опубликованную ревизию'
             }
           >
             <Button
@@ -625,68 +677,161 @@ export function App() {
           nodeTypes={catalog.nodeTypes}
           onAdd={(nodeType) => {
             addNode(nodeType);
-            setInspectorMode('settings');
+            setInspectorMode('content');
           }}
         />
 
-        <Box component="main" className="canvas-wrap">
-          <GraphCanvas
-            statuses={snapshot?.nodes}
-            onCancelNode={snapshot && !terminalStatus(snapshot.status) ? cancelNode : undefined}
-            nodeCancellationDisabled={nodeCancellationDisabled}
-            focusRequest={focusRequest}
-            onInvalidConnection={() =>
-              setToast({ message: 'Эти порты нельзя соединить' })
+        <Box component="main" className="graph-workspace">
+          <Box className="canvas-wrap">
+            <GraphCanvas
+              key={canvasVersion}
+              statuses={snapshot?.nodes}
+              onCancelNode={
+                snapshot && !terminalStatus(snapshot.status) ? cancelNode : undefined
+              }
+              nodeCancellationDisabled={nodeCancellationDisabled}
+              focusRequest={focusRequest}
+              onInvalidConnection={() =>
+                setToast({ message: 'Эти порты нельзя соединить' })
+              }
+              onOpenNode={() => {
+                setInspectorMode('content');
+                setLogsOpen(false);
+              }}
+              filenames={filenames}
+              onChooseFile={isMock ? undefined : setFilePickerNodeId}
+            />
+            {!isMock && (
+              <BackendPanel
+                key={pipelineId}
+                repository={httpPipelineRepository}
+                pipelineId={pipelineId}
+                definition={definition}
+                disabled={busy}
+                onBusyChange={setRuntimeBusy}
+                prepareRun={() => execute('run')}
+                runId={runId}
+                onRun={selectRun}
+                onRunsChange={setKnownRuns}
+                logsOpen={logsOpen}
+                onToggleLogs={() => setLogsOpen((value) => !value)}
+                snapshot={snapshot}
+                connection={connection}
+                onCancelNode={cancelNode}
+                onRunCancellationAccepted={markCancelling}
+                filePickerNodeId={filePickerNodeId}
+                onCloseFilePicker={() => setFilePickerNodeId(null)}
+                onArtifactsChange={setFilenames}
+              />
+            )}
+            {hasDemoLogs && (
+              <Tooltip title="Логи запуска">
+                <IconButton
+                  aria-label="Логи запуска"
+                  aria-expanded={logsOpen}
+                  onClick={() => setLogsOpen((value) => !value)}
+                  sx={{
+                    position: 'absolute',
+                    top: 16,
+                    left: 16,
+                    zIndex: 5,
+                    bgcolor: 'background.paper',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                  }}
+                >
+                  <TerminalRoundedIcon />
+                </IconButton>
+              </Tooltip>
+            )}
+            {issues.length > 0 && (
+              <Chip
+                color="error"
+                label={`Проблемы: ${issues.length}`}
+                onClick={() => setInspectorMode('issues')}
+                sx={{ position: 'absolute', right: 18, top: 18 }}
+              />
+            )}
+          </Box>
+          {selectedNode && inspectorMode === 'content' && !logsOpen && (
+            <Stack
+              component="section"
+              aria-label={selectedNode.title || selectedNodeType?.title}
+              spacing={1}
+              className="node-content"
+              sx={{ p: 2 }}
+            >
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                <Typography variant="subtitle2">{selectedNode.title || selectedNodeType?.title}</Typography>
+                <Button
+                  size="small"
+                  startIcon={<SettingsOutlinedIcon />}
+                  onClick={() => setInspectorMode('settings')}
+                >
+                  Настройки кубика
+                </Button>
+              </Stack>
+              {selectedNode.type === 'builtin.python' && (
+                <Suspense fallback={<Typography>Загрузка редактора…</Typography>}>
+                  <PythonEditor
+                    key={selectedNode.id}
+                    inline
+                    nodeId={selectedNode.id}
+                    runLinesUrl={runLinesUrl}
+                    code={selectedNode.implementation?.code ?? ''}
+                    onChange={(code) => updateNodeCode(selectedNode.id, code)}
+                  />
+                </Suspense>
+              )}
+              {selectedNode.type === 'builtin.text-input' && (
+                <TextField
+                  label="Текст на входе"
+                  multiline
+                  minRows={3}
+                  maxRows={8}
+                  value={String(selectedNode.ui?.textContent ?? '')}
+                  onChange={(event) => useEditorStore.getState().updateNodeText(selectedNode.id, event.target.value)}
+                />
+              )}
+            </Stack>
+          )}
+          <RunLogsPanel
+            key={pipelineId}
+            open={logsOpen}
+            onClose={() => setLogsOpen(false)}
+            repository={repository}
+            pipelineId={pipelineId}
+            definition={definition}
+            runId={hasDemoLogs ? demoRunId : runId}
+            run={
+              hasDemoLogs
+                ? demoRun
+                : (knownRuns.find((run) => run.runId === runId) ?? null)
             }
-            onOpenSettings={() => setInspectorMode('settings')}
+            runs={knownRuns}
+            onRun={selectRun}
+            snapshot={snapshot}
+            mock={hasDemoLogs}
+            nodeIds={logNodeIds}
+            onNodeIds={setLogNodeIds}
+            loadRevisionDefinition={isMock ? undefined : loadLogDefinition}
+            onChooseRunForNode={(nodeId) => {
+              setLogNodeIds([nodeId]);
+              setLogsOpen(true);
+            }}
+            inlineNode={
+              (!isMock || hasDemoLogs) && inspectorMode === 'content' && selectedNode &&
+              ['builtin.python', 'builtin.console-print'].includes(selectedNode.type)
+                ? selectedNode
+                : undefined
+            }
           />
-          {!isMock && (
-            <BackendPanel
-              key={pipelineId}
-              repository={httpPipelineRepository}
-              pipelineId={pipelineId}
-              definition={definition}
-              disabled={busy}
-              onBusyChange={setRuntimeBusy}
-              prepareRun={() => execute('run')}
-              runId={runId}
-              onRun={setRunId}
-              snapshot={snapshot}
-              connection={connection}
-              onCancelNode={cancelNode}
-              onRunCancellationAccepted={markCancelling}
-            />
-          )}
-          {issues.length > 0 && (
-            <Chip
-              color="error"
-              label={`Проблемы: ${issues.length}`}
-              onClick={() => setInspectorMode('issues')}
-              sx={{ position: 'absolute', right: 18, top: 18 }}
-            />
-          )}
         </Box>
 
-        <NodeInspector
-          repository={repository}
-          logsAvailable={isMock || Boolean(runId)}
-          runId={isMock ? undefined : (runId ?? undefined)}
-          runtime={!isMock}
+        {inspectorMode !== 'content' && <NodeInspector
           nodeStatus={selectedNodeStatus}
-          runLinesUrl={runLinesUrl}
-          onTextChange={(text) => {
-            if (selectedNodeId)
-              useEditorStore.getState().updateNodeText(selectedNodeId, text);
-          }}
           onEnvironmentChange={(patch) => {
             if (selectedNodeId) updateNodeEnvironment(selectedNodeId, patch);
-          }}
-          onCodeChange={(code) => {
-            if (selectedNodeId) updateNodeCode(selectedNodeId, code);
-          }}
-          onPortsChange={(direction, ports, renamed) => {
-            if (selectedNodeId)
-              updateNodePorts(selectedNodeId, direction, ports, renamed);
           }}
           mode={inspectorMode}
           node={selectedNode}
@@ -722,8 +867,19 @@ export function App() {
             }
             setInspectorMode('issues');
           }}
-        />
+        />}
       </Box>
+
+      <Dialog open={returnOpen} onClose={() => setReturnOpen(false)}>
+        <DialogTitle>Вернуться в pipeline?</DialogTitle>
+        <DialogContent>В черновике есть несохранённые изменения.</DialogContent>
+        <DialogActions>
+          <Button onClick={() => setReturnOpen(false)}>Остаться</Button>
+          <Button component="a" href={returnHref} color="warning">
+            Выйти без сохранения
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <JsonPreviewDialog
         open={jsonOpen}
@@ -746,8 +902,12 @@ export function App() {
             disabled={busy || runtimeBusy}
             onClick={() => {
               setImportOpen(false);
-              void localPipelineRepository
-                .getDraft('pipeline-print-file')
+              const linked = localPipelineRepository.hasDraft(pipelineId);
+              const local = linked
+                ? new LocalPipelineRepository({ pipelineId, repository: httpPipelineRepository })
+                : localPipelineRepository;
+              void local
+                .getDraft(linked ? pipelineId : 'pipeline-print-file')
                 .then((draft) => {
                   const imported = structuredClone(draft.definition);
                   imported.nodeCatalogVersion = catalog.catalogVersion;
@@ -787,9 +947,11 @@ export function App() {
             : 'Сбросить черновик на сервере?'}
         </DialogTitle>
         <DialogContent>
-          {isMock
-            ? 'Текущие изменения будут удалены из localStorage, после чего откроется исходный демонстрационный pipeline.'
-            : 'Черновик на сервере будет сброшен. Текущие изменения будут потеряны.'}
+          {hasDemoLogs
+            ? 'Откроется исходный демонстрационный граф. Сохранённый черновик будет удалён.'
+            : draftSourceId
+              ? 'Локальные изменения будут удалены. Откроется последняя опубликованная ревизия или текущий граф, если публикаций ещё не было.'
+              : 'Откроется последняя опубликованная ревизия. Текущие изменения черновика будут удалены.'}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setResetOpen(false)}>Отмена</Button>

@@ -17,6 +17,7 @@ export interface Viewport extends Position {
 
 export interface NodeUi extends Record<string, unknown> {
   position?: Position;
+  connectionPorts?: { inputs?: string[]; outputs?: string[] };
 }
 
 export interface GraphUi extends Record<string, unknown> {

@@ -1,0 +1,190 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PipelineDefinition, NodeLogs } from '../domain/pipeline';
+import type { PipelineRepository } from '../repository/PipelineRepository';
+import { RunLogsPanel } from './RunLogsPanel';
+import { exportLogs } from './runLogs';
+
+const graph: PipelineDefinition = {
+  schemaVersion: '0.2',
+  nodeCatalogVersion: '0.1',
+  inputs: {},
+  nodes: [
+    {
+      id: 'a',
+      title: 'Alpha',
+      type: 'builtin.python',
+      typeVersion: 1,
+      config: {},
+    },
+    {
+      id: 'b',
+      title: 'Beta',
+      type: 'builtin.console-print',
+      typeVersion: 1,
+      config: {},
+    },
+  ],
+  edges: [],
+};
+const run = { runId: 'one', revision: 3, status: 'Succeeded' as const };
+const result = (nodeId: string): NodeLogs => ({
+  runId: 'one',
+  nodeId,
+  attempt: 1,
+  text: nodeId === 'a' ? 'alpha [x] <script>hello</script>' : 'second block',
+  entries: [],
+});
+function props() {
+  const fetch = vi.fn(async (_run: string, nodeId: string) => result(nodeId));
+  return {
+    open: true,
+    onClose: vi.fn(),
+    repository: { getNodeLogs: fetch } as unknown as PipelineRepository,
+    pipelineId: 'pipeline',
+    definition: graph,
+    runId: 'one',
+    run,
+    runs: [run],
+    onRun: vi.fn(),
+    snapshot: null,
+    mock: true,
+    nodeIds: [] as string[],
+    onNodeIds: vi.fn(),
+  };
+}
+
+describe('shared run journal', () => {
+  afterEach(() => localStorage.clear());
+  it('shows all blocks, searches literal text safely and downloads selected logs', async () => {
+    const options = props();
+    const anchor = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+    const createUrl = vi.fn(() => 'blob:logs');
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: createUrl,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const { rerender, unmount } = render(<RunLogsPanel {...options} />);
+    expect(
+      await screen.findByRole('log', { name: 'Вывод Alpha' }),
+    ).toHaveTextContent('alpha [x]');
+    expect(
+      await screen.findByRole('log', { name: 'Вывод Beta' }),
+    ).toHaveTextContent('second block');
+    expect(document.querySelector('script')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Поиск в логах'), {
+      target: { value: '[x]' },
+    });
+    expect(
+      screen.queryByRole('log', { name: 'Вывод Beta' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('log', { name: 'Вывод Alpha' }).querySelector('mark'),
+    ).toHaveTextContent('[x]');
+    fireEvent.change(screen.getByLabelText('Поиск в логах'), {
+      target: { value: '' },
+    });
+    rerender(<RunLogsPanel {...options} nodeIds={['b']} />);
+    expect(
+      screen.queryByRole('log', { name: 'Вывод Alpha' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Скачать логи' }));
+    expect(anchor).toHaveBeenCalled();
+    expect(createUrl).toHaveBeenCalled();
+    const text = exportLogs(run, [{ id: 'b', title: 'Beta' }], {
+      b: { loading: false, available: true, text: 'second block' },
+    });
+    expect(text).toContain('Ревизия: 3');
+    expect(text).toContain('Beta [b]');
+    expect(text).not.toContain('Alpha');
+    expect(options.repository.getNodeLogs).toHaveBeenCalledTimes(2);
+    unmount();
+    anchor.mockRestore();
+  });
+  it('uses the historical revision and never substitutes the edited graph for it', async () => {
+    const options = props();
+    const historical = structuredClone(graph);
+    historical.nodes = [
+      { ...historical.nodes[0]!, id: 'old-node', title: 'Historical cube' },
+    ];
+    const loadRevisionDefinition = vi.fn(async () => historical);
+    render(
+      <RunLogsPanel
+        {...options}
+        mock={false}
+        loadRevisionDefinition={loadRevisionDefinition}
+      />,
+    );
+    expect(
+      await screen.findByRole('log', { name: 'Вывод Historical cube' }),
+    ).toBeInTheDocument();
+    expect(loadRevisionDefinition).toHaveBeenCalledWith(
+      3,
+      expect.any(AbortSignal),
+    );
+    expect(options.repository.getNodeLogs).toHaveBeenCalledWith(
+      'one',
+      'old-node',
+      expect.any(AbortSignal),
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Логи кубика Alpha' }),
+    ).not.toBeInTheDocument();
+  });
+  it('keeps errors local to their block and provides resizing, maximize and close actions', async () => {
+    const options = props();
+    options.repository.getNodeLogs = vi.fn(async (_run, id) => {
+      if (id === 'b') throw Error('failed beta');
+      return result(id);
+    });
+    render(<RunLogsPanel {...options} />);
+    expect(
+      await screen.findByRole('log', { name: 'Вывод Alpha' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/failed beta/)).toBeInTheDocument();
+    const separator = screen.getByRole('separator', {
+      name: 'Высота панели логов',
+    });
+    const height = Number(separator.getAttribute('aria-valuenow'));
+    fireEvent.keyDown(separator, { key: 'ArrowUp' });
+    expect(separator).toHaveAttribute('aria-valuenow', String(height + 24));
+    fireEvent.pointerDown(separator, { clientY: 400 });
+    fireEvent.pointerMove(window, { clientY: 330 });
+    expect(separator).toHaveAttribute('aria-valuenow', String(height + 94));
+    fireEvent.pointerUp(window);
+    fireEvent.pointerMove(window, { clientY: 300 });
+    expect(separator).toHaveAttribute('aria-valuenow', String(height + 94));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Развернуть панель логов' }),
+    );
+    expect(
+      screen.queryByRole('separator', { name: 'Высота панели логов' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Восстановить размер панели логов' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть логи' }));
+    expect(options.onClose).toHaveBeenCalledOnce();
+  });
+  it('does not request logs without a selected run', async () => {
+    const options = props();
+    render(<RunLogsPanel {...options} runId={null} run={null} />);
+    expect(
+      screen.getByText('Выберите запуск, чтобы посмотреть его логи.'),
+    ).toBeInTheDocument();
+    await act(async () => {});
+    expect(options.repository.getNodeLogs).not.toHaveBeenCalled();
+  });
+});

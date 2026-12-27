@@ -341,7 +341,35 @@ describe('custom nodes and connections', () => {
       'answer',
     );
     expect(type.outputs[0]?.name).toBe('result');
-    expect(restored.inputs).toEqual(type.inputs);
+    expect(restored.inputs).toEqual([]);
+  });
+
+  it('creates shared connection names and inferred ports, then prunes unused automatic ports', () => {
+    const store = useEditorStore.getState();
+    const python = mockNodeCatalog.nodeTypes.find((type) => type.type === 'builtin.python')!;
+    const end = mockNodeCatalog.nodeTypes.find((type) => type.type === 'builtin.return')!;
+    store.addNode(python);
+    const nodeId = useEditorStore.getState().selectedNodeId!;
+    store.addNode(end);
+    const endId = useEditorStore.getState().selectedNodeId!;
+    store.connect('input-file', 'file', nodeId, '+');
+    store.connect(nodeId, '+', endId, '+');
+    const incoming = currentDefinition().edges.find((edge) => edge.target.nodeId === nodeId)!;
+    const outgoing = currentDefinition().edges.find((edge) => edge.target.nodeId === endId)!;
+    expect(incoming.source.port).toBe('file');
+    expect(incoming.target.port).toBe('file');
+    expect(currentDefinition().nodes.find((node) => node.id === nodeId)?.inputs)
+      .toMatchObject([{ name: 'file', dataType: 'artifact.file' }]);
+    expect(outgoing.source.port).toBe(outgoing.target.port);
+    expect(store.renameEdge(outgoing.id, 'answer')).toBe(true);
+    const renamed = currentDefinition().edges.find((edge) => edge.id === outgoing.id)!;
+    expect([renamed.source.port, renamed.target.port]).toEqual(['answer', 'answer']);
+    expect(currentDefinition().nodes.find((node) => node.id === endId)?.outputs)
+      .toMatchObject([{ name: 'answer', sourcePort: 'answer', dataType: 'text' }]);
+    store.removeEdge(outgoing.id);
+    expect(currentDefinition().nodes.find((node) => node.id === nodeId)?.outputs).toEqual([]);
+    expect(currentDefinition().nodes.find((node) => node.id === endId)?.inputs).toEqual([]);
+    expect(currentDefinition().nodes.find((node) => node.id === endId)?.outputs).toEqual([]);
   });
 
   it('validates code, duplicate port names and return outgoing edges', () => {

@@ -204,6 +204,21 @@ docker run --rm --name pgraph-ui -p 18080:8080 pgraph-ui:local
 Локальный режим `?mock=true` не обращается к API Server. Для разработки
 редактора достаточно запустить только ui. Без параметра используется HTTP API.
 
+Для работы с локальным бэкендом Colima откройте API через port-forward:
+
+~~~bash
+kubectl --context colima -n pgraph port-forward --address 127.0.0.1 service/apiserver-service 8081:8080
+~~~
+
+Запустите Vite в каталоге `ui` с прокси для HTTP и WebSocket:
+
+~~~bash
+PGRAPH_DEV_API_ORIGIN=http://127.0.0.1:8081 VITE_API_BASE_URL=/api/v1 npm run dev -- --host 127.0.0.1
+~~~
+
+Откройте http://localhost:5173/. Через прокси запросы к API идут с того же
+адреса, что и страница редактора.
+
 Инструкция по существующей backend-инфраструктуре и minikube находится в
 корневом README.md. После появления HTTP API локальный и Docker-запуск frontend
 сохраняются. LocalPipelineRepository и HttpPipelineRepository доступны параллельно.

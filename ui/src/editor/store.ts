@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { resolveNodeType } from './nodePorts';
-import { canConnect } from './connections';
+import { prepareConnection, removeUnusedConnectionPorts, renameConnection } from './connections';
 import type {
   NodeCatalog,
   NodeTypeDefinition,
@@ -51,6 +51,7 @@ interface EditorStore {
     targetPort: string,
   ) => void;
   removeEdge: (edgeId: string) => void;
+  renameEdge: (edgeId: string, name: string) => boolean;
   updateViewport: (viewport: Viewport) => void;
   setIssues: (issues: ValidationIssue[]) => void;
   markSaved: () => void;
@@ -60,12 +61,26 @@ function randomId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
-function initialConfig(nodeType: NodeTypeDefinition): Record<string, unknown> {
-  return Object.fromEntries(
+function initialConfig(
+  nodeType: NodeTypeDefinition,
+  { nodes }: PipelineDefinition,
+  runtime?: boolean,
+): Record<string, unknown> {
+  const config = Object.fromEntries(
     Object.entries(nodeType.configSchema.properties)
       .filter(([, property]) => property.default !== undefined)
       .map(([name, property]) => [name, property.default]),
   );
+  if (runtime && nodeType.type === 'builtin.file-input') {
+    const baseName = typeof config.inputName === 'string' ? config.inputName : 'sourceFile';
+    const used = new Set(nodes
+      .filter((node) => node.type === nodeType.type)
+      .map((node) => node.config.inputName));
+    let name = baseName;
+    for (let suffix = 2; used.has(name); suffix++) name = `${baseName}_${suffix}`;
+    config.inputName = name;
+  }
+  return config;
 }
 
 export const useEditorStore = create<EditorStore>((set) => ({
@@ -103,15 +118,18 @@ export const useEditorStore = create<EditorStore>((set) => ({
               type: nodeType.type,
               typeVersion: nodeType.version,
               title: nodeType.title,
-              config: initialConfig(nodeType),
+              config: initialConfig(nodeType, state.definition, state.catalog?.runtime),
               ...(nodeType.editablePorts
                 ? {
-                    inputs: structuredClone(nodeType.inputs),
-                    outputs: structuredClone(nodeType.outputs),
+                    inputs: [],
+                    outputs: [],
                   }
                 : {}),
               ...(nodeType.implementation
-                ? { implementation: structuredClone(nodeType.implementation) }
+                ? { implementation: {
+                    ...structuredClone(nodeType.implementation),
+                    code: 'print("Привет из Python")\n',
+                  } }
                 : {}),
               ui: {
                 position: position ?? {
@@ -134,14 +152,14 @@ export const useEditorStore = create<EditorStore>((set) => ({
       if (!state.definition) return state;
 
       return {
-        definition: {
+        definition: removeUnusedConnectionPorts({
           ...state.definition,
           nodes: state.definition.nodes.filter((node) => node.id !== nodeId),
           edges: state.definition.edges.filter(
             (edge) =>
               edge.source.nodeId !== nodeId && edge.target.nodeId !== nodeId,
           ),
-        },
+        }),
         selectedNodeId:
           state.selectedNodeId === nodeId ? null : state.selectedNodeId,
         selectedEdgeId: state.definition.edges.some(
@@ -348,30 +366,21 @@ export const useEditorStore = create<EditorStore>((set) => ({
 
   connect: (sourceNodeId, sourcePort, targetNodeId, targetPort) =>
     set((state) => {
-      if (!state.definition) return state;
-
-      if (
-        !state.catalog ||
-        !canConnect(
-          state.definition,
-          state.catalog,
-          sourceNodeId,
-          sourcePort,
-          targetNodeId,
-          targetPort,
-        )
-      )
-        return state;
+      if (!state.definition || !state.catalog) return state;
+      const connection = prepareConnection(
+        state.definition, state.catalog, sourceNodeId, sourcePort, targetNodeId, targetPort,
+      );
+      if (!connection) return state;
 
       return {
         definition: {
-          ...state.definition,
+          ...connection.definition,
           edges: [
-            ...state.definition.edges,
+            ...connection.definition.edges,
             {
               id: randomId('edge'),
-              source: { nodeId: sourceNodeId, port: sourcePort },
-              target: { nodeId: targetNodeId, port: targetPort },
+              source: { nodeId: sourceNodeId, port: connection.sourcePort },
+              target: { nodeId: targetNodeId, port: connection.targetPort },
             },
           ],
         },
@@ -384,16 +393,26 @@ export const useEditorStore = create<EditorStore>((set) => ({
     set((state) => {
       if (!state.definition) return state;
       return {
-        definition: {
+        definition: removeUnusedConnectionPorts({
           ...state.definition,
           edges: state.definition.edges.filter((edge) => edge.id !== edgeId),
-        },
+        }),
         selectedEdgeId:
           state.selectedEdgeId === edgeId ? null : state.selectedEdgeId,
         dirty: true,
         issues: [],
       };
     }),
+
+  renameEdge: (edgeId, name) => {
+    const { definition, catalog } = useEditorStore.getState();
+    const edge = definition?.edges.find((item) => item.id === edgeId);
+    if (!definition || !catalog || !edge) return false;
+    const next = renameConnection(definition, catalog, edge, name);
+    if (!next) return false;
+    set({ definition: next, dirty: true, issues: [] });
+    return true;
+  },
 
   updateViewport: (viewport) =>
     set((state) => {

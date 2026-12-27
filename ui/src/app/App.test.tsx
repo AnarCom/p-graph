@@ -30,12 +30,12 @@ describe('App', () => {
       </ThemeProvider>,
     );
 
-    expect(await screen.findByText('Mock backend')).toBeInTheDocument();
+    expect(await screen.findByText('Черновик')).toBeInTheDocument();
     expect(screen.getAllByText('Загруженный файл').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
-    expect(
-      screen.getByRole('link', { name: 'Пример control' }),
-    ).toHaveAttribute('href', '?example=control');
+    expect(screen.queryByRole('link', { name: 'Пример control' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Вернуться в pipeline' })).toHaveAttribute('href', '?');
+
   });
 
   it('keeps HTTP API as the default mode after integration with main', async () => {
@@ -69,14 +69,14 @@ describe('App', () => {
           <App />
         </ThemeProvider>,
       );
-      await screen.findByText('HTTP API');
+      await screen.findByText('Редактор pipeline');
       expect(fetchMock).toHaveBeenCalledWith(
         'http://apiserver.local/api/v1/pipelines/20000000-0000-4000-8000-000000000000/draft',
         expect.anything(),
       );
       expect(
-        screen.getByRole('link', { name: 'Локальный редактор' }),
-      ).toHaveAttribute('href', '?mock=true');
+        screen.getByRole('link', { name: 'Черновик' }),
+      ).toHaveAttribute('href', '?mock=true&returnPipelineId=20000000-0000-4000-8000-000000000000');
       act(() =>
         useEditorStore.getState().updateNodeTitle('python-read', 'HTTP edit'),
       );
@@ -142,7 +142,7 @@ describe('App', () => {
       </ThemeProvider>,
     );
 
-    await screen.findByText('Mock backend');
+    await screen.findByText('Черновик');
     act(() => {
       useEditorStore.getState().removeEdge('edge-input-read');
     });
@@ -170,7 +170,7 @@ describe('App', () => {
       </ThemeProvider>,
     );
 
-    await screen.findByText('Mock backend');
+    await screen.findByText('Черновик');
     act(() => {
       useEditorStore.getState().removeEdge('edge-input-read');
     });
@@ -195,8 +195,11 @@ describe('App', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('Mock backend');
+    await screen.findByText('Черновик');
     act(() => useEditorStore.getState().selectNode('python-read'));
+    expect(await screen.findByRole('textbox', { name: 'Python-код' })).toBeVisible();
+    expect(screen.queryByRole('combobox', { name: 'Версия Python' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки кубика' }));
     fireEvent.mouseDown(
       screen.getByRole('combobox', { name: 'Версия Python' }),
     );
@@ -207,10 +210,9 @@ describe('App', () => {
     expect(screen.getByLabelText('Зависимости Python')).toHaveValue(
       'requests==2.32.5\n\nnumpy==2.2.0\n',
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: /Редактировать выходы/ }),
-    );
-    fireEvent.change(screen.getByLabelText('Имя порта 1'), {
+    fireEvent.click(screen.getByRole('tab', { name: 'Кубик' }));
+    act(() => useEditorStore.getState().selectEdge('edge-read-print'));
+    fireEvent.change(screen.getByLabelText('Имя связи'), {
       target: { value: 'content' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
@@ -221,9 +223,7 @@ describe('App', () => {
         .port,
     ).toBe('content');
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Редактировать Python-код' }),
-    );
+    act(() => useEditorStore.getState().selectNode('python-read'));
     const content = await screen.findByRole('textbox', { name: 'Python-код' });
     const editor = EditorView.findFromDOM(content)!;
     const code = 'from pathlib import Path\n\nPath("/outputs/content").write_text("updated")\n';
@@ -232,7 +232,6 @@ describe('App', () => {
         changes: { from: 0, to: editor.state.doc.length, insert: code },
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Готово' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Сохранить' }));
     await screen.findByText('Черновик сохранён в localStorage');
     const draft = await new LocalPipelineRepository().getDraft(
@@ -250,17 +249,16 @@ describe('App', () => {
     expect(restored.outputs?.[0]?.name).toBe('content');
   });
 
-  it('shows selected cube logs and the empty state for a new cube', async () => {
+  it('shows the selected cube logs below its code and hides empty logs', async () => {
     render(
       <ThemeProvider theme={appTheme}>
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('Mock backend');
+    await screen.findByText('Черновик');
     act(() => useEditorStore.getState().selectNode('python-read'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Логи' }));
     expect(
-      await screen.findByText('Прочитано символов: 18'),
+      await screen.findByText(/Прочитано символов: 18/),
     ).toBeInTheDocument();
     act(() => {
       const type = useEditorStore
@@ -268,11 +266,9 @@ describe('App', () => {
         .catalog!.nodeTypes.find((type) => type.type === 'builtin.python')!;
       useEditorStore.getState().addNode(type);
     });
-    expect(
-      await screen.findByText('Для этого кубика логов пока нет.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText('Прочитано символов: 18'),
-    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('log', { name: 'Логи кубика' })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Логов пока нет/)).not.toBeInTheDocument();
   });
 });

@@ -41,11 +41,13 @@ function PythonCodeField({
   onChange,
   nodeId,
   runLinesUrl,
+  compact = false,
 }: {
   code: string;
   onChange: (code: string) => void;
   nodeId: string;
   runLinesUrl?: string;
+  compact?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
@@ -68,7 +70,7 @@ function PythonCodeField({
         keymap.of([indentWithTab]),
         EditorView.contentAttributes.of({ 'aria-label': 'Python-код' }),
         EditorView.theme({
-          '&': { height: '400px' },
+          '&': { height: compact ? 'clamp(110px, 19vh, 240px)' : '400px' },
           '.cm-scroller': {
             overflow: 'auto',
             fontFamily: 'monospace',
@@ -122,21 +124,23 @@ export function PythonEditor({
   onChange,
   nodeId,
   runLinesUrl,
+  inline = false,
 }: {
   code: string;
   onChange: (code: string) => void;
   nodeId: string;
   runLinesUrl?: string;
+  inline?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="contained" onClick={() => setOpen(true)}>
-        Редактировать Python-код
+      {inline && !open && (
+        <PythonCodeField compact code={code} onChange={onChange} nodeId={nodeId} runLinesUrl={runLinesUrl} />
+      )}
+      <Button size="small" variant={inline ? 'text' : 'contained'} onClick={() => setOpen(true)}>
+        {inline ? 'Развернуть редактор' : 'Редактировать Python-код'}
       </Button>
-      <Typography variant="caption" color="text.secondary">
-        Python · {code.split('\n').length} строк
-      </Typography>
       <Dialog
         open={open}
         onClose={() => setOpen(false)}

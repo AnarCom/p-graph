@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Divider,
   Grow,
   IconButton,
@@ -20,22 +19,31 @@ import type { PipelineDefinition } from '../domain/pipeline';
 import type { HttpPipelineRepository } from '../repository/HttpPipelineRepository';
 import type { Artifact, Run, RunOutput, RunSnapshot, RunStatus } from './types';
 import {
-  statusColor as statusColorByState,
   statusLabel,
   terminalStatus,
 } from './types';
 import { useRunStatus } from './useRunStatus';
+import { StatusChip, StatusIcon, formatRunDate } from './RunStatusLabel';
 import { ResourceBrowser } from './ResourceBrowser';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded';
+import TerminalRoundedIcon from '@mui/icons-material/TerminalRounded';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 
-const inputKey = (id: string) => `p-graph:run-inputs:${id}:v1`;
+const inputKey = (id: string) => `p-graph:run-inputs:${id}:v2`;
+const legacyInputKey = (id: string) => `p-graph:run-inputs:${id}:v1`;
+const isFileNode = (node: PipelineDefinition['nodes'][number]) => node.type === 'builtin.file-input';
+const inputName = (node: PipelineDefinition['nodes'][number]) => String(node.config.inputName ?? '');
+const assignmentsByNode = (definition: PipelineDefinition, assignments: Record<string, string>) =>
+  Object.fromEntries(definition.nodes.filter(isFileNode).flatMap((node) => {
+    const id = assignments[inputName(node)];
+    return id ? [[node.id, id]] : [];
+  }));
 const runSelectionKey = (id: string) => `p-graph:selected-run:${id}:v1`;
 
 function readRunSelection(pipelineId: string) {
@@ -61,20 +69,20 @@ function mergeRunStatus(
 
 function hasSavedAssignments(id: string): boolean {
   try {
-    return localStorage.getItem(inputKey(id)) !== null;
+    return localStorage.getItem(inputKey(id)) !== null || localStorage.getItem(legacyInputKey(id)) !== null;
   } catch {
     return false;
   }
 }
-function readAssignments(id: string): Record<string, string> {
+function readAssignments(id: string, definition: PipelineDefinition): Record<string, string> {
   try {
-    const value: unknown = JSON.parse(
-      localStorage.getItem(inputKey(id)) ?? '{}',
-    );
+    const saved = localStorage.getItem(inputKey(id));
+    const value: unknown = JSON.parse(saved ?? localStorage.getItem(legacyInputKey(id)) ?? '{}');
     if (!value || Array.isArray(value) || typeof value !== 'object') return {};
-    return Object.fromEntries(
-      Object.entries(value).filter(([, id]) => typeof id === 'string'),
+    const assignments = Object.fromEntries(
+      Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
     );
+    return saved !== null ? assignments : assignmentsByNode(definition, assignments);
   } catch {
     return {};
   }
@@ -93,6 +101,12 @@ export function BackendPanel({
   onBusyChange,
   onCancelNode,
   onRunCancellationAccepted,
+  onRunsChange,
+  logsOpen,
+  onToggleLogs,
+  filePickerNodeId,
+  onCloseFilePicker,
+  onArtifactsChange,
 }: {
   repository: HttpPipelineRepository;
   pipelineId: string;
@@ -106,16 +120,26 @@ export function BackendPanel({
   onBusyChange: (busy: boolean) => void;
   onCancelNode: (nodeId: string) => Promise<void>;
   onRunCancellationAccepted: (runId: string) => void;
+  onRunsChange: (runs: Run[]) => void;
+  logsOpen: boolean;
+  onToggleLogs: () => void;
+  filePickerNodeId: string | null;
+  onCloseFilePicker: () => void;
+  onArtifactsChange: (files: Record<string, string>) => void;
 }) {
   const [panel, setPanel] = useState<'inputs' | 'runs' | null>(null);
   const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    if (logsOpen) setPanel(null);
+  }, [logsOpen]);
   const [assignments, setAssignments] = useState(() =>
-    readAssignments(pipelineId),
+    readAssignments(pipelineId, definition),
   );
   const [metadata, setMetadata] = useState<Record<string, Artifact | null>>({});
   const [picker, setPicker] = useState<string | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
   const [runs, setRuns] = useState<Run[] | null>(null);
+  useEffect(() => onRunsChange(runs ?? []), [runs, onRunsChange]);
   const [revisions, setRevisions] = useState<number[]>([]);
   const [outputs, setOutputs] = useState<RunOutput[]>([]);
   const [error, setError] = useState('');
@@ -124,6 +148,8 @@ export function BackendPanel({
   const lock = useRef(false);
   const [refresh, setRefresh] = useState(0);
   const alive = useRef(true);
+  const currentDefinition = useRef(definition);
+  currentDefinition.current = definition;
   const selectionRestored = useRef(runId !== null);
   const selectRun = useCallback(
     (id: string | null) => {
@@ -206,11 +232,11 @@ export function BackendPanel({
     if (!revisions.length || hasSavedAssignments(pipelineId)) return;
     let active = true;
     repository
-      .getRevision(pipelineId, Math.max(...revisions))
-      .then((revision) => {
+      .getRevisionInputs(pipelineId, Math.max(...revisions))
+      .then((inputs) => {
         if (active && !hasSavedAssignments(pipelineId))
           setAssignments((current) =>
-            Object.keys(current).length ? current : revision.inputs,
+            Object.keys(current).length ? current : assignmentsByNode(currentDefinition.current, inputs),
           );
       })
       .catch(() => {
@@ -244,54 +270,54 @@ export function BackendPanel({
     }) ?? null);
   }, [runId, snapshotStatus, backgroundRunId, backgroundStatus]);
   const stopping = activeRun?.status === 'Cancelling';
+  const outputsReady = Boolean(selectedStatus && terminalStatus(selectedStatus));
+  const outputCache = useRef(new Map<string, {
+    refresh: number;
+    outputs: RunOutput[];
+  }>());
+  const [loadingOutputs, setLoadingOutputs] = useState(false);
   useEffect(() => {
-    if (!runId) {
-      setOutputs([]);
-      setOutputError('');
-      return;
-    }
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let finalRetries = 0;
     setOutputs([]);
     setOutputError('');
-    const load = async () => {
-      let pending = true;
-      try {
-        const result = await repository.getOutputs(runId);
-        if (!active) return;
-        setOutputs(result.outputs);
-        setOutputError('');
-        pending = result.outputs.some((output) => output.status === 'NotReady');
-      } catch (err) {
-        if (active)
-          setOutputError(
-            err instanceof Error
-              ? err.message
-              : 'Не удалось получить результаты',
-          );
-      }
-      if (
-        active &&
-        (!selectedStatus ||
-          !terminalStatus(selectedStatus) ||
-          (pending && finalRetries++ < 20))
-      )
-        timer = setTimeout(() => void load(), 3000);
-    };
-    void load();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [repository, runId, refresh, selectedStatus]);
-  const fileNodes = definition.nodes.filter(
-    (node) => node.type === 'builtin.file-input',
-  );
+    setLoadingOutputs(false);
+    if (!runId || !outputsReady || panel !== 'runs') return;
+    const cached = outputCache.current.get(runId);
+    if (cached?.refresh === refresh) {
+      setOutputs(cached.outputs);
+      return;
+    }
+    const controller = new AbortController();
+    setLoadingOutputs(true);
+    repository.getOutputs(runId, controller.signal)
+      .then(({ outputs }) => {
+        if (controller.signal.aborted) return;
+        outputCache.current.set(runId, { refresh, outputs });
+        setOutputs(outputs);
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted)
+          setOutputError(err instanceof Error ? err.message : 'Не удалось получить результаты');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingOutputs(false);
+      });
+    return () => controller.abort();
+  }, [repository, runId, refresh, outputsReady, panel]);
+  const fileNodes = definition.nodes.filter(isFileNode);
+  const pickerNode = fileNodes.find((node) => node.id === (filePickerNodeId ?? picker));
+  useEffect(() => {
+    const filenames = Object.fromEntries(
+      Object.entries(assignments).flatMap(([name, id]) => {
+        const file = metadata[id];
+        return file ? [[name, file.filename]] : [];
+      }),
+    );
+    onArtifactsChange(filenames);
+  }, [assignments, metadata, onArtifactsChange]);
   const missing = fileNodes.some(
     (node) =>
-      !assignments[String(node.config.inputName)] ||
-      metadata[assignments[String(node.config.inputName)]!] === null,
+      !assignments[node.id] ||
+      metadata[assignments[node.id]!] === null,
   );
   const startUnavailable = runs === null || missing;
   const perform = async (action: () => Promise<void>) => {
@@ -313,11 +339,12 @@ export function BackendPanel({
       }
     }
   };
-  const assign = (artifact?: Artifact) => {
-    if (picker === null) return;
+  const assign = (nodeId: string, artifact?: Artifact) => {
     const next = { ...assignments };
-    if (artifact) next[picker] = artifact.artifactId;
-    else delete next[picker];
+    if (artifact) {
+      next[nodeId] = artifact.artifactId;
+      setMetadata((previous) => ({ ...previous, [artifact.artifactId]: artifact }));
+    } else delete next[nodeId];
     setAssignments(next);
     try {
       localStorage.setItem(inputKey(pipelineId), JSON.stringify(next));
@@ -327,10 +354,8 @@ export function BackendPanel({
       );
     }
     setPicker(null);
+    onCloseFilePicker();
   };
-  const selectedStatusColor = selectedStatus
-    ? statusColorByState[selectedStatus]
-    : 'default';
   const panelTitle =
     panel === 'inputs' ? 'Файлы для запуска' : 'Запуски и результаты';
   const runButtonLabel = stopping
@@ -344,10 +369,7 @@ export function BackendPanel({
         const revision = await prepareRun();
         if (revision === null || !alive.current) return;
         const inputs = Object.fromEntries(
-          fileNodes.map((node) => {
-            const name = String(node.config.inputName);
-            return [name, assignments[name]!];
-          }),
+          fileNodes.map((node) => [inputName(node), assignments[node.id]!]),
         );
         const run = await repository.run(pipelineId, revision, inputs);
         if (!alive.current) return;
@@ -485,16 +507,26 @@ export function BackendPanel({
             <HistoryRoundedIcon fontSize="small" />
           </IconButton>
         </Tooltip>
+        <Tooltip title="Логи запуска">
+          <IconButton
+            size="small"
+            aria-label="Логи запуска"
+            aria-expanded={logsOpen}
+            disabled={disabled || busy}
+            color={logsOpen ? 'primary' : 'default'}
+            onClick={() => {
+              setPanel(null);
+              onToggleLogs();
+            }}
+            sx={{ width: 36, height: 36 }}
+          >
+            <TerminalRoundedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
         {runId && (
           <Tooltip title={connection || 'Открыть выбранный запуск'}>
-            <Chip
-              size="small"
-              color={selectedStatusColor}
-              label={
-                selectedStatus
-                  ? statusLabel[selectedStatus]
-                  : 'Статус неизвестен'
-              }
+            <StatusChip
+              status={selectedStatus}
               onClick={() => togglePanel('runs')}
               sx={{ maxWidth: 140, minWidth: 0, mr: 0.5 }}
             />
@@ -583,8 +615,8 @@ export function BackendPanel({
                   </Typography>
                 )}
                 {fileNodes.map((node) => {
-                  const name = String(node.config.inputName ?? '');
-                  const id = assignments[name];
+                  const name = inputName(node);
+                  const id = assignments[node.id];
                   const file = id ? metadata[id] : undefined;
                   return (
                     <Paper variant="outlined" key={node.id} sx={{ p: 1.5 }}>
@@ -610,7 +642,7 @@ export function BackendPanel({
                         <Button
                           size="small"
                           disabled={disabled || busy || !name}
-                          onClick={() => setPicker(name)}
+                          onClick={() => setPicker(node.id)}
                         >
                           {id ? 'Заменить файл' : 'Выбрать файл'}
                         </Button>
@@ -620,21 +652,7 @@ export function BackendPanel({
                               size="small"
                               aria-label={`Убрать файл ${node.title ?? name}`}
                               disabled={disabled || busy}
-                              onClick={() => {
-                                const next = { ...assignments };
-                                delete next[name];
-                                setAssignments(next);
-                                try {
-                                  localStorage.setItem(
-                                    inputKey(pipelineId),
-                                    JSON.stringify(next),
-                                  );
-                                } catch {
-                                  setError(
-                                    'Не удалось сохранить назначения файлов',
-                                  );
-                                }
-                              }}
+                              onClick={() => assign(node.id)}
                             >
                               <CloseRoundedIcon fontSize="small" />
                             </IconButton>
@@ -675,9 +693,10 @@ export function BackendPanel({
                       key={run.runId}
                       sx={{ whiteSpace: 'normal' }}
                     >
+                      <StatusIcon status={run.status} sx={{ mr: 1 }} />
                       Ревизия {run.revision} · {statusLabel[run.status]}
                       {run.createdAt
-                        ? ` · ${new Date(run.createdAt).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
+                        ? ` · ${formatRunDate(run.createdAt)}`
                         : ''}
                     </MenuItem>
                   ))}
@@ -694,15 +713,7 @@ export function BackendPanel({
                       direction="row"
                       sx={{ alignItems: 'center', gap: 1 }}
                     >
-                      <Chip
-                        size="small"
-                        color={selectedStatusColor}
-                        label={
-                          selectedStatus
-                            ? statusLabel[selectedStatus]
-                            : 'Статус неизвестен'
-                        }
-                      />
+                      <StatusChip status={selectedStatus} />
                       {currentRun && (
                         <Typography variant="caption" color="text.secondary">
                           Ревизия {currentRun.revision}
@@ -737,11 +748,7 @@ export function BackendPanel({
                           <Tooltip
                             title={`Попытка ${node.attempt}${node.exitCode === undefined ? '' : ` · код ${node.exitCode}`}`}
                           >
-                            <Chip
-                              size="small"
-                              color={statusColorByState[status]}
-                              label={statusLabel[status]}
-                            />
+                            <StatusChip status={status} />
                           </Tooltip>
                           {showCancel && (
                             <Tooltip title="Отменить задачу">
@@ -771,8 +778,12 @@ export function BackendPanel({
                       <Alert severity="warning">{outputError}</Alert>
                     )}
                     {!outputs.length && !outputError && (
-                      <Typography variant="body2" color="text.secondary">
-                        Результаты пока отсутствуют.
+                      <Typography variant="body2" color="text.secondary" role="status">
+                        {!outputsReady
+                          ? 'Результаты появятся после завершения запуска'
+                          : loadingOutputs
+                            ? 'Загрузка результатов…'
+                            : 'Результатов нет'}
                       </Typography>
                     )}
                     {outputs.map((output) => (
@@ -809,12 +820,14 @@ export function BackendPanel({
       </Grow>
       <ResourceBrowser
         repository={repository}
-        open={filesOpen || picker !== null}
+        open={filesOpen || Boolean(pickerNode)}
         onClose={() => {
           setFilesOpen(false);
           setPicker(null);
+          onCloseFilePicker();
         }}
-        onArtifact={picker !== null ? assign : undefined}
+        title={pickerNode ? `Выбрать файл · ${pickerNode.title || inputName(pickerNode)}` : undefined}
+        onArtifact={pickerNode ? (file) => assign(pickerNode.id, file) : undefined}
       />
     </Box>
   );

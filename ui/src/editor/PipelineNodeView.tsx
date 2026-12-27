@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useUpdateNodeInternals } from '@xyflow/react';
 import {
   Box,
+  Button,
   Chip,
   Divider,
   IconButton,
@@ -10,6 +11,8 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import {
   Handle,
@@ -24,7 +27,10 @@ import type {
 } from '../domain/pipeline';
 
 import type { NodeStatus } from '../runtime/types';
-import { statusColor, statusLabel, terminalStatus } from '../runtime/types';
+import { terminalStatus } from '../runtime/types';
+
+import { StatusChip } from '../runtime/RunStatusLabel';
+import { newPortHandle } from './connections';
 
 export interface PipelineNodeData extends Record<string, unknown> {
   node: PipelineNode;
@@ -32,6 +38,8 @@ export interface PipelineNodeData extends Record<string, unknown> {
   onCancelNode?: (nodeId: string) => Promise<void>;
   nodeCancellationDisabled?: boolean;
   nodeType?: NodeTypeDefinition;
+  filename?: string;
+  onChooseFile?: (nodeId: string) => void;
   issues: ValidationIssue[];
 }
 
@@ -55,14 +63,15 @@ export function PipelineNodeView({
   data,
   selected,
 }: NodeProps<PipelineFlowNode>) {
-  const { node, nodeType, issues, status, onCancelNode, nodeCancellationDisabled } =
+  const { node, nodeType, issues, status, filename, onChooseFile, onCancelNode, nodeCancellationDisabled } =
     data;
-  const title = node.title || nodeType?.title || node.type;
+  const title = node.title || nodeType?.title || 'Кубик';
   const updateNodeInternals = useUpdateNodeInternals();
   const portSignature = JSON.stringify([
     nodeType?.inputs,
     nodeType?.outputs,
     Boolean(status),
+    Boolean(onChooseFile),
   ]);
   useEffect(() => {
     updateNodeInternals(node.id);
@@ -99,14 +108,6 @@ export function PipelineNodeView({
             >
               {title}
             </Typography>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              noWrap
-              sx={{ display: 'block', mt: 0.25 }}
-            >
-              {node.type}@{node.typeVersion}
-            </Typography>
           </Box>
           {hasError && (
             <Tooltip title={issues[0]?.message ?? 'Ошибка'}>
@@ -121,16 +122,32 @@ export function PipelineNodeView({
         </Stack>
       </Box>
 
+      {onChooseFile && (
+        <Button
+          className="nodrag nopan"
+          size="small"
+          startIcon={<AttachFileRoundedIcon />}
+          disabled={!String(node.config.inputName ?? '').trim()}
+          aria-label={`Выбрать файл · ${title}`}
+          title={filename}
+          onClick={(event) => {
+            event.stopPropagation();
+            onChooseFile(node.id);
+          }}
+          sx={{ mx: 1, mb: 0.75, maxWidth: 'calc(100% - 16px)', justifyContent: 'flex-start' }}
+        >
+          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {filename ?? 'Выбрать файл'}
+          </Box>
+        </Button>
+      )}
+
       {status && (
         <Stack
           direction="row"
           sx={{ mx: 1.5, mb: 1, alignItems: 'center', gap: 0.5, height: 28 }}
         >
-          <Chip
-            size="small"
-            color={statusColor[status.status]}
-            label={statusLabel[status.status]}
-          />
+          <StatusChip status={status.status} />
           {onCancelNode && !terminalStatus(status.status) && (
             <Tooltip title="Отменить задачу">
               <span
@@ -191,6 +208,7 @@ export function PipelineNodeView({
                 </Typography>
               </Box>
             ))}
+            {nodeType.editablePorts && <NewPort direction="input" color={color} />}
           </Stack>
 
           <Stack spacing={0} sx={{ alignItems: 'flex-end' }}>
@@ -218,9 +236,39 @@ export function PipelineNodeView({
                 </Typography>
               </Box>
             ))}
+            {nodeType.editablePorts && node.type !== 'builtin.return' && (
+              <NewPort direction="output" color={color} />
+            )}
           </Stack>
         </Stack>
       )}
     </Paper>
+  );
+}
+
+function NewPort({ color, direction }: { color: string; direction: 'input' | 'output' }) {
+  const input = direction === 'input';
+  const label = input ? 'Новый вход' : 'Новый выход';
+  return (
+    <Box sx={{ height: 25, display: 'flex', alignItems: 'center', position: 'relative', gap: 0.25 }} title={label}>
+      <Handle
+        id={`${direction}:${newPortHandle}`}
+        aria-label={label}
+        type={input ? 'target' : 'source'}
+        position={input ? HandlePosition.Left : HandlePosition.Right}
+        style={{
+          top: 12,
+          [input ? 'left' : 'right']: -10,
+          width: 13,
+          height: 13,
+          border: `2px solid ${color}`,
+          background: '#101522',
+        }}
+      />
+      <AddRoundedIcon sx={{ fontSize: 13, color }} />
+      <Typography variant="caption" color="text.secondary">
+        {input ? 'Вход' : 'Выход'}
+      </Typography>
+    </Box>
   );
 }

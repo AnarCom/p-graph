@@ -192,11 +192,16 @@ export class HttpPipelineRepository implements PipelineRepository {
       method: 'POST',
     });
   }
-  async getNodeLogs(runId: string, nodeId: string): Promise<NodeLogs | null> {
+  async getNodeLogs(
+    runId: string,
+    nodeId: string,
+    signal?: AbortSignal,
+  ): Promise<NodeLogs | null> {
     try {
       const text = await (
         await this.request(
           `/runs/${segment(runId)}/nodes/${segment(nodeId)}/logs`,
+          { signal },
         )
       ).text();
       return { runId, nodeId, attempt: 1, text, entries: [] };
@@ -272,20 +277,38 @@ export class HttpPipelineRepository implements PipelineRepository {
   listRevisions(pipelineId: string): Promise<{ revisions: number[] }> {
     return this.json(pipelinePath(pipelineId, 'revisions'));
   }
-  async getRevision(pipelineId: string, revision: number) {
-    const wire = await this.json<{
-      revision: number;
-      definition: PipelineDraft['definition'];
-      inputs: Record<string, string>;
-    }>(pipelinePath(pipelineId, `revisions/${revision}`));
-    const draft = await this.hydrateDraft(pipelineId, {
-      baseRevision: wire.revision,
-      definition: wire.definition,
+  async getLatestDraft(pipelineId: string) {
+    let revision: { revision: number; definition: PipelineDraft['definition'] };
+    try {
+      revision = await this.json(pipelinePath(pipelineId, 'revisions/latest'));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return this.getDraft(pipelineId);
+      throw error;
+    }
+    return this.hydrateDraft(pipelineId, {
+      definition: revision.definition,
+      baseRevision: revision.revision,
     });
-    return { ...draft, inputs: wire.inputs };
   }
-  getOutputs(runId: string): Promise<{ outputs: RunOutput[] }> {
-    return this.json(`/runs/${segment(runId)}/outputs`);
+  async getRevisionInputs(pipelineId: string, revision: number) {
+    const { inputs } = await this.json<{ inputs: Record<string, string> }>(
+      pipelinePath(pipelineId, `revisions/${revision}`),
+    );
+    return inputs;
+  }
+  async getRevisionDefinition(
+    pipelineId: string,
+    revision: number,
+    signal?: AbortSignal,
+  ): Promise<PipelineDraft['definition']> {
+    const wire = await this.json<{ definition: PipelineDraft['definition'] }>(
+      pipelinePath(pipelineId, `revisions/${revision}`),
+      { signal },
+    );
+    return editorDefinition(wire.definition);
+  }
+  getOutputs(runId: string, signal?: AbortSignal): Promise<{ outputs: RunOutput[] }> {
+    return this.json(`/runs/${segment(runId)}/outputs`, { signal });
   }
   statusUrl(runId: string) {
     return this.runSocketUrl(runId, 'status');

@@ -6,7 +6,11 @@ import type {
 } from '../domain/pipeline';
 
 export interface PipelineRepository {
-  getNodeLogs(runId: string, nodeId: string): Promise<NodeLogs | null>;
+  getNodeLogs(
+    runId: string,
+    nodeId: string,
+    signal?: AbortSignal,
+  ): Promise<NodeLogs | null>;
   getNodeCatalog(version?: string): Promise<NodeCatalog>;
   getDraft(pipelineId: string): Promise<PipelineDraft>;
   saveDraft(draft: PipelineDraft): Promise<void>;

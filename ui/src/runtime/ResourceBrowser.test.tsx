@@ -78,10 +78,12 @@ describe('file and folder browser', () => {
       await screen.findByRole('button', { name: '📁 Данные' }),
     );
     await screen.findByText('Папка пуста');
-    fireEvent.change(screen.getByLabelText('Название папки'), {
+    expect(screen.queryByLabelText('Название папки')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Создать папку' }));
+    fireEvent.change(await screen.findByLabelText('Название папки'), {
       target: { value: 'Новая папка' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Создать папку' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
     await screen.findByText('📁 Новая папка');
     const folderRequest = fetchMock.mock.calls.find(
       ([url, init]) =>

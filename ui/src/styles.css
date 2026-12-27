@@ -35,8 +35,19 @@ input {
   flex: 1;
 }
 
+.graph-workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .canvas-wrap {
   position: relative;
+  min-height: 0;
   min-width: 0;
   flex: 1;
 }
@@ -80,13 +91,6 @@ input {
   background: #1e293b;
 }
 
-.react-flow__minimap {
-  overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 10px;
-  background: #0d1220;
-}
-
 @media (max-width: 1100px) {
   .editor-layout > aside:first-child {
     width: 220px;
@@ -99,3 +103,25 @@ input {
   }
 }
 
+.node-content {
+  flex-shrink: 0;
+  max-height: 48%;
+  overflow: auto;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  background: #101522;
+}
+
+.node-log-output {
+  max-height: 18vh;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.65 monospace;
+}
+
+.react-flow__edge:hover .react-flow__edge-path,
+.react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: #ddd6fe;
+  stroke-width: 3;
+}

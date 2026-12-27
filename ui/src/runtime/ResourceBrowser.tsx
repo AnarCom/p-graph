@@ -7,6 +7,7 @@ import {
   CircularProgress,
   Dialog,
   DialogContent,
+  DialogActions,
   DialogTitle,
   Link,
   List,
@@ -28,6 +29,7 @@ export function ResourceBrowser({
   onArtifact,
   onPipeline,
   mode = 'files',
+  title,
 }: {
   repository: HttpPipelineRepository;
   open: boolean;
@@ -35,6 +37,7 @@ export function ResourceBrowser({
   onArtifact?: (artifact: Artifact) => void;
   onPipeline?: (pipeline: PipelineSummary) => void;
   mode?: 'files' | 'pipelines';
+  title?: string;
 }) {
   const [path, setPath] = useState<Folder[]>([]);
   const folderId = path.at(-1)?.folderId;
@@ -42,6 +45,7 @@ export function ResourceBrowser({
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
   const [name, setName] = useState('');
+  const [create, setCreate] = useState<'folder' | 'pipeline' | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -89,184 +93,207 @@ export function ResourceBrowser({
       setBusy(false);
     }
   };
+  const openCreate = (kind: 'folder' | 'pipeline') => {
+    setName('');
+    setError('');
+    setCreate(kind);
+  };
   return (
-    <Dialog
-      open={open}
-      onClose={busy ? undefined : onClose}
-      fullWidth
-      maxWidth="md"
-    >
-      <DialogTitle>
-        {mode === 'files' ? 'Файлы и папки' : 'Выбрать pipeline'}
-      </DialogTitle>
-      <DialogContent>
-        <Stack spacing={2}>
-          <Breadcrumbs aria-label="Путь папки">
-            <Link
-              component="button"
-              disabled={busy}
-              onClick={() => setPath([])}
-            >
-              Корень
-            </Link>
-            {path.map((folder, i) => (
+    <>
+      <Dialog
+        open={open}
+        onClose={busy ? undefined : onClose}
+        fullWidth
+        maxWidth="md"
+      >
+        <DialogTitle>
+          {title ?? (mode === 'files' ? 'Файлы и папки' : 'Выбрать pipeline')}
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2}>
+            <Breadcrumbs aria-label="Путь папки">
               <Link
                 component="button"
-                key={folder.folderId}
                 disabled={busy}
-                onClick={() => setPath(path.slice(0, i + 1))}
+                onClick={() => setPath([])}
               >
-                {folder.name}
+                Корень
               </Link>
-            ))}
-          </Breadcrumbs>
-          <Stack direction="row" spacing={1}>
-            <TextField
-              size="small"
-              label={
-                mode === 'files'
-                  ? 'Название папки'
-                  : 'Название pipeline или папки'
-              }
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Button
-              disabled={busy || !name.trim()}
-              onClick={() =>
-                void perform(async () => {
-                  await repository.createFolder(name.trim(), folderId);
-                  setName('');
-                })
-              }
-            >
-              Создать папку
-            </Button>
-            {mode === 'pipelines' && (
-              <Button
-                disabled={busy || !name.trim()}
-                onClick={() =>
-                  void perform(async () => {
-                    const pipeline = await repository.createPipeline(
-                      name.trim(),
-                      folderId,
-                    );
-                    setName('');
-                    onPipeline?.(pipeline);
-                  })
+              {path.map((folder, i) => (
+                <Link
+                  component="button"
+                  key={folder.folderId}
+                  disabled={busy}
+                  onClick={() => setPath(path.slice(0, i + 1))}
+                >
+                  {folder.name}
+                </Link>
+              ))}
+            </Breadcrumbs>
+            <Stack direction="row" spacing={1}>
+              <Button disabled={busy} onClick={() => openCreate('folder')}>
+                Создать папку
+              </Button>
+              {mode === 'pipelines' && (
+                <Button disabled={busy} onClick={() => openCreate('pipeline')}>
+                  Создать pipeline
+                </Button>
+              )}
+              {mode === 'files' && (
+                <Button component="label" variant="contained" disabled={busy}>
+                  Загрузить файл
+                  <input
+                    type="file"
+                    hidden
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (file)
+                        void perform(async () => {
+                          await repository.uploadArtifact(file, folderId);
+                        });
+                    }}
+                  />
+                </Button>
+              )}
+            </Stack>
+            {error && !create && (
+              <Alert
+                severity="error"
+                action={
+                  <Button onClick={() => setRefresh((n) => n + 1)}>
+                    Повторить
+                  </Button>
                 }
               >
-                Создать pipeline
-              </Button>
+                {error}
+              </Alert>
             )}
-            {mode === 'files' && (
-              <Button component="label" variant="contained" disabled={busy}>
-                Загрузить файл
-                <input
-                  type="file"
-                  hidden
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (file)
-                      void perform(async () => {
-                        await repository.uploadArtifact(file, folderId);
-                      });
-                  }}
-                />
-              </Button>
+            {(loading || busy) && (
+              <CircularProgress size={24} aria-label="Загрузка каталога" />
             )}
-          </Stack>
-          {error && (
-            <Alert
-              severity="error"
-              action={
-                <Button onClick={() => setRefresh((n) => n + 1)}>
-                  Повторить
-                </Button>
-              }
-            >
-              {error}
-            </Alert>
-          )}
-          {(loading || busy) && (
-            <CircularProgress size={24} aria-label="Загрузка каталога" />
-          )}
-          {!loading && (
-            <List>
-              {folders.map((folder) => (
-                <ListItem key={folder.folderId} disablePadding>
-                  <ListItemButton
-                    component="button"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setPath([...path, folder])}
-                    sx={{ width: '100%', textAlign: 'left', borderRadius: 1 }}
-                  >
-                    <ListItemText primary={`📁 ${folder.name}`} />
-                    <ChevronRightRoundedIcon color="action" />
-                  </ListItemButton>
-                </ListItem>
-              ))}
-              {mode === 'files'
-                ? artifacts.map((artifact) => (
-                    <ListItem key={artifact.artifactId}>
-                      <ListItemText
-                        primary={artifact.filename}
-                        secondary={`${artifact.size.toLocaleString()} байт · ${artifact.contentType}`}
-                      />
-                      <Button
-                        disabled={busy}
-                        onClick={() =>
-                          void perform(() =>
-                            repository.download(
-                              `/artifacts/${encodeURIComponent(artifact.artifactId)}/content`,
-                              artifact.filename,
-                            ),
-                          )
-                        }
-                      >
-                        Скачать
-                      </Button>
-                      {onArtifact && (
+            {!loading && (
+              <List>
+                {folders.map((folder) => (
+                  <ListItem key={folder.folderId} disablePadding>
+                    <ListItemButton
+                      component="button"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setPath([...path, folder])}
+                      sx={{ width: '100%', textAlign: 'left', borderRadius: 1 }}
+                    >
+                      <ListItemText primary={`📁 ${folder.name}`} />
+                      <ChevronRightRoundedIcon color="action" />
+                    </ListItemButton>
+                  </ListItem>
+                ))}
+                {mode === 'files'
+                  ? artifacts.map((artifact) => (
+                      <ListItem key={artifact.artifactId}>
+                        <ListItemText
+                          primary={artifact.filename}
+                          secondary={`${artifact.size.toLocaleString()} байт · ${artifact.contentType}`}
+                        />
                         <Button
                           disabled={busy}
-                          onClick={() => onArtifact(artifact)}
+                          onClick={() =>
+                            void perform(() =>
+                              repository.download(
+                                `/artifacts/${encodeURIComponent(artifact.artifactId)}/content`,
+                                artifact.filename,
+                              ),
+                            )
+                          }
                         >
-                          Выбрать
+                          Скачать
                         </Button>
-                      )}
-                    </ListItem>
-                  ))
-                : pipelines.map((pipeline) => (
-                    <ListItem key={pipeline.pipelineId}>
-                      <ListItemText
-                        primary={pipeline.name}
-                        secondary={pipeline.pipelineId}
-                      />
-                      <Button
-                        disabled={busy}
-                        onClick={() => onPipeline?.(pipeline)}
-                      >
-                        Открыть pipeline
-                      </Button>
-                    </ListItem>
-                  ))}
-            </List>
-          )}
-          {!loading &&
-            !error &&
-            !folders.length &&
-            !(mode === 'files' ? artifacts : pipelines).length && (
-              <Typography color="text.secondary">Папка пуста</Typography>
+                        {onArtifact && (
+                          <Button
+                            disabled={busy}
+                            onClick={() => onArtifact(artifact)}
+                          >
+                            Выбрать
+                          </Button>
+                        )}
+                      </ListItem>
+                    ))
+                  : pipelines.map((pipeline) => (
+                      <ListItem key={pipeline.pipelineId}>
+                        <ListItemText
+                          primary={pipeline.name}
+                          secondary={pipeline.pipelineId}
+                        />
+                        <Button
+                          disabled={busy}
+                          onClick={() => onPipeline?.(pipeline)}
+                        >
+                          Открыть pipeline
+                        </Button>
+                      </ListItem>
+                    ))}
+              </List>
             )}
-          <Box>
-            <Button disabled={busy} onClick={onClose}>
-              Закрыть
-            </Button>
+            {!loading &&
+              !error &&
+              !folders.length &&
+              !(mode === 'files' ? artifacts : pipelines).length && (
+                <Typography color="text.secondary">Папка пуста</Typography>
+              )}
+            <Box>
+              <Button disabled={busy} onClick={onClose}>
+                Закрыть
+              </Button>
+            </Box>
+          </Stack>
+        </DialogContent>
+      </Dialog>
+      {open && create && (
+        <Dialog
+          open
+          onClose={busy ? undefined : () => setCreate(null)}
+          fullWidth
+          maxWidth="xs"
+        >
+          <Box
+            component="form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!create || !name.trim()) return;
+              void perform(async () => {
+                if (create === 'folder') {
+                  await repository.createFolder(name.trim(), folderId);
+                } else {
+                  const pipeline = await repository.createPipeline(name.trim(), folderId);
+                  onPipeline?.(pipeline);
+                }
+                setCreate(null);
+              });
+            }}
+          >
+            <DialogTitle>{create === 'folder' ? 'Новая папка' : 'Новый pipeline'}</DialogTitle>
+            <DialogContent>
+              <Stack spacing={2} sx={{ pt: 1 }}>
+                <TextField
+                  autoFocus
+                  fullWidth
+                  label={create === 'folder' ? 'Название папки' : 'Название pipeline'}
+                  value={name}
+                  disabled={busy}
+                  onChange={(event) => setName(event.target.value)}
+                />
+                {error && <Alert severity="error">{error}</Alert>}
+              </Stack>
+            </DialogContent>
+            <DialogActions>
+              <Button disabled={busy} onClick={() => setCreate(null)}>Отмена</Button>
+              <Button type="submit" variant="contained" disabled={busy || !name.trim()}>
+                Создать
+              </Button>
+            </DialogActions>
           </Box>
-        </Stack>
-      </DialogContent>
-    </Dialog>
+        </Dialog>
+      )}
+    </>
   );
 }

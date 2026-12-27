@@ -1,10 +1,6 @@
 import type { NodeStatus } from '../runtime/types';
-import { statusLabel } from '../runtime/types';
+import { StatusChip } from '../runtime/RunStatusLabel';
 import { PythonEnvironmentEditor } from './PythonEnvironmentEditor';
-import { PortsEditor } from './PortsEditor';
-import { lazy, Suspense } from 'react';
-import { NodeLogsPanel } from './NodeLogsPanel';
-import type { PipelineRepository } from '../repository/PipelineRepository';
 import {
   Alert,
   Box,
@@ -26,14 +22,9 @@ import type {
   ConfigPropertySchema,
   NodeTypeDefinition,
   PipelineNode,
-  PortDefinition,
   PythonImplementation,
   ValidationIssue,
 } from '../domain/pipeline';
-
-const PythonEditor = lazy(() =>
-  import('./PythonEditor').then((module) => ({ default: module.PythonEditor })),
-);
 
 interface NodeInspectorProps {
   mode: InspectorMode;
@@ -43,28 +34,16 @@ interface NodeInspectorProps {
   allIssues: ValidationIssue[];
   onTitleChange: (title: string) => void;
   onConfigChange: (name: string, value: unknown) => void;
-  repository: PipelineRepository;
-  logsAvailable?: boolean;
-  runId?: string;
-  runLinesUrl?: string;
-  runtime?: boolean;
   nodeStatus?: NodeStatus;
-  onTextChange?: (text: string) => void;
-  onCodeChange: (code: string) => void;
   onEnvironmentChange: (
     patch: Pick<PythonImplementation, 'pythonVersion' | 'requirements'>,
-  ) => void;
-  onPortsChange: (
-    direction: 'inputs' | 'outputs',
-    ports: PortDefinition[],
-    renamed: Record<string, string>,
   ) => void;
   onDelete: () => void;
   onModeChange: (mode: InspectorMode) => void;
   onIssueClick: (issue: ValidationIssue) => void;
 }
 
-export type InspectorMode = 'settings' | 'issues' | 'logs';
+export type InspectorMode = 'content' | 'settings' | 'issues';
 
 function fieldValue(value: unknown): string | number {
   if (typeof value === 'number' || typeof value === 'string') return value;
@@ -163,16 +142,8 @@ export function NodeInspector({
   onTitleChange,
   onConfigChange,
   onDelete,
-  onCodeChange,
   onEnvironmentChange,
-  onPortsChange,
-  repository,
-  logsAvailable = true,
-  runId,
-  runLinesUrl,
-  runtime = false,
   nodeStatus,
-  onTextChange,
   onModeChange,
   onIssueClick,
 }: NodeInspectorProps) {
@@ -208,8 +179,8 @@ export function NodeInspector({
           },
         }}
       >
+        <Tab value="content" label="Кубик" />
         <Tab value="settings" label="Настройки" />
-        <Tab value="logs" label="Логи" />
         <Tab
           value="issues"
           aria-label={
@@ -302,21 +273,6 @@ export function NodeInspector({
             </>
           )}
         </Stack>
-      ) : mode === 'logs' && node ? (
-        logsAvailable ? (
-          <NodeLogsPanel
-            key={`${node.id}-${runId}`}
-            runId={runId}
-            runtime={runtime}
-            nodeStatus={nodeStatus}
-            nodeId={node.id}
-            repository={repository}
-          />
-        ) : (
-          <Alert severity="info" sx={{ m: 2 }}>
-            Выберите запуск в панели над графом, чтобы посмотреть логи кубика.
-          </Alert>
-        )
       ) : !node ? (
         <Stack spacing={1.5} sx={{ p: 2 }}>
           <Alert severity="info" variant="outlined">
@@ -342,52 +298,7 @@ export function NodeInspector({
             onChange={(event) => onTitleChange(event.target.value)}
           />
 
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              Тип
-            </Typography>
-            <Typography variant="body2">
-              {node.type}@{node.typeVersion}
-            </Typography>
-          </Box>
-
-          {nodeStatus && (
-            <Chip
-              label={`${statusLabel[nodeStatus.status]} · попытка ${nodeStatus.attempt}${nodeStatus.exitCode === undefined ? '' : ` · код ${nodeStatus.exitCode}`}`}
-            />
-          )}
-          {runtime && node.type === 'builtin.text-input' && (
-            <TextField
-              label="Текст на входе"
-              multiline
-              minRows={5}
-              value={String(node.ui?.textContent ?? '')}
-              onChange={(e) => onTextChange?.(e.target.value)}
-            />
-          )}
-          {nodeType?.editablePorts && (
-            <>
-              <PortsEditor
-                runtime={runtime}
-                direction="inputs"
-                ports={nodeType.inputs}
-                onSave={(ports, renamed) =>
-                  onPortsChange('inputs', ports, renamed)
-                }
-              />
-              <PortsEditor
-                runtime={runtime}
-                direction="outputs"
-                ports={nodeType.outputs}
-                returnInputs={
-                  node.type === 'builtin.return' ? nodeType.inputs : undefined
-                }
-                onSave={(ports, renamed) =>
-                  onPortsChange('outputs', ports, renamed)
-                }
-              />
-            </>
-          )}
+          {nodeStatus && <StatusChip status={nodeStatus.status} />}
           {node.type === 'builtin.python' && (
             <PythonEnvironmentEditor
               key={node.id}
@@ -395,18 +306,6 @@ export function NodeInspector({
               onChange={onEnvironmentChange}
             />
           )}
-          {node.type === 'builtin.python' && (
-            <Suspense fallback={<Typography>Загрузка редактора…</Typography>}>
-              <PythonEditor
-                key={node.id}
-                nodeId={node.id}
-                runLinesUrl={runLinesUrl}
-                code={node.implementation?.code ?? ''}
-                onChange={onCodeChange}
-              />
-            </Suspense>
-          )}
-
           {nodeType &&
             Object.entries(nodeType.configSchema.properties)
               .filter(

@@ -7,31 +7,141 @@ import {
 } from 'react';
 import {
   Background,
+  BaseEdge,
   BackgroundVariant,
   Controls,
   MarkerType,
-  MiniMap,
   Panel,
   ReactFlow,
   type Connection,
   type Edge,
   type EdgeChange,
+  type EdgeProps,
   type IsValidConnection,
   type NodeChange,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Paper, Stack, Typography } from '@mui/material';
+import { Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import '@xyflow/react/dist/style.css';
 import { resolveNodeType } from './nodePorts';
-import { canConnect } from './connections';
+import { connectionName, prepareConnection } from './connections';
 import { useEditorStore } from './store';
 import { PipelineNodeView, type PipelineFlowNode } from './PipelineNodeView';
+import type { NodeCatalog, PipelineDefinition, PipelineEdge } from '../domain/pipeline';
 import { decodeNodeTypeDrag, nodeTypeDragMime } from './paletteDrag';
 
 const nodeTypes = {
   pipeline: PipelineNodeView,
 };
+
+type RoutedEdge = Edge<{ exitOffset: number; entryOffset: number }, 'pipeline'>;
+
+function RoutedPipelineEdge({
+  id, sourceX, sourceY, targetX, targetY, markerEnd, style, interactionWidth, data,
+}: EdgeProps<RoutedEdge>) {
+  const reach = targetX > sourceX
+    ? Math.max(28, (targetX - sourceX) * 0.4)
+    : Math.max(65, Math.sqrt(sourceX - targetX) * 7);
+  const lift = targetX <= sourceX && Math.abs(targetY - sourceY) < 70 ? -110 : 0;
+  const exitY = sourceY + lift + (data?.exitOffset ?? 0);
+  const entryY = targetY + lift + (data?.entryOffset ?? 0);
+  const path = `M ${sourceX},${sourceY} C ${sourceX + reach},${exitY} ${targetX - reach},${entryY} ${targetX},${targetY}`;
+  return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={interactionWidth} />;
+}
+
+const edgeTypes = { pipeline: RoutedPipelineEdge };
+
+function edgeOffsets(
+  edges: PipelineEdge[],
+  positions: Map<string, number>,
+  endpoint: 'source' | 'target',
+) {
+  const opposite = endpoint === 'source' ? 'target' : 'source';
+  const groups = new Map<string, PipelineEdge[]>();
+  for (const edge of edges) {
+    const { nodeId, port } = edge[endpoint];
+    const key = JSON.stringify([nodeId, port]);
+    const siblings = groups.get(key);
+    if (siblings) siblings.push(edge);
+    else groups.set(key, [edge]);
+  }
+  return new Map(
+    [...groups.values()].flatMap((siblings) => {
+      siblings.sort((a, b) =>
+        (positions.get(a[opposite].nodeId) ?? 0) - (positions.get(b[opposite].nodeId) ?? 0),
+      );
+      return siblings.map((edge, index) => [
+        edge.id,
+        (index - (siblings.length - 1) / 2) * Math.min(42, 166 / siblings.length),
+      ] as const);
+    }),
+  );
+}
+
+function EdgeProperties({
+  edge, definition, catalog, onDelete, onRename,
+}: {
+  edge: PipelineEdge;
+  definition: PipelineDefinition;
+  catalog: NodeCatalog;
+  onDelete: () => void;
+  onRename: (name: string) => boolean;
+}) {
+  const name = connectionName(definition, catalog, edge);
+  const [value, setValue] = useState(name);
+  const [error, setError] = useState(false);
+  const source = definition.nodes.find((node) => node.id === edge.source.nodeId);
+  const target = definition.nodes.find((node) => node.id === edge.target.nodeId);
+  const sourceType = source && resolveNodeType(catalog, source);
+  const targetType = target && resolveNodeType(catalog, target);
+  const editable = sourceType?.editablePorts || targetType?.editablePorts;
+  return (
+    <Paper
+      component="form"
+      className="nodrag nopan"
+      elevation={6}
+      sx={{ p: 1.5, maxWidth: 420 }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setError(!onRename(value.trim()));
+      }}
+    >
+      <Stack spacing={1}>
+        <Typography variant="subtitle2" sx={{ overflowWrap: 'anywhere' }}>
+          {source?.title || sourceType?.title} → {target?.title || targetType?.title}
+        </Typography>
+        {editable ? (
+          <TextField
+            label="Имя связи"
+            value={value}
+            size="small"
+            error={error}
+            helperText={error
+              ? 'Имя занято или содержит недопустимые символы'
+              : (source?.type === 'builtin.python' || target?.type === 'builtin.python')
+                ? 'Имя определяет путь файла в Python-кубике'
+                : undefined}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setError(false);
+            }}
+          />
+        ) : <Typography variant="body2">{name}</Typography>}
+        <Stack direction="row" spacing={1}>
+          {editable && <Button type="submit" disabled={!value.trim() || value.trim() === name}>Применить</Button>}
+          <Button
+            color="error"
+            startIcon={<DeleteOutlineRoundedIcon />}
+            onClick={onDelete}
+          >
+            Удалить стрелку
+          </Button>
+        </Stack>
+      </Stack>
+    </Paper>
+  );
+}
 
 function handlePort(handleId: string | null | undefined): string | null {
   if (!handleId) return null;
@@ -45,7 +155,9 @@ interface GraphCanvasProps {
   onCancelNode?: (nodeId: string) => Promise<void>;
   nodeCancellationDisabled?: boolean;
   onInvalidConnection: () => void;
-  onOpenSettings: () => void;
+  onOpenNode: () => void;
+  filenames: Record<string, string>;
+  onChooseFile?: (nodeId: string) => void;
   focusRequest: NodeFocusRequest | null;
 }
 
@@ -56,14 +168,16 @@ export interface NodeFocusRequest {
 
 export function GraphCanvas({
   onInvalidConnection,
-  onOpenSettings,
+  onOpenNode,
+  filenames,
+  onChooseFile,
   focusRequest,
   statuses,
   onCancelNode,
   nodeCancellationDisabled,
 }: GraphCanvasProps) {
   const [instance, setInstance] = useState<
-    ReactFlowInstance<PipelineFlowNode, Edge> | undefined
+    ReactFlowInstance<PipelineFlowNode, RoutedEdge> | undefined
   >();
   const definition = useEditorStore((state) => state.definition);
   const catalog = useEditorStore((state) => state.catalog);
@@ -78,13 +192,14 @@ export function GraphCanvas({
   );
   const removeNode = useEditorStore((state) => state.removeNode);
   const connect = useEditorStore((state) => state.connect);
+  const renameEdge = useEditorStore((state) => state.renameEdge);
   const removeEdge = useEditorStore((state) => state.removeEdge);
   const updateViewport = useEditorStore((state) => state.updateViewport);
 
   useEffect(() => {
     if (!instance || !focusRequest) return;
 
-    const node = definition?.nodes.find(
+    const node = useEditorStore.getState().definition?.nodes.find(
       (candidate) => candidate.id === focusRequest.nodeId,
     );
     const position = node?.ui?.position;
@@ -94,7 +209,7 @@ export function GraphCanvas({
       zoom: 1.1,
       duration: 450,
     });
-  }, [definition?.nodes, focusRequest, instance]);
+  }, [focusRequest, instance]);
 
   const nodes = useMemo<PipelineFlowNode[]>(
     () =>
@@ -108,6 +223,8 @@ export function GraphCanvas({
           status: statuses?.find((status) => status.nodeId === node.id),
           onCancelNode,
           nodeCancellationDisabled,
+          onChooseFile: node.type === 'builtin.file-input' ? onChooseFile : undefined,
+          filename: filenames[node.id],
           nodeType: catalog ? resolveNodeType(catalog, node) : undefined,
           issues: issues.filter(
             (current) => current.location.nodeId === node.id,
@@ -122,37 +239,40 @@ export function GraphCanvas({
       statuses,
       onCancelNode,
       nodeCancellationDisabled,
+      filenames,
+      onChooseFile,
     ],
   );
 
-  const edges = useMemo<Edge[]>(
-    () =>
-      (definition?.edges ?? []).map((edge) => ({
+  const edges = useMemo<RoutedEdge[]>(() => {
+    const allEdges = definition?.edges ?? [];
+    const positions = new Map(definition?.nodes.map((node) => [node.id, node.ui?.position?.y ?? 0]));
+    const sourceOffsets = edgeOffsets(allEdges, positions, 'source');
+    const targetOffsets = edgeOffsets(allEdges, positions, 'target');
+    return allEdges.map((edge) => {
+      const selected = selectedEdgeId === edge.id;
+      const invalid = issues.some((current) => current.location.edgeId === edge.id);
+      const color = invalid ? '#fb7185' : selected ? '#ddd6fe' : '#8b5cf6';
+      return {
         id: edge.id,
-        selected: selectedEdgeId === edge.id,
-        interactionWidth: 28,
-        ariaLabel: `Стрелка ${edge.source.nodeId}.${edge.source.port} → ${edge.target.nodeId}.${edge.target.port}`,
+        selected,
+        interactionWidth: 16,
+        ariaLabel: `Стрелка ${edge.source.port} → ${edge.target.port}`,
         source: edge.source.nodeId,
         sourceHandle: `output:${edge.source.port}`,
         target: edge.target.nodeId,
         targetHandle: `input:${edge.target.port}`,
-        type: 'smoothstep',
-        animated: false,
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          width: 18,
-          height: 18,
-          color: '#8b5cf6',
+        type: 'pipeline',
+        zIndex: selected ? 2 : 0,
+        data: {
+          exitOffset: sourceOffsets.get(edge.id) ?? 0,
+          entryOffset: targetOffsets.get(edge.id) ?? 0,
         },
-        style: {
-          stroke: issues.some((current) => current.location.edgeId === edge.id)
-            ? '#fb7185'
-            : '#8b5cf6',
-          strokeWidth: 2,
-        },
-      })),
-    [definition?.edges, issues, selectedEdgeId],
-  );
+        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color },
+        style: { stroke: color, strokeWidth: selected ? 3 : 2 },
+      };
+    });
+  }, [definition?.edges, definition?.nodes, issues, selectedEdgeId]);
 
   const isValidConnection = useCallback<IsValidConnection>(
     (connection) => {
@@ -162,14 +282,14 @@ export function GraphCanvas({
         !connection.targetHandle?.startsWith('input:')
       )
         return false;
-      return canConnect(
+      return Boolean(prepareConnection(
         definition,
         catalog,
         connection.source,
         handlePort(connection.sourceHandle) ?? '',
         connection.target,
         handlePort(connection.targetHandle) ?? '',
-      );
+      ));
     },
     [catalog, definition],
   );
@@ -246,9 +366,9 @@ export function GraphCanvas({
         y: dropPoint.y - 40,
       };
       addNode(nodeType, position);
-      onOpenSettings();
+      onOpenNode();
     },
-    [addNode, catalog, instance, onOpenSettings],
+    [addNode, catalog, instance, onOpenNode],
   );
 
   if (!definition) return null;
@@ -258,10 +378,11 @@ export function GraphCanvas({
 
   return (
     <div className="graph-drop-zone" onDragOver={onDragOver} onDrop={onDrop}>
-      <ReactFlow<PipelineFlowNode, Edge>
+      <ReactFlow<PipelineFlowNode, RoutedEdge>
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onInit={setInstance}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
@@ -270,7 +391,7 @@ export function GraphCanvas({
         onEdgeClick={(_, edge) => selectEdge(edge.id)}
         onNodeClick={(_, node) => {
           selectNode(node.id);
-          onOpenSettings();
+          onOpenNode();
         }}
         onPaneClick={() => selectNode(null)}
         onMoveEnd={(event, viewport) => {
@@ -280,30 +401,20 @@ export function GraphCanvas({
         deleteKeyCode={['Backspace', 'Delete']}
         minZoom={0.25}
         maxZoom={1.8}
-        snapToGrid
-        snapGrid={[16, 16]}
+        selectNodesOnDrag={false}
+        autoPanOnNodeDrag={false}
         colorMode="dark"
       >
-        {selectedEdge && (
+        {selectedEdge && catalog && (
           <Panel position="top-center">
-            <Paper elevation={6} sx={{ p: 1.5, maxWidth: 440 }}>
-              <Stack spacing={1}>
-                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-                  {selectedEdge.source.port} → {selectedEdge.target.port}
-                </Typography>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  startIcon={<DeleteOutlineRoundedIcon />}
-                  onClick={() => removeEdge(selectedEdge.id)}
-                >
-                  Удалить стрелку
-                </Button>
-                <Typography variant="caption" color="text.secondary">
-                  Также можно нажать Delete или Backspace
-                </Typography>
-              </Stack>
-            </Paper>
+            <EdgeProperties
+              key={JSON.stringify([selectedEdge.id, selectedEdge.source.port, selectedEdge.target.port])}
+              definition={definition}
+              catalog={catalog}
+              edge={selectedEdge}
+              onDelete={() => removeEdge(selectedEdge.id)}
+              onRename={(name) => renameEdge(selectedEdge.id, name)}
+            />
           </Panel>
         )}
         <Background
@@ -313,13 +424,6 @@ export function GraphCanvas({
           color="rgba(148, 163, 184, 0.24)"
         />
         <Controls position="bottom-left" />
-        <MiniMap
-          position="bottom-right"
-          pannable
-          zoomable
-          nodeColor="#8b5cf6"
-          maskColor="rgba(5, 8, 16, 0.72)"
-        />
       </ReactFlow>
     </div>
   );
