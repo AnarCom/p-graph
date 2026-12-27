@@ -1,0 +1,6 @@
+# Preserve checksummed evidence byte-for-byte, including standard CSV CRLF.
+benchmarks/** -text
+benchmarks/**/*.csv whitespace=trailing-space,space-before-tab,cr-at-eol
+# These are exact snapshots of the executed load generator.
+benchmarks/baselines/2026-12-27-919b1b8/tools/benchmark.py -whitespace
+benchmarks/comparisons/2026-12-27-perf/tools/benchmark.py -whitespace

@@ -1,0 +1,207 @@
+[
+  {
+    "kind": "Namespace",
+    "ns": null,
+    "name": "pgraph-baseline-919b"
+  },
+  {
+    "kind": "Namespace",
+    "ns": null,
+    "name": "workflow-baseline-919b"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo-server"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "pgraph-baseline-919b",
+    "name": "pgraph-services"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "workflow-baseline-919b",
+    "name": "argo"
+  },
+  {
+    "kind": "Secret",
+    "ns": "pgraph-baseline-919b",
+    "name": "minio-root"
+  },
+  {
+    "kind": "Secret",
+    "ns": "pgraph-baseline-919b",
+    "name": "postgres-secret"
+  },
+  {
+    "kind": "Secret",
+    "ns": "workflow-baseline-919b",
+    "name": "minio-root"
+  },
+  {
+    "kind": "Secret",
+    "ns": "workflow-baseline-919b",
+    "name": "argo.service-account-token"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-baseline-919b",
+    "name": "workflow-controller-configmap"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-baseline-919b",
+    "name": "artifact-repositories"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-baseline-919b",
+    "name": "apiserver-file-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-baseline-919b",
+    "name": "migrator-file-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-baseline-919b",
+    "name": "scheduler-file-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-baseline-919b",
+    "name": "postgres-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "workflow-baseline-919b",
+    "name": "artifact-repositories"
+  },
+  {
+    "kind": "Role",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo-role"
+  },
+  {
+    "kind": "Role",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo-server-role"
+  },
+  {
+    "kind": "Role",
+    "ns": "pgraph-baseline-919b",
+    "name": "pgraph-migrations-reader"
+  },
+  {
+    "kind": "Role",
+    "ns": "workflow-baseline-919b",
+    "name": "argo-role"
+  },
+  {
+    "kind": "Role",
+    "ns": "workflow-baseline-919b",
+    "name": "argo-server-role"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo-binding"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo-server-binding"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "pgraph-baseline-919b",
+    "name": "pgraph-services-read-migrations"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "workflow-baseline-919b",
+    "name": "argo-binding"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "workflow-baseline-919b",
+    "name": "argo-server-binding"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-baseline-919b",
+    "name": "apiserver-service"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo-server"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-baseline-919b",
+    "name": "kafka-service"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-baseline-919b",
+    "name": "minio-service"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-baseline-919b",
+    "name": "postgres"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-baseline-919b",
+    "name": "scheduler-service"
+  },
+  {
+    "kind": "Pod",
+    "ns": "pgraph-baseline-919b",
+    "name": "kafka"
+  },
+  {
+    "kind": "Pod",
+    "ns": "pgraph-baseline-919b",
+    "name": "minio"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-baseline-919b",
+    "name": "apiserver"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-baseline-919b",
+    "name": "argo-server"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-baseline-919b",
+    "name": "workflow-controller"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-baseline-919b",
+    "name": "scheduler"
+  },
+  {
+    "kind": "StatefulSet",
+    "ns": "pgraph-baseline-919b",
+    "name": "postgres"
+  },
+  {
+    "kind": "Job",
+    "ns": "pgraph-baseline-919b",
+    "name": "pgraph-migrations-1"
+  }
+]

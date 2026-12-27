@@ -1,0 +1,111 @@
+queryid,query,calls,total_exec_time,min_exec_time,max_exec_time,mean_exec_time,stddev_exec_time,rows,shared_blks_hit,shared_blks_read,temp_blks_read,temp_blks_written,wal_bytes
+8806024969804201795,"SELECT t.type, t.version, t.title, t.description, t.category, t.status, t.inputs, t.outputs, t.config_schema
+		FROM node_types t
+		JOIN catalog_version_types cvt
+		  ON cvt.node_type = t.type AND cvt.node_type_version = t.version
+		WHERE cvt.catalog_version = $1
+		ORDER BY t.type",4976,248.27548499999875,0.025622,1.206586,0.04989459103697753,0.03242129716836966,24880,14949,0,0,0,0
+1801668028645091079,"SELECT id, pipeline_id, revision, status::text, created_at FROM runs WHERE pipeline_id = $1 ORDER BY created_at DESC",4974,222.91856100000018,0.014232,1.147686,0.044816759348612734,0.02939257080032812,210599,14355,0,0,0,0
+5936486969932038967,"SELECT d.base_revision, d.definition
+		FROM pipelines p
+		LEFT JOIN pipeline_drafts d ON d.pipeline_id = p.id
+		WHERE p.id = $1",4976,192.15742000000066,0.013142000000000001,22.124145000000002,0.038616844855305546,0.3140123899764613,4976,14930,0,0,0,0
+-635890376508211398,SELECT EXISTS (SELECT $2 FROM pipelines WHERE id = $1),4974,146.89354999999972,0.008831,0.7469910000000001,0.02953227784479289,0.020618324076017037,4974,9948,0,0,0,0
+-6117505092998936412,"SELECT revision, definition
+		FROM pipeline_revisions
+		WHERE pipeline_id = $1 AND revision = $2",5253,141.33491399999966,0.012702,0.471611,0.026905561393489368,0.020408814964588053,5253,10506,0,0,0,0
+6830145545731153901,"SELECT revision, definition
+		FROM pipeline_revisions
+		WHERE pipeline_id = $1
+		ORDER BY revision DESC
+		LIMIT $2",4976,114.21579399999958,0.012827999999999999,0.46431100000000003,0.02295333480707402,0.013254983526076894,4976,9952,0,0,0,0
+-841577161128463651,SELECT version FROM catalog_versions ORDER BY released_at DESC LIMIT $1,4976,85.82596400000007,0.003557,2.29969,0.017247983118971064,0.03603942094412254,4976,4994,0,0,0,0
+5475870550942505906,"SELECT input_name, artifact_id
+		FROM pipeline_revision_inputs
+		WHERE pipeline_id = $1 AND revision = $2",5155,54.751205000000105,0.003562,1.276541,0.010620990300678956,0.02280975584955056,5148,5861,0,0,0,0
+6073361819363178597,"WITH claimed AS (SELECT id FROM runs WHERE status='Cancelling' AND (cancellation_claimed_at IS NULL OR cancellation_claimed_at < now()-interval '1 minute') AND (workflow_name IS NOT NULL OR updated_at < now()-interval '30 seconds') ORDER BY updated_at LIMIT $1 FOR UPDATE SKIP LOCKED) UPDATE runs r SET cancellation_claimed_at=now() FROM claimed c WHERE r.id=c.id RETURNING r.id, COALESCE(r.workflow_name,'')",503,38.39234200000002,0.012768999999999999,1.613242,0.07632672365805178,0.09963163654151996,1,1541,0,0,0,402
+-3666881755770064351,"WITH claimed AS (SELECT o.id FROM operations o JOIN runs r ON r.id=o.run_id WHERE o.status='Cancelling' AND r.status<>'Cancelling' AND (o.cancellation_claimed_at IS NULL OR o.cancellation_claimed_at < now()-interval '1 minute') ORDER BY o.updated_at LIMIT $1 FOR UPDATE OF o SKIP LOCKED) UPDATE operations o SET cancellation_claimed_at=now() FROM claimed c, runs r WHERE o.id=c.id AND r.id=o.run_id RETURNING o.run_id,o.node_id,COALESCE(r.workflow_name,''),COALESCE(o.runner_address,''),COALESCE(o.runner_port,0)",503,24.883536,0.006451,0.511692,0.04947025049701792,0.04179644578881571,1,2445,0,0,0,758
+-5843599481270547283,"INSERT INTO operations (
+			run_id,
+			node_id,
+			status
+		)
+		VALUES ($1, $2, $3)",104,23.544010999999998,0.034466,3.47495,0.22638472115384617,0.35105909476483427,104,1066,0,0,0,57703
+-2571255046058647065,"INSERT INTO runs (pipeline_id, revision, inputs)
+		VALUES ($1, $2, $3)
+		RETURNING id",95,16.53356399999999,0.057921,1.286122,0.17403751578947366,0.17211192363360617,95,1287,0,0,0,104955
+-3300511220876636062,"UPDATE runs SET status = 'Scheduled', updated_at = now()
+		WHERE id IN (
+			SELECT id FROM runs
+			WHERE status = 'Created'
+			ORDER BY created_at
+			LIMIT $1
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING id, pipeline_id, revision, inputs",195,16.22650400000001,0.013193999999999999,0.889413,0.083212841025641,0.08327250082433475,86,1386,0,0,0,37807
+7101412829068009065,"UPDATE runs SET status = $2::execution_status, updated_at = now(),
+			started_at = CASE WHEN $2::execution_status = 'Running'::execution_status AND started_at IS NULL THEN now() ELSE started_at END,
+			finished_at = CASE WHEN $2::execution_status IN ('Succeeded'::execution_status, 'Failed'::execution_status, 'Error'::execution_status, 'Cancelled'::execution_status) THEN now() ELSE finished_at END
+		WHERE id = $1
+		  AND (status NOT IN ('Cancelling'::execution_status, 'Cancelled'::execution_status) OR $2::execution_status = 'Cancelled'::execution_status)",173,15.966324999999994,0.024919999999999998,1.3936840000000001,0.09229089595375728,0.10797623793995363,172,1958,0,0,0,61181
+6650430479887907887,begin,22163,14.791677999999076,8.4e-05,0.750009,0.0006674041420385338,0.005554946999208566,0,0,0,0,0,0
+4146101597333302694,"UPDATE operations
+		SET status = $3::execution_status, updated_at = now(),
+			started_at = CASE
+				WHEN $3::execution_status = 'Running'::execution_status AND started_at IS NULL THEN now()
+				ELSE started_at
+			END,
+			finished_at = CASE
+				WHEN $3::execution_status IN ('Succeeded'::execution_status, 'Failed'::execution_status, 'Error'::execution_status, 'Cancelled'::execution_status, 'Omitted'::execution_status) THEN now()
+				ELSE finished_at
+			END
+		WHERE run_id = $1 AND node_id = $2
+		  AND (status NOT IN ('Cancelling'::execution_status, 'Cancelled'::execution_status) OR $3::execution_status = 'Cancelled'::execution_status)",200,13.166127999999999,0.021151,0.308963,0.06583063999999998,0.040445529730124684,198,1160,0,0,0,25818
+2064869707185898531,commit,22151,9.143912999999312,8.4e-05,0.465969,0.0004127991061351632,0.004036116136866394,0,0,0,0,0,0
+1665652288229303058,"UPDATE operations SET runner_address=NULL, runner_port=NULL, updated_at=now() WHERE run_id=$1 AND node_id=$2",105,8.866926000000001,0.028284,1.307844,0.08444691428571431,0.14970477159485882,105,593,0,0,0,10443
+2259451740824101458,"UPDATE runs SET workflow_name = $2, updated_at = now()
+		WHERE id = $1",86,8.462769,0.030567,2.513301,0.09840429069767444,0.26318341913692345,86,849,0,0,0,33722
+-5948611580520728468,"INSERT INTO pipeline_revision_inputs (pipeline_id, revision, input_name, artifact_id)
+			VALUES ($1, $2, $3, $4)",86,8.073051000000001,0.033349000000000004,0.612117,0.09387268604651168,0.08158817788524259,86,1009,0,0,0,30102
+-7579965810393066372,"DELETE FROM pipeline_revision_inputs
+		WHERE pipeline_id = $1 AND revision = $2",95,7.512069999999997,0.003669,1.138665,0.07907442105263157,0.2308892017690499,79,219,0,0,0,4967
+-6670585614210466397,SELECT status::text FROM runs WHERE id = $1 FOR KEY SHARE,105,5.213636000000003,0.022904,0.123919,0.049653676190476205,0.02023529322907321,105,373,0,0,0,13229
+1518314877587904035,"UPDATE operations SET runner_address = $3, runner_port = $4, updated_at = now()
+		WHERE run_id = $1 AND node_id = $2
+		  AND status IN ($5, $6, $7, $8, $9)
+		RETURNING status::text",104,4.331584999999998,0.024076,0.138959,0.04164985576923078,0.01453378549239023,104,579,0,0,0,15517
+-5462773738082793724,"SELECT id, folder_id, filename, content_type, size_bytes, s3_key, created_at
+		FROM artifacts
+		WHERE id = $1",181,4.085466,0.007712,0.349033,0.02257163535911601,0.03365937934891743,181,362,0,0,0,0
+4069583482847400904,"SELECT pipeline_id, node_id, content_type, s3_key
+		FROM node_contents
+		WHERE pipeline_id = $1 AND node_id = $2",217,3.5743519999999998,0.006294,0.105698,0.01647166820276498,0.011046863851747019,217,434,0,0,0,0
+-8984950107458934601,"SELECT id, pipeline_id, revision, inputs, workflow_name, status::text
+		FROM runs
+		WHERE id = $1",98,3.4557520000000004,0.019464,0.114662,0.03526277551020409,0.018245032713171724,98,243,0,0,0,57
+5020541243173341363,SELECT $2 FROM runs WHERE id = $1 AND status = $3 FOR UPDATE,86,3.195901,0.011023999999999999,0.200017,0.03716163953488374,0.030175499211651666,86,276,0,0,0,4713
+3214769768794513949,"SELECT node_id, status::text, attempt, exit_code FROM operations WHERE run_id = $1 ORDER BY node_id",86,2.549209999999999,0.005533000000000001,0.18235300000000002,0.029641976744186047,0.02400371105415894,0,214,0,0,0,0
+781749695632400697,"SELECT id, status::text, updated_at FROM runs WHERE id = $1",86,2.4177300000000006,0.006621,0.095416,0.028113139534883723,0.0155397937313559,86,175,0,0,0,364
+-7230542234929811475,SELECT extract($1 from clock_timestamp()),20,2.215977,0.038247,1.2369970000000001,0.11079885000000003,0.2586614074983501,20,0,0,0,0,0
+2136514946103978557,"SELECT 1 FROM ONLY ""public"".""pipeline_revisions"" x WHERE ""pipeline_id"" OPERATOR(pg_catalog.=) $1 AND ""revision"" OPERATOR(pg_catalog.=) $2 FOR KEY SHARE OF x",181,2.1848499999999995,0.004777,0.043838,0.01207099447513812,0.007029529258538905,181,543,0,0,0,32016
+-7097195030016898485,SELECT workflow_name FROM runs WHERE id = $1,104,2.0928880000000003,0.010180000000000002,0.041711,0.020123923076923074,0.007483118366969939,104,225,0,0,0,0
+-7195444412116091489,"SELECT $2 FROM ONLY ""public"".""runs"" x WHERE ""id"" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",105,1.2336070000000001,0.003215,0.052097,0.011748638095238092,0.008132374187540058,105,279,0,0,0,54
+-8449834165727879133,"SELECT 1 FROM ONLY ""public"".""artifacts"" x WHERE ""id"" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",86,1.190023,0.0061589999999999995,0.048344000000000005,0.013837476744186047,0.007792189673039408,86,258,0,0,0,5223
+8857724438028707122,"INSERT INTO artifacts (id, folder_id, filename, content_type, size_bytes, s3_key)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING created_at",9,1.0718729999999999,0.041402,0.638663,0.119097,0.18412993530837582,9,99,0,0,0,3713
+-4609146055403857470,"SELECT json_build_object($1,(SELECT json_agg(r) FROM runs r),$2,(SELECT json_agg(o) FROM operations o))",1,0.985847,0.985847,0.985847,0.985847,0,1,29,0,0,0,0
+-2594909418839724167,"SELECT run_id,node_id,status FROM operations WHERE run_id=$1 ORDER BY node_id",1,0.12506299999999998,0.12506299999999998,0.12506299999999998,0.12506299999999998,0,4,7,0,0,0,0
+2118103161860916237,SELECT status::text FROM operations WHERE run_id = $1 AND node_id = $2,2,0.084455,0.013709,0.070746,0.0422275,0.028518500000000002,2,12,0,0,0,0
+-8405931848721987157,"UPDATE runs SET status=$2, updated_at=now() WHERE id=$1 AND status NOT IN ($3,$4,$5,$6) RETURNING $7",1,0.076324,0.076324,0.076324,0.076324,0,1,15,0,0,0,317
+-76459657279029637,"SELECT run_id, node_id, status::text
+		FROM operations
+		WHERE run_id = $1
+		ORDER BY node_id",1,0.050901,0.050901,0.050901,0.050901,0,1,8,0,0,0,0
+2638761749396682439,"UPDATE operations SET status=$3, updated_at=now() WHERE run_id=$1 AND node_id=$2 AND status NOT IN ($4,$5,$6,$7,$8)",1,0.045999,0.045999,0.045999,0.045999,0,1,8,0,0,0,117
+-3201171566255261700,"UPDATE operations SET status=$2,finished_at=COALESCE(finished_at,now()),runner_address=$3,runner_port=$4,cancellation_claimed_at=$5,updated_at=now() WHERE run_id=$1 AND status=$6",1,0.029514,0.029514,0.029514,0.029514,0,1,8,0,0,0,117
+4795821215232336567,"UPDATE operations SET status=$2,updated_at=now() WHERE run_id=$1 AND status NOT IN ($3,$4,$5,$6,$7)",1,0.022756000000000002,0.022756000000000002,0.022756000000000002,0.022756000000000002,0,1,8,0,0,0,117
+-3511331058054157870,"SELECT status::text
+		FROM runs
+		WHERE id = $1",1,0.015571,0.015571,0.015571,0.015571,0,1,3,0,0,0,0
+3749380189022910195,rollback,12,0.008008,0.000376,0.001551,0.0006673333333333335,0.0003317406952559316,0,0,0,0,0,0

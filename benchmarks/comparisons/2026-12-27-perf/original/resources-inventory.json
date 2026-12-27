@@ -1,0 +1,207 @@
+[
+  {
+    "kind": "Namespace",
+    "ns": null,
+    "name": "pgraph-ab-original"
+  },
+  {
+    "kind": "Namespace",
+    "ns": null,
+    "name": "workflow-ab-original"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "pgraph-ab-original",
+    "name": "argo"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "pgraph-ab-original",
+    "name": "argo-server"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "pgraph-ab-original",
+    "name": "pgraph-services"
+  },
+  {
+    "kind": "ServiceAccount",
+    "ns": "workflow-ab-original",
+    "name": "argo"
+  },
+  {
+    "kind": "Secret",
+    "ns": "pgraph-ab-original",
+    "name": "minio-root"
+  },
+  {
+    "kind": "Secret",
+    "ns": "pgraph-ab-original",
+    "name": "postgres-secret"
+  },
+  {
+    "kind": "Secret",
+    "ns": "workflow-ab-original",
+    "name": "minio-root"
+  },
+  {
+    "kind": "Secret",
+    "ns": "workflow-ab-original",
+    "name": "argo.service-account-token"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-ab-original",
+    "name": "workflow-controller-configmap"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-ab-original",
+    "name": "artifact-repositories"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-ab-original",
+    "name": "apiserver-file-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-ab-original",
+    "name": "migrator-file-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-ab-original",
+    "name": "scheduler-file-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "pgraph-ab-original",
+    "name": "postgres-config"
+  },
+  {
+    "kind": "ConfigMap",
+    "ns": "workflow-ab-original",
+    "name": "artifact-repositories"
+  },
+  {
+    "kind": "Role",
+    "ns": "pgraph-ab-original",
+    "name": "argo-role"
+  },
+  {
+    "kind": "Role",
+    "ns": "pgraph-ab-original",
+    "name": "argo-server-role"
+  },
+  {
+    "kind": "Role",
+    "ns": "pgraph-ab-original",
+    "name": "pgraph-migrations-reader"
+  },
+  {
+    "kind": "Role",
+    "ns": "workflow-ab-original",
+    "name": "argo-role"
+  },
+  {
+    "kind": "Role",
+    "ns": "workflow-ab-original",
+    "name": "argo-server-role"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "pgraph-ab-original",
+    "name": "argo-binding"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "pgraph-ab-original",
+    "name": "argo-server-binding"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "pgraph-ab-original",
+    "name": "pgraph-services-read-migrations"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "workflow-ab-original",
+    "name": "argo-binding"
+  },
+  {
+    "kind": "RoleBinding",
+    "ns": "workflow-ab-original",
+    "name": "argo-server-binding"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-ab-original",
+    "name": "apiserver-service"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-ab-original",
+    "name": "argo-server"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-ab-original",
+    "name": "kafka-service"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-ab-original",
+    "name": "minio-service"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-ab-original",
+    "name": "postgres"
+  },
+  {
+    "kind": "Service",
+    "ns": "pgraph-ab-original",
+    "name": "scheduler-service"
+  },
+  {
+    "kind": "Pod",
+    "ns": "pgraph-ab-original",
+    "name": "kafka"
+  },
+  {
+    "kind": "Pod",
+    "ns": "pgraph-ab-original",
+    "name": "minio"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-ab-original",
+    "name": "apiserver"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-ab-original",
+    "name": "argo-server"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-ab-original",
+    "name": "workflow-controller"
+  },
+  {
+    "kind": "Deployment",
+    "ns": "pgraph-ab-original",
+    "name": "scheduler"
+  },
+  {
+    "kind": "StatefulSet",
+    "ns": "pgraph-ab-original",
+    "name": "postgres"
+  },
+  {
+    "kind": "Job",
+    "ns": "pgraph-ab-original",
+    "name": "pgraph-migrations-1"
+  }
+]

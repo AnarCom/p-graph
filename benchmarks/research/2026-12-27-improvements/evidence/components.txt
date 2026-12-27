@@ -1,0 +1,93 @@
+=== RUN   TestResearchFrameSizes
+    research_test.go:19: nodes=10 snapshot_bytes=391 one_node_delta_bytes=67
+    research_test.go:19: nodes=100 snapshot_bytes=3631 one_node_delta_bytes=67
+    research_test.go:19: nodes=1000 snapshot_bytes=36031 one_node_delta_bytes=67
+    research_test.go:19: nodes=10000 snapshot_bytes=360031 one_node_delta_bytes=67
+--- PASS: TestResearchFrameSizes (0.00s)
+=== RUN   TestResearchRetention
+    research_test.go:33: runs=10000 nodes_per_run=20 retained_heap_bytes=27031800 bytes_per_run=2703.2
+--- PASS: TestResearchRetention (0.06s)
+=== RUN   TestResearchFrameSizes
+    research_test.go:19: nodes=10 snapshot_bytes=391 one_node_delta_bytes=67
+    research_test.go:19: nodes=100 snapshot_bytes=3631 one_node_delta_bytes=67
+    research_test.go:19: nodes=1000 snapshot_bytes=36031 one_node_delta_bytes=67
+    research_test.go:19: nodes=10000 snapshot_bytes=360031 one_node_delta_bytes=67
+--- PASS: TestResearchFrameSizes (0.00s)
+=== RUN   TestResearchRetention
+    research_test.go:33: runs=10000 nodes_per_run=20 retained_heap_bytes=27037504 bytes_per_run=2703.8
+--- PASS: TestResearchRetention (0.07s)
+=== RUN   TestResearchFrameSizes
+    research_test.go:19: nodes=10 snapshot_bytes=391 one_node_delta_bytes=67
+    research_test.go:19: nodes=100 snapshot_bytes=3631 one_node_delta_bytes=67
+    research_test.go:19: nodes=1000 snapshot_bytes=36031 one_node_delta_bytes=67
+    research_test.go:19: nodes=10000 snapshot_bytes=360031 one_node_delta_bytes=67
+--- PASS: TestResearchFrameSizes (0.00s)
+=== RUN   TestResearchRetention
+    research_test.go:33: runs=10000 nodes_per_run=20 retained_heap_bytes=27032248 bytes_per_run=2703.2
+--- PASS: TestResearchRetention (0.06s)
+goos: linux
+goarch: arm64
+pkg: github.com/AnarCom/p-graph/internal/service/lines
+BenchmarkResearchLineState
+BenchmarkResearchLineState/10
+BenchmarkResearchLineState/10-2         	  465993	       520.6 ns/op	    1240 B/op	       4 allocs/op
+BenchmarkResearchLineState/10-2         	  429079	       562.2 ns/op	    1240 B/op	       4 allocs/op
+BenchmarkResearchLineState/10-2         	  460994	       546.4 ns/op	    1240 B/op	       4 allocs/op
+BenchmarkResearchLineState/100
+BenchmarkResearchLineState/100-2        	   69835	      3254 ns/op	    9560 B/op	       4 allocs/op
+BenchmarkResearchLineState/100-2        	   75216	      3421 ns/op	    9560 B/op	       4 allocs/op
+BenchmarkResearchLineState/100-2        	   68055	      3256 ns/op	    9560 B/op	       4 allocs/op
+BenchmarkResearchLineState/1000
+BenchmarkResearchLineState/1000-2       	    5811	     41579 ns/op	  147584 B/op	       6 allocs/op
+BenchmarkResearchLineState/1000-2       	    6145	     44322 ns/op	  147584 B/op	       6 allocs/op
+BenchmarkResearchLineState/1000-2       	    5353	     39535 ns/op	  147584 B/op	       6 allocs/op
+BenchmarkResearchLineState/10000
+BenchmarkResearchLineState/10000-2      	     445	    538290 ns/op	 1180337 B/op	      34 allocs/op
+BenchmarkResearchLineState/10000-2      	     432	    524918 ns/op	 1180336 B/op	      34 allocs/op
+BenchmarkResearchLineState/10000-2      	     470	    540818 ns/op	 1180336 B/op	      34 allocs/op
+PASS
+ok  	github.com/AnarCom/p-graph/internal/service/lines	3.997s
+goos: linux
+goarch: arm64
+pkg: github.com/AnarCom/p-graph/researchio
+BenchmarkResearchDownload
+BenchmarkResearchDownload/read_all_1MiB
+BenchmarkResearchDownload/read_all_1MiB-2         	    1185	    175242 ns/op	5983.57 MB/s	 2228040 B/op	      26 allocs/op
+BenchmarkResearchDownload/read_all_1MiB-2         	    1288	    189258 ns/op	5540.47 MB/s	 2228040 B/op	      26 allocs/op
+BenchmarkResearchDownload/read_all_1MiB-2         	    1294	    162108 ns/op	6468.39 MB/s	 2228040 B/op	      26 allocs/op
+BenchmarkResearchDownload/stream_1MiB
+BenchmarkResearchDownload/stream_1MiB-2           	   14235	     18556 ns/op	56508.29 MB/s	      24 B/op	       1 allocs/op
+BenchmarkResearchDownload/stream_1MiB-2           	   13484	     17014 ns/op	61629.82 MB/s	      24 B/op	       1 allocs/op
+BenchmarkResearchDownload/stream_1MiB-2           	   13946	     17173 ns/op	61061.00 MB/s	      24 B/op	       1 allocs/op
+BenchmarkResearchDownload/read_all_64MiB
+BenchmarkResearchDownload/read_all_64MiB-2        	      12	  29540298 ns/op	2271.77 MB/s	165347162 B/op	      37 allocs/op
+BenchmarkResearchDownload/read_all_64MiB-2        	      12	  33288983 ns/op	2015.95 MB/s	165347144 B/op	      37 allocs/op
+BenchmarkResearchDownload/read_all_64MiB-2        	      12	  25782256 ns/op	2602.91 MB/s	165347144 B/op	      37 allocs/op
+BenchmarkResearchDownload/stream_64MiB
+BenchmarkResearchDownload/stream_64MiB-2          	     213	   1095185 ns/op	61276.26 MB/s	      25 B/op	       1 allocs/op
+BenchmarkResearchDownload/stream_64MiB-2          	     224	   1161493 ns/op	57778.09 MB/s	      25 B/op	       1 allocs/op
+BenchmarkResearchDownload/stream_64MiB-2          	     220	   1093988 ns/op	61343.33 MB/s	      62 B/op	       1 allocs/op
+PASS
+ok  	github.com/AnarCom/p-graph/researchio	5.042s
+goos: linux
+goarch: arm64
+pkg: github.com/AnarCom/p-graph/internal/worker/runs
+BenchmarkResearchBuildWorkflow
+BenchmarkResearchBuildWorkflow/10
+BenchmarkResearchBuildWorkflow/10-2         	    2511	     85529 ns/op	     22337 workflow_bytes	   69304 B/op	     986 allocs/op
+BenchmarkResearchBuildWorkflow/10-2         	    2790	     85265 ns/op	     22337 workflow_bytes	   69372 B/op	     986 allocs/op
+BenchmarkResearchBuildWorkflow/10-2         	    2835	     87276 ns/op	     22337 workflow_bytes	   68968 B/op	     986 allocs/op
+BenchmarkResearchBuildWorkflow/100
+BenchmarkResearchBuildWorkflow/100-2        	     266	    951352 ns/op	    217365 workflow_bytes	  736521 B/op	    9640 allocs/op
+BenchmarkResearchBuildWorkflow/100-2        	     261	    888573 ns/op	    217365 workflow_bytes	  736496 B/op	    9641 allocs/op
+BenchmarkResearchBuildWorkflow/100-2        	     276	    946628 ns/op	    217365 workflow_bytes	  737644 B/op	    9641 allocs/op
+BenchmarkResearchBuildWorkflow/1000
+BenchmarkResearchBuildWorkflow/1000-2       	      20	  11976711 ns/op	   2185663 workflow_bytes	 9064564 B/op	   96071 allocs/op
+BenchmarkResearchBuildWorkflow/1000-2       	      18	  13517751 ns/op	   2185663 workflow_bytes	10283911 B/op	   96078 allocs/op
+BenchmarkResearchBuildWorkflow/1000-2       	      19	  11970426 ns/op	   2185663 workflow_bytes	 9194717 B/op	   96072 allocs/op
+BenchmarkResearchBuildWorkflow/5000
+BenchmarkResearchBuildWorkflow/5000-2       	       3	 100794829 ns/op	  11013661 workflow_bytes	44280253 B/op	  480122 allocs/op
+BenchmarkResearchBuildWorkflow/5000-2       	       2	 100598942 ns/op	  11013661 workflow_bytes	49879072 B/op	  480129 allocs/op
+BenchmarkResearchBuildWorkflow/5000-2       	       3	 100059781 ns/op	  11013661 workflow_bytes	55465525 B/op	  480134 allocs/op
+PASS
+ok  	github.com/AnarCom/p-graph/internal/worker/runs	4.602s

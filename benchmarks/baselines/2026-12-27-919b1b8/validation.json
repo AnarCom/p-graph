@@ -1,0 +1,43 @@
+{
+  "application_source_modified": false,
+  "original_deployments": [
+    {
+      "name": "apiserver",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "argo-server",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "frontend",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "scheduler",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "workflow-controller",
+      "ready": 1,
+      "desired": 1
+    }
+  ],
+  "temporary_namespaces_removed": [
+    "pgraph-baseline-919b",
+    "workflow-baseline-919b"
+  ],
+  "measurement_monitor_stopped": true,
+  "benchmark_port_forward_stopped": true,
+  "summary_regenerated_from_packaged_gzip": true,
+  "http_rows": 20217,
+  "run_attempts": 95,
+  "accepted_runs": 86,
+  "python_pods": 104,
+  "self_comparison_zero_deltas": true,
+  "generated_credentials_excluded": true
+}

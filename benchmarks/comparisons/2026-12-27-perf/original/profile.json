@@ -1,0 +1,59 @@
+{
+  "protocol": "pgraph-fresh-ab-v1",
+  "architecture": "arm64",
+  "node_cpu": 6,
+  "node_memory_Ki": 8112032,
+  "kubernetes": "v1.35.0+k3s1",
+  "argo": "v3.4.6",
+  "postgres": "16-alpine",
+  "kafka": "3.9",
+  "worker": {
+    "poll_interval_seconds": 5,
+    "batch_size": 10,
+    "concurrency": 4
+  },
+  "requests_per_service": {
+    "cpu": "50m",
+    "memory": "64Mi"
+  },
+  "cpu_limit_per_service": "1",
+  "memory_limit_MiB": {
+    "apiserver": 512,
+    "scheduler": 256,
+    "postgres": 768,
+    "kafka": 1024,
+    "minio": 512,
+    "argo-server": 256,
+    "workflow-controller": 256,
+    "migrator": 256
+  },
+  "workflow_task_limits": null,
+  "kafka_partitions": 1,
+  "kafka_replication_factor": 1,
+  "kafka_heap_MiB": 512,
+  "transport": "kubectl port-forward, HTTP keepalive, aiohttp connector limit64, API read semaphore32",
+  "line_observers": "every second submitted run; cancellation always observed",
+  "main_status_timeout_s": 120,
+  "later_terminal_grace_s": 20,
+  "workloads_sha256": "1f6d3096542fb1d7f9e56907fcadb20b9f6bf1e805c615ac936a0c3c789db93c",
+  "stages": [
+    "smoke",
+    "ab_load"
+  ],
+  "api_read_initial": {
+    "rates": [
+      100,
+      1000
+    ],
+    "duration_s": 10
+  },
+  "runner": "Python 3.12 with original line tracer and nodeserver; warm images",
+  "storage": "emptyDir; no disk throttling",
+  "host_shared_with_original_project": true,
+  "download64": {
+    "sequential": 3,
+    "concurrent": 4,
+    "concurrent_rounds": 1
+  },
+  "uploads_before_downloads": true
+}

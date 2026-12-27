@@ -1,0 +1,34 @@
+{
+  "type": "hypothetical latency budget, NOT measured improved version",
+  "assumptions": {
+    "post_to_workflow_s": 0.5,
+    "last_main_to_run_terminal_s": 2,
+    "unchanged": "workflow-to-first-main and first-to-last-main spans from each measured run; no effect on contention, artifact time or failures modeled"
+  },
+  "profiles": {
+    "short/short": {
+      "n": 12,
+      "observed_total_p50_s": 24.815046072006226,
+      "model_dispatch_only_p50_s": 15.602709412574768,
+      "model_dispatch_and_finish_p50_s": 7.0
+    },
+    "mixed_matched/short": {
+      "n": 12,
+      "observed_total_p50_s": 36.21141493320465,
+      "model_dispatch_only_p50_s": 21.368309497833252,
+      "model_dispatch_and_finish_p50_s": 10.0
+    },
+    "long_matched/long": {
+      "n": 6,
+      "observed_total_p50_s": 37.780041098594666,
+      "model_dispatch_only_p50_s": 32.324134349823,
+      "model_dispatch_and_finish_p50_s": 27.0
+    },
+    "chain4/chain4": {
+      "n": 3,
+      "observed_total_p50_s": 47.23474979400635,
+      "model_dispatch_only_p50_s": 40.045217990875244,
+      "model_dispatch_and_finish_p50_s": 34.5
+    }
+  }
+}

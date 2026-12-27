@@ -1,0 +1,683 @@
+{
+  "nodes": [
+    {
+      "name": "colima",
+      "capacity": {
+        "cpu": "6",
+        "ephemeral-storage": "19221248Ki",
+        "hugepages-1Gi": "0",
+        "hugepages-2Mi": "0",
+        "hugepages-32Mi": "0",
+        "hugepages-64Ki": "0",
+        "memory": "8112032Ki",
+        "pods": "110"
+      },
+      "allocatable": {
+        "cpu": "6",
+        "ephemeral-storage": "18698430040",
+        "hugepages-1Gi": "0",
+        "hugepages-2Mi": "0",
+        "hugepages-32Mi": "0",
+        "hugepages-64Ki": "0",
+        "memory": "8112032Ki",
+        "pods": "110"
+      },
+      "nodeInfo": {
+        "architecture": "arm64",
+        "bootID": "ad8e1cf2-e0d4-48d3-9d2e-c5d2e67702db",
+        "containerRuntimeVersion": "docker://29.5.2",
+        "kernelVersion": "6.8.0-117-generic",
+        "kubeProxyVersion": "",
+        "kubeletVersion": "v1.35.0+k3s1",
+        "machineID": "603710ff321e43c0b2567a2572a29802",
+        "operatingSystem": "linux",
+        "osImage": "Ubuntu 24.04.4 LTS",
+        "systemUUID": "4df8d980-bed5-004f-a5d5-c4163cd38282"
+      }
+    }
+  ],
+  "top": "NAME     CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   \ncolima   955m         15%      2931Mi          37%         \n",
+  "application_commit": "919b1b8fbbd6596b71611b0870cf45a116f34fb0",
+  "warm_images": true,
+  "transport": "host kubectl port-forward, keepalive, websocket Origin http://localhost:5173",
+  "pod_containers": [
+    {
+      "pod": "apiserver-7c559b9fc-rhwcc",
+      "containers": [
+        {
+          "name": "apiserver",
+          "image": "pgraph-baseline:919b1b8",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "512Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://f2ff678e1b75253924ec10c0fb624d2030619be52226d05d9bf201445ead3c10",
+          "image": "pgraph-baseline:919b1b8",
+          "imageID": "docker-pullable://pgraph-baseline@sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33",
+          "lastState": {
+            "terminated": {
+              "containerID": "docker://a431b393246890385de5ebfafea769294815498cca149615108ae1c0d69636e4",
+              "exitCode": 137,
+              "finishedAt": "2026-12-27T19:51:58Z",
+              "reason": "OOMKilled",
+              "startedAt": "2026-12-27T19:35:02Z"
+            }
+          },
+          "name": "apiserver",
+          "ready": true,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "512Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 1,
+          "started": true,
+          "state": {
+            "running": {
+              "startedAt": "2026-12-27T19:51:59Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/etc/apiserver",
+              "name": "apiserver-config",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            },
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-8x522",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "pod": "argo-server-55f4b9dccf-n8j6p",
+      "containers": [
+        {
+          "name": "argo-server",
+          "image": "quay.io/argoproj/argocli:v3.4.6",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://9484cd677c3c2a75b23eae74fcc39ec08c1133b271b416c21f4c8ab3f9bdd1df",
+          "image": "quay.io/argoproj/argocli:v3.4.6",
+          "imageID": "docker-pullable://quay.io/argoproj/argocli@sha256:c34ece406376009910f076868ad4e0f8f2779107dff5dee952b0636b06d2fe03",
+          "lastState": {},
+          "name": "argo-server",
+          "ready": true,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 0,
+          "started": true,
+          "state": {
+            "running": {
+              "startedAt": "2026-12-27T19:30:54Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/tmp",
+              "name": "tmp"
+            },
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-mlrrb",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "pod": "kafka",
+      "containers": [
+        {
+          "name": "kafka",
+          "image": "bitnamilegacy/kafka:3.9",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://1006c8bffa0df796f0e20b3a55eef36d2a71a7d5e5404878ada88dc9f3a532e9",
+          "image": "bitnamilegacy/kafka:3.9",
+          "imageID": "docker-pullable://bitnamilegacy/kafka@sha256:55df55bfc7ed5980447387620afa3498eab3985a4d8c731013d82b3fa8b43bff",
+          "lastState": {},
+          "name": "kafka",
+          "ready": true,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "1Gi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 0,
+          "started": true,
+          "state": {
+            "running": {
+              "startedAt": "2026-12-27T19:24:16Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/bitnami/kafka",
+              "name": "kafka-data"
+            },
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-wkxhz",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "pod": "minio",
+      "containers": [
+        {
+          "name": "minio",
+          "image": "cr.yandex/mirror/minio/minio:latest",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "512Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://2458a44557539cc126b105d334e299664a43dfcf2687cf2776308d2acccfcf54",
+          "image": "cr.yandex/mirror/minio/minio:latest",
+          "imageID": "docker-pullable://cr.yandex/mirror/minio/minio@sha256:6b8ba482948772c6e49edec1ee0860fb41baa10a274bff7a8fb385e45adbab32",
+          "lastState": {},
+          "name": "minio",
+          "ready": true,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "512Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 0,
+          "started": true,
+          "state": {
+            "running": {
+              "startedAt": "2026-12-27T19:24:15Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/data",
+              "name": "minio-data"
+            },
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-r95zh",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "pod": "pgraph-migrations-1-w59gq",
+      "containers": [
+        {
+          "name": "migrator",
+          "image": "pgraph-baseline:919b1b8",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://e473ac9af2bc14fc926d20cbb28b83afcd5a17cf134e0fcebf1d139a57aa0559",
+          "image": "pgraph-baseline:919b1b8",
+          "imageID": "docker-pullable://pgraph-baseline@sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33",
+          "lastState": {},
+          "name": "migrator",
+          "ready": false,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 0,
+          "started": false,
+          "state": {
+            "terminated": {
+              "containerID": "docker://e473ac9af2bc14fc926d20cbb28b83afcd5a17cf134e0fcebf1d139a57aa0559",
+              "exitCode": 0,
+              "finishedAt": "2026-12-27T19:25:42Z",
+              "reason": "Completed",
+              "startedAt": "2026-12-27T19:25:42Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/etc/migrator",
+              "name": "migrator-config",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            },
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-7rbft",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "pod": "postgres-0",
+      "containers": [
+        {
+          "name": "postgres",
+          "image": "postgres:16-alpine",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "768Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://6953ae9fd84588e21d75b432daf5f6a0429c32383d119002ae3457ddcfaf2db4",
+          "image": "postgres:16-alpine",
+          "imageID": "docker-pullable://postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+          "lastState": {},
+          "name": "postgres",
+          "ready": true,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "768Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 0,
+          "started": true,
+          "state": {
+            "running": {
+              "startedAt": "2026-12-27T19:24:16Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/var/lib/postgresql/data",
+              "name": "postgres-data"
+            },
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-zh2dg",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "pod": "scheduler-b654cfb75-kcmc9",
+      "containers": [
+        {
+          "name": "scheduler",
+          "image": "pgraph-baseline:919b1b8",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://30b3b531e5d66b7bfa05efba48a822f4c5d1547c867d02c6052d73d4a6e2af41",
+          "image": "pgraph-baseline:919b1b8",
+          "imageID": "docker-pullable://pgraph-baseline@sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33",
+          "lastState": {},
+          "name": "scheduler",
+          "ready": true,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 0,
+          "started": true,
+          "state": {
+            "running": {
+              "startedAt": "2026-12-27T19:35:03Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/etc/scheduler",
+              "name": "scheduler-config",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            },
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-b4rzj",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "pod": "workflow-controller-5bc965b759-mzfxs",
+      "containers": [
+        {
+          "name": "workflow-controller",
+          "image": "quay.io/argoproj/workflow-controller:v3.4.6",
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          }
+        }
+      ],
+      "status": [
+        {
+          "allocatedResources": {
+            "cpu": "50m",
+            "memory": "64Mi"
+          },
+          "containerID": "docker://91662911d92099d102ffc81991309ba03f1650abee52c1d44948a6d9da5206d7",
+          "image": "quay.io/argoproj/workflow-controller:v3.4.6",
+          "imageID": "docker-pullable://quay.io/argoproj/workflow-controller@sha256:69e54c74942fb1fe08b9675e608921a1a93de4c4ff8e6bd6be454aa8f81cdcbe",
+          "lastState": {},
+          "name": "workflow-controller",
+          "ready": true,
+          "resources": {
+            "limits": {
+              "cpu": "1",
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "50m",
+              "memory": "64Mi"
+            }
+          },
+          "restartCount": 0,
+          "started": true,
+          "state": {
+            "running": {
+              "startedAt": "2026-12-27T19:30:54Z"
+            }
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount",
+              "name": "kube-api-access-qwpxl",
+              "readOnly": true,
+              "recursiveReadOnly": "Disabled"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "image_inspect": [
+    {
+      "Id": "sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33",
+      "RepoTags": [
+        "pgraph-baseline:919b1b8"
+      ],
+      "RepoDigests": [
+        "pgraph-baseline@sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2026-12-27T22:25:02.672242571+03:00"
+    },
+    {
+      "Id": "sha256:41a8cacaedd51bda3e8d26e7b79b4c339ad5a248d459c994304730db9a569d92",
+      "RepoTags": [
+        "pgraph-python-runner:3.12"
+      ],
+      "RepoDigests": [
+        "pgraph-python-runner@sha256:41a8cacaedd51bda3e8d26e7b79b4c339ad5a248d459c994304730db9a569d92"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2026-12-27T22:25:38.621559266+03:00"
+    },
+    {
+      "Id": "sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33",
+      "RepoTags": [
+        "pgraph-baseline:919b1b8"
+      ],
+      "RepoDigests": [
+        "pgraph-baseline@sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2026-12-27T22:25:02.672242571+03:00"
+    },
+    {
+      "Id": "sha256:c34ece406376009910f076868ad4e0f8f2779107dff5dee952b0636b06d2fe03",
+      "RepoTags": [
+        "quay.io/argoproj/argocli:v3.4.6"
+      ],
+      "RepoDigests": [
+        "quay.io/argoproj/argocli@sha256:c34ece406376009910f076868ad4e0f8f2779107dff5dee952b0636b06d2fe03"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2023-03-31T19:48:06.230332789Z"
+    },
+    {
+      "Id": "sha256:55df55bfc7ed5980447387620afa3498eab3985a4d8c731013d82b3fa8b43bff",
+      "RepoTags": [
+        "bitnamilegacy/kafka:3.9"
+      ],
+      "RepoDigests": [
+        "bitnamilegacy/kafka@sha256:55df55bfc7ed5980447387620afa3498eab3985a4d8c731013d82b3fa8b43bff"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2025-03-15T19:54:17.087199088Z"
+    },
+    {
+      "Id": "sha256:6b8ba482948772c6e49edec1ee0860fb41baa10a274bff7a8fb385e45adbab32",
+      "RepoTags": [
+        "cr.yandex/mirror/minio/minio:latest"
+      ],
+      "RepoDigests": [
+        "cr.yandex/mirror/minio/minio@sha256:6b8ba482948772c6e49edec1ee0860fb41baa10a274bff7a8fb385e45adbab32"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux",
+      "Created": "2023-08-10T00:14:23.488785475Z"
+    },
+    {
+      "Id": "sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33",
+      "RepoTags": [
+        "pgraph-baseline:919b1b8"
+      ],
+      "RepoDigests": [
+        "pgraph-baseline@sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2026-12-27T22:25:02.672242571+03:00"
+    },
+    {
+      "Id": "sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+      "RepoTags": [
+        "postgres:16-alpine"
+      ],
+      "RepoDigests": [
+        "postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2026-11-18T21:32:45.361642157Z"
+    },
+    {
+      "Id": "sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33",
+      "RepoTags": [
+        "pgraph-baseline:919b1b8"
+      ],
+      "RepoDigests": [
+        "pgraph-baseline@sha256:09bf4adf765cca9e6a7a88d3a26f52641005d42a10d29c838556476864e1ff33"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2026-12-27T22:25:02.672242571+03:00"
+    },
+    {
+      "Id": "sha256:69e54c74942fb1fe08b9675e608921a1a93de4c4ff8e6bd6be454aa8f81cdcbe",
+      "RepoTags": [
+        "quay.io/argoproj/workflow-controller:v3.4.6"
+      ],
+      "RepoDigests": [
+        "quay.io/argoproj/workflow-controller@sha256:69e54c74942fb1fe08b9675e608921a1a93de4c4ff8e6bd6be454aa8f81cdcbe"
+      ],
+      "Architecture": "arm64",
+      "Os": "linux",
+      "Created": "2023-03-31T19:01:56.484236934Z"
+    }
+  ],
+  "generated_file_sha256": {
+    "api/asyncapi-apiserver.yaml": "9bd99817e1652895dd884775658ed2a7509e526eef2b783c88b81ea78ba18a4d",
+    "api/openapi-scheduler.yaml": "abeb226fb2034e42db6139c63889a24f863bac7596d9b5a21606bfc65d54a820",
+    "api/openapi-nodeserver.yaml": "e39ee94d040f73bd485474c5920b5bad2603860ea2ed53cc2b415c58eb9751a8",
+    "api/openapi-apiserver.yaml": "121505fbe50a7c6517dcdef2f30bbba76955db2182e2ecc86ed2d75b7c86ae30"
+  }
+}

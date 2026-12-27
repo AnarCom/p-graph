@@ -1,0 +1,5 @@
+original warmup completed; measurement started
+original measurement complete; capturing diagnostics
+captured environment, clocks, synthetic DB and component logs; credentials excluded
+{"http_requests": 11230, "accepted_runs": 59, "summary": "/tmp/pgraph-perf-work/original/results/summary.json"}
+original results saved
