@@ -8,6 +8,7 @@ import {
   IconButton,
   Paper,
   Tooltip,
+  type TooltipProps,
   Badge,
   CircularProgress,
   Stack,
@@ -34,6 +35,25 @@ import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
+
+function ToolbarTooltip(props: Pick<TooltipProps, 'children' | 'title'>) {
+  const [state, setState] = useState<'closed' | 'open' | 'dismissed'>('closed');
+  const close = () => setState('closed');
+
+  return (
+    <Tooltip
+      {...props}
+      disableInteractive
+      open={state === 'open'}
+      onOpen={() => setState((current) => current === 'dismissed' ? current : 'open')}
+      onClose={close}
+      onMouseLeave={close}
+      onBlur={close}
+      onClickCapture={() => setState('dismissed')}
+      slotProps={state === 'dismissed' ? { transition: { timeout: 0 } } : undefined}
+    />
+  );
+}
 
 export function BackendPanel({
   repository,
@@ -219,7 +239,7 @@ export function BackendPanel({
           backdropFilter: 'blur(12px)',
         }}
       >
-        <Tooltip
+        <ToolbarTooltip
           title={
             starting
               ? 'Подготовка запуска…'
@@ -255,9 +275,9 @@ export function BackendPanel({
               )}
             </IconButton>
           </span>
-        </Tooltip>
+        </ToolbarTooltip>
         <Divider orientation="vertical" flexItem sx={{ my: 1, mx: 0.25 }} />
-        <Tooltip title={filesTitle}>
+        <ToolbarTooltip title={filesTitle}>
           <IconButton
             size="small"
             aria-label={filesTitle}
@@ -271,8 +291,8 @@ export function BackendPanel({
               <TuneRoundedIcon fontSize="small" />
             </Badge>
           </IconButton>
-        </Tooltip>
-        <Tooltip title="Каталог файлов">
+        </ToolbarTooltip>
+        <ToolbarTooltip title="Каталог файлов">
           <IconButton
             size="small"
             aria-label="Каталог файлов"
@@ -282,8 +302,8 @@ export function BackendPanel({
           >
             <FolderOpenRoundedIcon fontSize="small" />
           </IconButton>
-        </Tooltip>
-        <Tooltip title="Запуски и результаты">
+        </ToolbarTooltip>
+        <ToolbarTooltip title="Запуски и результаты">
           <IconButton
             size="small"
             aria-label="Запуски и результаты"
@@ -295,8 +315,8 @@ export function BackendPanel({
           >
             <HistoryRoundedIcon fontSize="small" />
           </IconButton>
-        </Tooltip>
-        <Tooltip title="Логи запуска">
+        </ToolbarTooltip>
+        <ToolbarTooltip title="Логи запуска">
           <IconButton
             size="small"
             aria-label="Логи запуска"
@@ -311,15 +331,15 @@ export function BackendPanel({
           >
             <TerminalRoundedIcon fontSize="small" />
           </IconButton>
-        </Tooltip>
+        </ToolbarTooltip>
         {runId && (
-          <Tooltip title={connection || 'Открыть выбранный запуск'}>
+          <ToolbarTooltip title={connection || 'Открыть выбранный запуск'}>
             <StatusChip
               status={selectedStatus}
               onClick={() => togglePanel('runs')}
               sx={{ maxWidth: 140, minWidth: 0, mr: 0.5 }}
             />
-          </Tooltip>
+          </ToolbarTooltip>
         )}
       </Paper>
       {!panel && !error && backToDraft && <Box sx={{ mt: 1 }}>{backToDraft}</Box>}

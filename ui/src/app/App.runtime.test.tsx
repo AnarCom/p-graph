@@ -186,6 +186,22 @@ describe('HTTP execution UI', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
+  it('dismisses the toolbar tooltip on click until the pointer returns', async () => {
+    vi.stubGlobal('fetch', backend());
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    const button = await screen.findByRole('button', { name: 'Файлы для запуска' });
+    fireEvent.mouseOver(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Файлы для запуска');
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.mouseOver(button.querySelector('svg')!, { relatedTarget: button });
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    fireEvent.mouseOut(button);
+    fireEvent.mouseOver(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Файлы для запуска');
+  });
+
   it('assigns a file, saves, validates, publishes, runs and shows real statuses, logs and downloads', async () => {
     const fetchMock = backend();
     vi.stubGlobal('fetch', fetchMock);
