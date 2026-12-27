@@ -1,3 +1,4 @@
+import { downloadBlob } from '../downloadBlob';
 import type {
   NodeCatalog,
   NodeLogs,
@@ -390,14 +391,7 @@ export class HttpPipelineRepository implements PipelineRepository {
   }
   async download(path: string, filename: string) {
     const blob = await (await this.request(path)).blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(blob, filename);
   }
 }
 

@@ -1,3 +1,4 @@
+import { downloadBlob } from '../downloadBlob';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   Accordion,
@@ -165,14 +166,7 @@ export function RunLogsPanel({
     const blob = new Blob([exportLogs(run, selected, records, mock)], {
       type: 'text/plain;charset=utf-8',
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `pgraph-${run.runId.slice(0, 8)}.log`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(blob, `pgraph-${run.runId.slice(0, 8)}.log`);
   };
   if (!open) return null;
   return (
