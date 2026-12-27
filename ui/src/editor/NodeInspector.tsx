@@ -160,13 +160,11 @@ export function NodeInspector({
           )}
           {nodeType &&
             Object.entries(nodeType.configSchema.properties)
-              .filter(
-                ([name]) =>
-                  !(
-                    node.type === 'builtin.python' &&
-                    ['pythonVersion', 'requirements'].includes(name)
-                  ),
-              )
+              .filter(([name]) => {
+                if (node.type === 'builtin.file-input') return name !== 'inputName';
+                if (node.type === 'builtin.python') return !['pythonVersion', 'requirements'].includes(name);
+                return true;
+              })
               .map(([name, schema]) => {
                 const fieldIssue = issues.find(
                   (current) => current.location.configPath === `/${name}`,

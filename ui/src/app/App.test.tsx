@@ -250,6 +250,7 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: 'Настройки кубика' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Настройки кубика · Загруженный файл'));
     expect(screen.getByLabelText('Название кубика')).toHaveValue('Загруженный файл');
+    expect(screen.queryByLabelText('Имя входа')).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Настройки кубика · Обработать файл'));
     expect(screen.getByLabelText('Название кубика')).toHaveValue('Обработать файл');
     fireEvent.mouseDown(
