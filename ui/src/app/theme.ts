@@ -11,6 +11,7 @@ const dropdownPaper = {
 
 export const appTheme = createTheme({
   cssVariables: true,
+  focusVisible: true,
   palette: {
     mode: 'dark',
     primary: {
@@ -81,7 +82,14 @@ export const appTheme = createTheme({
     MuiButton: {
       defaultProps: {
         disableElevation: true,
+        disableFocusRipple: true,
       },
+    },
+    MuiIconButton: {
+      defaultProps: { disableFocusRipple: true },
+    },
+    MuiToggleButton: {
+      defaultProps: { disableFocusRipple: true },
     },
     MuiTooltip: {
       defaultProps: {

@@ -17,14 +17,6 @@ export class LocalPipelineRepository implements PipelineRepository {
     repository: Pick<HttpPipelineRepository, 'getLatestDraft' | 'getNodeCatalog'>;
   }) {}
 
-  hasDraft(pipelineId: string) {
-    try {
-      return localStorage.getItem(storageKey(pipelineId)) !== null;
-    } catch {
-      return false;
-    }
-  }
-
   private initialDraft() {
     return this.source
       ? this.source.repository.getLatestDraft(this.source.pipelineId)

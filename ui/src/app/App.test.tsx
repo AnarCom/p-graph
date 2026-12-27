@@ -118,9 +118,10 @@ describe('App', () => {
         'http://apiserver.local/api/v1/pipelines/20000000-0000-4000-8000-000000000000/draft',
         expect.anything(),
       );
-      expect(
-        screen.getByRole('link', { name: 'Черновик' }),
-      ).toHaveAttribute('href', '?mock=true&returnPipelineId=20000000-0000-4000-8000-000000000000');
+      const header = within(screen.getByRole('banner'));
+      expect(header.getByRole('button', { name: 'Pipeline' })).toBeVisible();
+      expect(header.queryByRole('link', { name: 'Черновик' })).not.toBeInTheDocument();
+      expect(header.queryByRole('button', { name: /Импорт/ })).not.toBeInTheDocument();
       act(() =>
         useEditorStore.getState().updateNodeTitle('python-read', 'HTTP edit'),
       );

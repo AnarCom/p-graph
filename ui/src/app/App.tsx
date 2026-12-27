@@ -177,7 +177,6 @@ export function App() {
   const [jsonOpen, setJsonOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [canvasVersion, setCanvasVersion] = useState(0);
-  const [importOpen, setImportOpen] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('content');
   const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(
@@ -542,23 +541,6 @@ export function App() {
 
           <Box sx={{ flex: 1 }} />
 
-          {!isMock && (
-            <>
-              <Button
-                disabled={busy || runtimeBusy}
-                onClick={() => setPipelinesOpen(true)}
-              >
-                Pipeline
-              </Button>
-              <Button
-                disabled={busy || runtimeBusy}
-                aria-label="Импорт локального черновика"
-                onClick={() => setImportOpen(true)}
-              >
-                Импорт
-              </Button>
-            </>
-          )}
           {isMock ? (
             <Button
               component="a"
@@ -575,13 +557,10 @@ export function App() {
             </Button>
           ) : (
             <Button
-              color="inherit"
-              component="a"
-              href={`?mock=true&returnPipelineId=${encodeURIComponent(pipelineId)}`}
-              target="_blank"
-              rel="noopener"
+              disabled={busy || runtimeBusy}
+              onClick={() => setPipelinesOpen(true)}
             >
-              Черновик
+              Pipeline
             </Button>
           )}
 
@@ -874,58 +853,6 @@ export function App() {
         onCopied={() => setToast({ message: 'JSON скопирован' })}
       />
 
-      <Dialog open={importOpen} onClose={() => setImportOpen(false)}>
-        <DialogTitle>Перенести локальный черновик в этот pipeline?</DialogTitle>
-        <DialogContent>
-          Граф редактора будет заменён локальным черновиком, включая Python-код
-          и порты. Локальная копия останется доступна. Сервер обновится только
-          после сохранения. Неподдерживаемые исполнителем связи будут отмечены
-          при проверке.
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setImportOpen(false)}>Отмена</Button>
-          <Button
-            disabled={busy || runtimeBusy}
-            onClick={() => {
-              setImportOpen(false);
-              const linked = localPipelineRepository.hasDraft(pipelineId);
-              const local = linked
-                ? new LocalPipelineRepository({ pipelineId, repository: httpPipelineRepository })
-                : localPipelineRepository;
-              void local
-                .getDraft(linked ? pipelineId : 'pipeline-print-file')
-                .then((draft) => {
-                  const imported = structuredClone(draft.definition);
-                  imported.nodeCatalogVersion = catalog.catalogVersion;
-                  imported.nodes = imported.nodes.map((node) => {
-                    const current = catalog.nodeTypes.find(
-                      (type) => type.type === node.type,
-                    );
-                    return current
-                      ? { ...node, typeVersion: current.version }
-                      : node;
-                  });
-                  hydrate(imported, catalog);
-                  useEditorStore.setState({ dirty: true });
-                  setToast({
-                    message:
-                      'Локальный черновик перенесён в редактор. Проверьте и сохраните его.',
-                  });
-                })
-                .catch((error: unknown) =>
-                  setToast({
-                    message:
-                      error instanceof Error
-                        ? error.message
-                        : 'Не удалось прочитать локальный черновик',
-                  }),
-                );
-            }}
-          >
-            Перенести в редактор
-          </Button>
-        </DialogActions>
-      </Dialog>
       <Dialog open={resetOpen} onClose={() => setResetOpen(false)}>
         <DialogTitle>
           {isMock
