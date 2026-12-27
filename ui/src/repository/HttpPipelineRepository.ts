@@ -30,7 +30,7 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export interface HttpPipelineRepositoryOptions {
+interface HttpPipelineRepositoryOptions {
   baseUrl?: string;
 }
 const segment = encodeURIComponent;

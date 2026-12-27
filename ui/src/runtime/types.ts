@@ -58,7 +58,7 @@ export interface RunOutput {
 export const terminalStatus = (status: RunStatus) =>
   ['Succeeded', 'Failed', 'Error', 'Omitted', 'Cancelled'].includes(status);
 
-export type StatusColor = 'default' | 'error' | 'info' | 'success' | 'warning';
+type StatusColor = 'default' | 'error' | 'info' | 'success' | 'warning';
 
 export const statusColor: Record<RunStatus, StatusColor> = {
   Created: 'default',

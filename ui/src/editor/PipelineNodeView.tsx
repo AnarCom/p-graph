@@ -34,7 +34,7 @@ import { terminalStatus } from '../runtime/types';
 import { StatusChip } from '../runtime/RunStatusLabel';
 import { newPortHandle } from './connections';
 
-export interface PipelineNodeData extends Record<string, unknown> {
+interface PipelineNodeData extends Record<string, unknown> {
   node: PipelineNode;
   onOpenSettings: (nodeId: string) => void;
   status?: NodeStatus;

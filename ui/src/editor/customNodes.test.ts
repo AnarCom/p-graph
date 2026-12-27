@@ -92,18 +92,10 @@ describe('custom nodes and connections', () => {
   });
 
   it('fans one output out to distinct scalar inputs on the same cube', () => {
-    const fileInput = currentDefinition().nodes.find(
-      (node) => node.id === 'python-read',
-    )!.inputs![0]!;
-    useEditorStore
-      .getState()
-      .updateNodePorts('python-read', 'inputs', [
-        fileInput,
-        { ...fileInput, name: 'copy', title: 'Второй вход' },
-      ]);
-    useEditorStore
-      .getState()
-      .connect('input-file', 'file', 'python-read', 'copy');
+    const store = useEditorStore.getState();
+    store.connect('input-file', 'file', 'python-read', '+');
+    const copy = currentDefinition().edges.at(-1)!;
+    expect(store.renameEdge(copy.id, 'copy')).toBe(true);
     expect(
       currentDefinition().edges.filter(
         (edge) => edge.source.nodeId === 'input-file',
@@ -204,109 +196,52 @@ describe('custom nodes and connections', () => {
   });
 
   it('accepts multiple inputs on a Python node and validates declared capacity', () => {
-    useEditorStore.getState().updateNodePorts('python-read', 'inputs', [
-      {
-        name: 'file',
-        title: 'Файл',
-        dataType: 'artifact.file',
-        minConnections: 1,
-        maxConnections: null,
-      },
-    ]);
-    const sourceType = mockNodeCatalog.nodeTypes[0]!;
-    useEditorStore.getState().addNode(sourceType);
-    const added = currentDefinition().nodes.at(-1)!;
-    useEditorStore.getState().connect(added.id, 'file', 'python-read', 'file');
-    expect(validateDefinition(currentDefinition(), mockNodeCatalog).valid).toBe(
-      true,
+    const graph = structuredClone(currentDefinition());
+    graph.nodes.find((node) => node.id === 'python-read')!.inputs![0]!.maxConnections = null;
+    const store = useEditorStore.getState();
+    store.hydrate(graph, mockNodeCatalog);
+    store.addNode(mockNodeCatalog.nodeTypes[0]!);
+    store.connect(currentDefinition().nodes.at(-1)!.id, 'file', 'python-read', 'file');
+    expect(validateDefinition(currentDefinition(), mockNodeCatalog).valid).toBe(true);
+    const limited = structuredClone(currentDefinition());
+    limited.nodes.find((node) => node.id === 'python-read')!.inputs![0]!.maxConnections = 1;
+    expect(validateDefinition(limited, mockNodeCatalog).issues).toContainEqual(
+      expect.objectContaining({ code: 'TOO_MANY_CONNECTIONS' }),
     );
-    useEditorStore.getState().updateNodePorts('python-read', 'inputs', [
-      {
-        name: 'file',
-        title: 'Файл',
-        dataType: 'artifact.file',
-        minConnections: 1,
-        maxConnections: 1,
-      },
-    ]);
-    expect(
-      validateDefinition(currentDefinition(), mockNodeCatalog).issues.some(
-        (issue) => issue.code === 'TOO_MANY_CONNECTIONS',
-      ),
-    ).toBe(true);
   });
 
   it('keeps incoming and outgoing connections when ports are renamed', () => {
-    useEditorStore.getState().updateNodePorts(
-      'python-read',
-      'inputs',
-      [
-        {
-          name: 'source',
-          title: 'Source',
-          dataType: 'artifact.file',
-          minConnections: 1,
-          maxConnections: 1,
-        },
-      ],
-      { file: 'source' },
-    );
-    useEditorStore
-      .getState()
-      .updateNodePorts(
-        'python-read',
-        'outputs',
-        [{ name: 'result', title: 'Result', dataType: 'text' }],
-        { text: 'result' },
-      );
-    expect(
-      currentDefinition().edges.find((edge) => edge.id === 'edge-input-read')
-        ?.target.port,
-    ).toBe('source');
-    expect(
-      currentDefinition().edges.find((edge) => edge.id === 'edge-read-print')
-        ?.source.port,
-    ).toBe('result');
-    expect(validateDefinition(currentDefinition(), mockNodeCatalog).valid).toBe(
-      true,
-    );
+    const store = useEditorStore.getState();
+    expect(store.renameEdge('edge-input-read', 'source')).toBe(true);
+    expect(store.renameEdge('edge-read-print', 'result')).toBe(true);
+    const edges = currentDefinition().edges;
+    expect(edges.find((edge) => edge.id === 'edge-input-read')?.target.port).toBe('source');
+    expect(edges.filter((edge) => edge.source.nodeId === 'python-read')
+      .map((edge) => edge.source.port)).toEqual(['result', 'result']);
+    expect(validateDefinition(currentDefinition(), mockNodeCatalog).valid).toBe(true);
   });
 
-  it('removes only connections to deleted ports', () => {
-    useEditorStore.getState().updateNodePorts('python-read', 'outputs', []);
-    expect(currentDefinition().edges.map((edge) => edge.id)).toEqual([
-      'edge-input-read',
-    ]);
+  it('removes only the unused automatic port when a connection is deleted', () => {
+    const store = useEditorStore.getState();
+    store.connect('input-file', 'file', 'python-read', '+');
+    const added = currentDefinition().edges.at(-1)!;
+    expect(added.target.port).not.toBe('file');
+    store.removeEdge(added.id);
+    expect(currentDefinition().edges).toEqual(sampleDraft.definition.edges);
+    expect(currentDefinition().nodes.find((node) => node.id === 'python-read')?.inputs)
+      .toEqual(sampleDraft.definition.nodes[1]!.inputs);
   });
 
   it('updates return result mappings when its input is renamed', () => {
-    useEditorStore.getState().updateNodePorts(
-      'return',
-      'inputs',
-      [
-        {
-          name: 'value',
-          title: 'Value',
-          dataType: 'text',
-          minConnections: 1,
-          maxConnections: null,
-        },
-      ],
-      { in: 'value' },
+    expect(useEditorStore.getState().renameEdge('edge-read-end', 'value')).toBe(true);
+    expect(currentDefinition().nodes.find((node) => node.id === 'return')
+      ?.outputs?.[0]?.sourcePort).toBe('value');
+    expect(validateDefinition(currentDefinition(), mockNodeCatalog).valid).toBe(true);
+    const broken = structuredClone(currentDefinition());
+    broken.nodes.find((node) => node.id === 'return')!.inputs = [];
+    expect(validateDefinition(broken, mockNodeCatalog).issues).toContainEqual(
+      expect.objectContaining({ code: 'INVALID_RETURN_OUTPUT' }),
     );
-    expect(
-      currentDefinition().nodes.find((node) => node.id === 'return')
-        ?.outputs?.[0]?.sourcePort,
-    ).toBe('value');
-    expect(validateDefinition(currentDefinition(), mockNodeCatalog).valid).toBe(
-      true,
-    );
-    useEditorStore.getState().updateNodePorts('return', 'inputs', []);
-    expect(
-      validateDefinition(currentDefinition(), mockNodeCatalog).issues.some(
-        (issue) => issue.code === 'INVALID_RETURN_OUTPUT',
-      ),
-    ).toBe(true);
   });
 
   it('creates independent Python cubes with editable ports and code', async () => {
@@ -317,11 +252,8 @@ describe('custom nodes and connections', () => {
     const node = currentDefinition().nodes.at(-1)!;
     const code = 'from pathlib import Path\n\nPath("/outputs/answer").write_text("42")\n';
     useEditorStore.getState().updateNodeCode(node.id, code);
-    useEditorStore
-      .getState()
-      .updateNodePorts(node.id, 'outputs', [
-        { name: 'answer', title: 'Ответ', dataType: 'text' },
-      ]);
+    useEditorStore.getState().connect(node.id, '+', 'return', '+');
+    expect(useEditorStore.getState().renameEdge(currentDefinition().edges.at(-1)!.id, 'answer')).toBe(true);
     const repository = new LocalPipelineRepository();
     await repository.saveDraft({
       ...sampleDraft,
@@ -368,11 +300,10 @@ describe('custom nodes and connections', () => {
 
   it('validates code, duplicate port names and return outgoing edges', () => {
     useEditorStore.getState().updateNodeCode('python-read', '   ');
-    useEditorStore.getState().updateNodePorts('python-read', 'outputs', [
-      { name: 'text', title: 'Text', dataType: 'text' },
-      { name: 'text', title: 'Duplicate', dataType: 'text' },
-    ]);
     const definition = structuredClone(currentDefinition());
+    definition.nodes.find((node) => node.id === 'python-read')!.outputs!.push(
+      { name: 'text', title: 'Duplicate', dataType: 'text' },
+    );
     definition.edges.push({
       id: 'invalid-outgoing',
       source: { nodeId: 'return', port: 'result' },

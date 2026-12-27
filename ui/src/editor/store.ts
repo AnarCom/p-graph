@@ -1,12 +1,11 @@
 import { create } from 'zustand';
-import { migratePortTypes, resolveNodeType } from './nodePorts';
+import { migratePortTypes } from './nodePorts';
 import { prepareConnection, removeUnusedConnectionPorts, renameConnection } from './connections';
 import type {
   NodeCatalog,
   NodeTypeDefinition,
   PipelineDefinition,
   PythonImplementation,
-  PortDefinition,
   ValidationIssue,
   Viewport,
 } from '../domain/pipeline';
@@ -32,12 +31,6 @@ interface EditorStore {
   ) => void;
   updateNodeTitle: (nodeId: string, title: string) => void;
   updateNodeConfig: (nodeId: string, name: string, value: unknown) => void;
-  updateNodePorts: (
-    nodeId: string,
-    direction: 'inputs' | 'outputs',
-    ports: PortDefinition[],
-    renamed?: Record<string, string>,
-  ) => void;
   updateNodeCode: (nodeId: string, code: string) => void;
   updateNodeText: (nodeId: string, text: string) => void;
   updateNodeEnvironment: (
@@ -292,74 +285,6 @@ export const useEditorStore = create<EditorStore>((set) => ({
                   },
                 }
               : node,
-          ),
-        },
-        dirty: true,
-        issues: [],
-      };
-    }),
-
-  updateNodePorts: (nodeId, direction, ports, renamed) =>
-    set((state) => {
-      if (!state.definition || !state.catalog) return state;
-      const node = state.definition.nodes.find(
-        (candidate) => candidate.id === nodeId,
-      );
-      if (!node || !resolveNodeType(state.catalog, node)?.editablePorts)
-        return state;
-      const endpoint = direction === 'inputs' ? 'target' : 'source';
-      const renames = new Map(Object.entries(renamed ?? {}));
-      const names = new Set(ports.map((port) => port.name));
-      const edges = state.definition.edges
-        .map((edge) => {
-          if (
-            renames.get(edge[endpoint].port) &&
-            edge[endpoint].nodeId === nodeId
-          ) {
-            return {
-              ...edge,
-              [endpoint]: { nodeId, port: renames.get(edge[endpoint].port)! },
-            };
-          }
-          return edge;
-        })
-        .filter(
-          (edge) =>
-            edge[endpoint].nodeId !== nodeId || names.has(edge[endpoint].port),
-        );
-      return {
-        definition: {
-          ...state.definition,
-          edges,
-          nodes: state.definition.nodes.map((candidate) =>
-            candidate.id === nodeId
-              ? {
-                  ...candidate,
-                  [direction]: structuredClone(ports),
-                  ...(direction === 'inputs' &&
-                  candidate.type === 'builtin.return'
-                    ? {
-                        outputs: (
-                          resolveNodeType(state.catalog!, candidate)?.outputs ??
-                          []
-                        ).map((output) => {
-                          const sourcePort =
-                            renames.get(output.sourcePort ?? output.name) ??
-                            output.sourcePort ??
-                            output.name;
-                          const input = ports.find(
-                            (port) => port.name === sourcePort,
-                          );
-                          return {
-                            ...output,
-                            sourcePort,
-                            ...(input ? { dataType: input.dataType } : {}),
-                          };
-                        }),
-                      }
-                    : {}),
-                }
-              : candidate,
           ),
         },
         dirty: true,

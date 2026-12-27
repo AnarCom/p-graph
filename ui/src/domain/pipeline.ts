@@ -1,6 +1,6 @@
-export type NodeTypeStatus = 'active' | 'deprecated' | 'disabled';
+type NodeTypeStatus = 'active' | 'deprecated' | 'disabled';
 
-export interface PipelineInput {
+interface PipelineInput {
   type: string;
   title: string;
   required: boolean;
@@ -36,7 +36,7 @@ export interface PipelineNode {
   ui?: NodeUi;
 }
 
-export interface EdgeEndpoint {
+interface EdgeEndpoint {
   nodeId: string;
   port: string;
 }
@@ -71,7 +71,7 @@ export interface PortDefinition {
   maxConnections?: number | null;
 }
 
-export type ConfigValueType =
+type ConfigValueType =
   'string' | 'number' | 'integer' | 'boolean' | 'array';
 
 export interface ConfigPropertySchema {
@@ -83,7 +83,7 @@ export interface ConfigPropertySchema {
   enum?: Array<string | number | boolean>;
 }
 
-export interface ConfigSchema {
+interface ConfigSchema {
   $schema?: string;
   type: 'object';
   properties: Record<string, ConfigPropertySchema>;
@@ -111,10 +111,10 @@ export interface NodeCatalog {
   runtime?: boolean;
 }
 
-export type ValidationLocationKind =
+type ValidationLocationKind =
   'graph' | 'node' | 'port' | 'edge' | 'config';
 
-export interface ValidationLocation {
+interface ValidationLocation {
   kind: ValidationLocationKind;
   nodeId?: string;
   edgeId?: string;

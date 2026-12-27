@@ -1,6 +1,6 @@
 export const nodeTypeDragMime = 'application/x-p-graph-node-type';
 
-export interface NodeTypeDragPayload {
+interface NodeTypeDragPayload {
   type: string;
   version: number;
 }
