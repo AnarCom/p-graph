@@ -1,9 +1,41 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Box } from '@mui/material';
+import { Box, IconButton, Tooltip } from '@mui/material';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
+import CloseFullscreenRoundedIcon from '@mui/icons-material/CloseFullscreenRounded';
 import { ResizeHandle } from './ResizeHandle';
 import { usePanelPreference } from './usePanelPreference';
 
 const canvasMinHeight = 120;
+
+export function PanelCloseButton({ label, onClose }: { label: string; onClose: () => void }) {
+  return (
+    <Tooltip title={label}>
+      <IconButton size="small" aria-label={label} onClick={onClose}>
+        <CloseRoundedIcon fontSize="small" />
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+export function PanelExpandButton({ panel, maximized, onToggle }: {
+  panel: 'кубика' | 'логов';
+  maximized: boolean;
+  onToggle: () => void;
+}) {
+  const label = maximized ? `Восстановить размер панели ${panel}` : `Развернуть панель ${panel}`;
+  return (
+    <Tooltip title={label}>
+      <IconButton size="small" aria-label={label} onClick={onToggle}>
+        {maximized ? (
+          <CloseFullscreenRoundedIcon fontSize="small" />
+        ) : (
+          <OpenInFullRoundedIcon fontSize="small" />
+        )}
+      </IconButton>
+    </Tooltip>
+  );
+}
 
 interface Props {
   label: string;

@@ -20,11 +20,9 @@ import TerminalRoundedIcon from '@mui/icons-material/TerminalRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
-import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
-import CloseFullscreenRoundedIcon from '@mui/icons-material/CloseFullscreenRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
-import { ResizableBottomPanel } from '../editor/ResizableBottomPanel';
+import { PanelCloseButton, PanelExpandButton, ResizableBottomPanel } from '../editor/ResizableBottomPanel';
 import type { PipelineDefinition } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
 import { statusLabel, terminalStatus, type Run, type RunSnapshot } from '../runtime/types';
@@ -190,7 +188,8 @@ export function RunLogsPanel({
         sx={{
           alignItems: 'center',
           px: 1.5,
-          py: 0.5,
+          pt: maximized ? 2 : 0.5,
+          pb: 0.5,
           gap: 1,
           flexWrap: 'wrap',
         }}
@@ -265,30 +264,12 @@ export function RunLogsPanel({
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip
-          title={maximized ? 'Восстановить размер' : 'Развернуть панель'}
-        >
-          <IconButton
-            size="small"
-            aria-label={
-              maximized
-                ? 'Восстановить размер панели логов'
-                : 'Развернуть панель логов'
-            }
-            onClick={() => setMaximized((value) => !value)}
-          >
-            {maximized ? (
-              <CloseFullscreenRoundedIcon fontSize="small" />
-            ) : (
-              <OpenInFullRoundedIcon fontSize="small" />
-            )}
-          </IconButton>
-        </Tooltip>
-        <Tooltip title="Закрыть логи">
-          <IconButton size="small" aria-label="Закрыть логи" onClick={onClose}>
-            <CloseRoundedIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
+        <PanelExpandButton
+          panel="логов"
+          maximized={maximized}
+          onToggle={() => setMaximized((value) => !value)}
+        />
+        <PanelCloseButton label="Закрыть логи" onClose={onClose} />
       </Stack>
       <Box
         sx={{
@@ -415,7 +396,7 @@ export function RunLogsPanel({
                     })
                   }
                   disableGutters
-                  slotProps={{ transition: { unmountOnExit: true } }}
+                  slotProps={{ transition: { timeout: 150, unmountOnExit: true } }}
                   sx={{
                     mb: 1,
                     border: '1px solid',

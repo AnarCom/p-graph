@@ -143,6 +143,23 @@ describe('shared run journal', () => {
       screen.queryByRole('button', { name: 'Логи кубика Alpha' }),
     ).not.toBeInTheDocument();
   });
+  it('collapses a tall log promptly and reopens it without fetching it again', async () => {
+    const options = props();
+    render(<RunLogsPanel {...options} />);
+    const output = await screen.findByRole('log', { name: 'Вывод Alpha' });
+    const toggle = screen.getByRole('button', { name: 'Логи кубика Alpha' });
+    // jsdom has no layout, so supply the height that MUI measures for a large log.
+    Object.defineProperty(output.closest('.MuiCollapse-wrapper')!, 'clientHeight', {
+      value: 1_000_000,
+    });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(output).not.toBeInTheDocument(), { timeout: 500 });
+    expect(screen.getByRole('log', { name: 'Вывод Beta' })).toBeVisible();
+    fireEvent.click(toggle);
+    expect(await screen.findByRole('log', { name: 'Вывод Alpha' })).toHaveTextContent('alpha [x]');
+    expect(options.repository.getNodeLogs).toHaveBeenCalledTimes(2);
+  });
   it('switches cubes while logs are pending and ignores a late response', async () => {
     const options = props();
     let finish!: (value: NodeLogs) => void;

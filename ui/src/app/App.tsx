@@ -49,7 +49,7 @@ import { runtimeIssues } from '../runtime/contract';
 import { terminalStatus, type RunStatus } from '../runtime/types';
 import { useRunStatus } from '../runtime/useRunStatus';
 
-type WorkspaceMode = 'content' | 'settings' | 'issues';
+type WorkspaceMode = 'canvas' | 'content' | 'settings' | 'issues';
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ToastState {
@@ -777,6 +777,7 @@ export function App() {
             <NodeContentPanel
               node={selectedNode}
               title={nodeTitle}
+              onClose={() => setWorkspaceMode('canvas')}
               runLinesUrl={runLinesUrl}
               onCodeChange={(code) => updateNodeCode(selectedNode.id, code)}
               onTextChange={(text) => useEditorStore.getState().updateNodeText(selectedNode.id, text)}

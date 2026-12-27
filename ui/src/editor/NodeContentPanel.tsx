@@ -1,9 +1,9 @@
-import { lazy, Suspense, type ComponentProps } from 'react';
+import { lazy, Suspense, useState, type ComponentProps } from 'react';
 import { Box, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
 import type { PipelineNode } from '../domain/pipeline';
 import { NodeLogs } from '../logs/NodeLogs';
-import { ResizableBottomPanel } from './ResizableBottomPanel';
+import { PanelCloseButton, PanelExpandButton, ResizableBottomPanel } from './ResizableBottomPanel';
 import { ResizeHandle } from './ResizeHandle';
 import { usePanelPreference } from './usePanelPreference';
 
@@ -14,13 +14,15 @@ const PythonEditor = lazy(() =>
 interface Props {
   node: PipelineNode;
   title: string;
+  onClose: () => void;
   runLinesUrl?: string;
   onCodeChange: (code: string) => void;
   onTextChange: (text: string) => void;
   logs?: Omit<ComponentProps<typeof NodeLogs>, 'node' | 'columns'>;
 }
 
-export function NodeContentPanel({ node, title, runLinesUrl, onCodeChange, onTextChange, logs }: Props) {
+export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChange, onTextChange, logs }: Props) {
+  const [maximized, setMaximized] = useState(false);
   const [layout, setLayout] = usePanelPreference('p-graph:node-panel-layout');
   const [width, setWidth] = usePanelPreference('p-graph:node-code-percent');
   const python = node.type === 'builtin.python';
@@ -28,12 +30,19 @@ export function NodeContentPanel({ node, title, runLinesUrl, onCodeChange, onTex
   const canSplit = python && Boolean(logs);
   const columns = canSplit && layout !== 'rows';
   const share = Math.min(80, Math.max(20, Number(width) || 50));
+  const closeButton = <PanelCloseButton label="Закрыть панель кубика" onClose={onClose} />;
 
   if (!python && !text && !logs) {
     return (
-      <Box component="section" aria-label={title} sx={{ p: 2, bgcolor: 'background.paper' }}>
-        <Typography variant="subtitle2">{title}</Typography>
-      </Box>
+      <Stack
+        component="section"
+        aria-label={title}
+        direction="row"
+        sx={{ alignItems: 'center', gap: 1, px: 2, py: 1.5, bgcolor: 'background.paper' }}
+      >
+        <Typography variant="subtitle2" noWrap sx={{ flex: 1 }}>{title}</Typography>
+        {closeButton}
+      </Stack>
     );
   }
 
@@ -44,10 +53,11 @@ export function NodeContentPanel({ node, title, runLinesUrl, onCodeChange, onTex
       storageKey="p-graph:node-panel-height"
       defaultHeight={python ? 340 : 200}
       minHeight={python ? 180 : 120}
+      maximized={canSplit && maximized}
     >
       <Stack className="node-content" sx={{ gap: 1 }}>
-        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-          <Typography variant="subtitle2" noWrap>{title}</Typography>
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+          <Typography variant="subtitle2" noWrap sx={{ flex: 1 }}>{title}</Typography>
           {canSplit && (
             <ToggleButtonGroup
               exclusive
@@ -68,6 +78,14 @@ export function NodeContentPanel({ node, title, runLinesUrl, onCodeChange, onTex
               </ToggleButton>
             </ToggleButtonGroup>
           )}
+          {canSplit && (
+            <PanelExpandButton
+              panel="кубика"
+              maximized={maximized}
+              onToggle={() => setMaximized((value) => !value)}
+            />
+          )}
+          {closeButton}
         </Stack>
         <Box className={columns ? 'node-panes node-panes-columns' : 'node-panes'}>
           {python && (

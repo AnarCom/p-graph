@@ -285,6 +285,47 @@ describe('App', () => {
     expect(useEditorStore.getState().dirty).toBe(false);
   });
 
+  it('closes the node panel without deselecting the cube and reopens it on click', async () => {
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    const node = await screen.findByTestId('rf__node-python-read');
+    const close = { name: 'Закрыть панель кубика' };
+    const expand = { name: 'Развернуть панель кубика' };
+    fireEvent.click(node);
+    fireEvent.click(screen.getByRole('button', expand));
+    fireEvent.click(screen.getByRole('button', close));
+    expect(screen.queryByRole('button', close)).not.toBeInTheDocument();
+    expect(node).toHaveClass('selected');
+    fireEvent.click(node);
+    expect(screen.getByRole('button', expand)).toBeVisible();
+    fireEvent.click(screen.getByTestId('rf__node-input-file'));
+    fireEvent.click(screen.getByRole('button', close));
+    expect(screen.queryByRole('button', close)).not.toBeInTheDocument();
+    expect(useEditorStore.getState().dirty).toBe(false);
+  });
+
+  it('expands code and logs together without resetting the editor, split or panel height', async () => {
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    fireEvent.click(await screen.findByTestId('rf__node-python-read'));
+    const field = await screen.findByRole('textbox', { name: 'Python-код' });
+    const log = await screen.findByRole('log', { name: 'Логи кубика' });
+    const height = { name: 'Высота панели кубика' };
+    const handle = screen.getByRole('separator', height);
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
+    const resized = handle.getAttribute('aria-valuenow');
+    fireEvent.click(screen.getByRole('button', { name: 'Развернуть панель кубика' }));
+    expect(handle).not.toBeInTheDocument();
+    expect(field).toBeVisible();
+    expect(log).toBeVisible();
+    const split = screen.getByRole('separator', { name: 'Ширина колонки кода' });
+    fireEvent.keyDown(split, { key: 'ArrowRight' });
+    fireEvent.click(screen.getByRole('button', { name: 'Восстановить размер панели кубика' }));
+    expect(screen.getByRole('separator', height)).toHaveAttribute('aria-valuenow', resized);
+    expect(split).toHaveAttribute('aria-valuenow', '52');
+    expect(field).toBeVisible();
+    expect(log).toBeVisible();
+    expect(useEditorStore.getState().dirty).toBe(false);
+  });
+
   it('defaults to two columns, keeps the cursor on layout changes and remembers the layout and split', async () => {
     render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
     fireEvent.click(await screen.findByTestId('rf__node-python-read'));
