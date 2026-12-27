@@ -11,6 +11,7 @@ import {
 import { appTheme } from './theme';
 import { App } from './App';
 import { useEditorStore } from '../editor/store';
+import { redo, undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { LocalPipelineRepository } from '../repository/LocalPipelineRepository';
 import { sampleDraft } from '../mocks/sampleDraft';
@@ -285,6 +286,25 @@ describe('App', () => {
       'numpy==2.2.0',
     ]);
     expect(restored.outputs?.[0]?.name).toBe('content');
+  });
+
+  it('preserves Python selection and undo history across fullscreen changes', async () => {
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    fireEvent.click(await screen.findByTestId('rf__node-python-read'));
+    const field = await screen.findByRole('textbox', { name: 'Python-код' });
+    const editor = EditorView.findFromDOM(field)!;
+    const original = editor.state.doc.toString();
+    act(() => editor.dispatch({ changes: { from: 0, insert: '#note' }, selection: { anchor: 5 } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Развернуть редактор' }));
+    expect(within(await screen.findByRole('dialog')).getByRole('textbox')).toBe(field);
+    expect(editor.state.selection.main.anchor).toBe(5);
+    act(() => { undo(editor); });
+    expect(editor.state.doc.toString()).toBe(original);
+    fireEvent.click(screen.getByRole('button', { name: 'Готово' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('textbox', { name: 'Python-код' })).toBe(field);
+    act(() => { redo(editor); });
+    expect(editor.state.doc.toString()).toBe('#note' + original);
   });
 
   it('resizes the bottom panel and keeps the separate run log height', async () => {

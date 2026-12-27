@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -34,7 +34,7 @@ const runningLineField = StateField.define<number | undefined>({
   }),
 });
 
-function PythonCodeField({
+export function PythonEditor({
   code,
   onChange,
   nodeId,
@@ -45,8 +45,18 @@ function PythonCodeField({
   nodeId: string;
   runLinesUrl?: string;
 }) {
-  const container = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement | null>(null);
   const editor = useRef<EditorView | null>(null);
+  // The dialog lives in a portal. Move CodeMirror with its history and selection intact.
+  const attach = useCallback((element: HTMLDivElement | null) => {
+    container.current = element;
+    const view = editor.current;
+    if (element && view) {
+      element.appendChild(view.dom);
+      view.requestMeasure();
+    }
+  }, []);
   const currentOnChange = useRef(onChange);
   const runningLine = useRunLine(runLinesUrl, nodeId);
   useEffect(() => {
@@ -102,9 +112,9 @@ function PythonCodeField({
   useEffect(() => {
     editor.current?.dispatch({ effects: setRunningLine.of(runningLine) });
   }, [runningLine]);
-  return (
+  const field = (
     <Box
-      ref={container}
+      ref={attach}
       sx={{
         flex: 1,
         minHeight: 80,
@@ -114,6 +124,28 @@ function PythonCodeField({
         overflow: 'hidden',
       }}
     />
+  );
+
+  return (
+    <>
+      {!open && field}
+      <Button size="small" onClick={() => setOpen(true)}>
+        Развернуть редактор
+      </Button>
+      <Dialog open={open} onClose={() => setOpen(false)} fullScreen>
+        <Box
+          component="header"
+          sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 2 }}
+        >
+          <DialogTitle>Python-код кубика</DialogTitle>
+          <Button variant="contained" onClick={() => setOpen(false)}>Готово</Button>
+        </Box>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1, pt: 0 }}>
+          <EditorHints />
+          {open && field}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -153,51 +185,5 @@ function EditorHints() {
         <span><kbd>Esc</kbd> свернуть редактор</span>
       </div>
     </Box>
-  );
-}
-
-export function PythonEditor({
-  code,
-  onChange,
-  nodeId,
-  runLinesUrl,
-  inline = false,
-}: {
-  code: string;
-  onChange: (code: string) => void;
-  nodeId: string;
-  runLinesUrl?: string;
-  inline?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      {inline && !open && (
-        <PythonCodeField code={code} onChange={onChange} nodeId={nodeId} runLinesUrl={runLinesUrl} />
-      )}
-      <Button size="small" variant={inline ? 'text' : 'contained'} onClick={() => setOpen(true)}>
-        {inline ? 'Развернуть редактор' : 'Редактировать Python-код'}
-      </Button>
-      <Dialog open={open} onClose={() => setOpen(false)} fullScreen>
-        <Box
-          component="header"
-          sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 2 }}
-        >
-          <DialogTitle>Python-код кубика</DialogTitle>
-          <Button variant="contained" onClick={() => setOpen(false)}>Готово</Button>
-        </Box>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1, pt: 0 }}>
-          <EditorHints />
-          {open && (
-            <PythonCodeField
-              code={code}
-              onChange={onChange}
-              nodeId={nodeId}
-              runLinesUrl={runLinesUrl}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }

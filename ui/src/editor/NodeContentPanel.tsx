@@ -91,7 +91,6 @@ export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChan
               <Suspense fallback={<Typography>Загрузка редактора…</Typography>}>
                 <PythonEditor
                   key={node.id}
-                  inline
                   nodeId={node.id}
                   runLinesUrl={runLinesUrl}
                   code={node.implementation?.code ?? ''}
