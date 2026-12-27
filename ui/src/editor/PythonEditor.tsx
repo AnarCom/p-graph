@@ -184,7 +184,7 @@ export function PythonEditor({
           sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 2 }}
         >
           <DialogTitle>Python-код кубика</DialogTitle>
-          <Button onClick={() => setOpen(false)}>Готово</Button>
+          <Button variant="contained" onClick={() => setOpen(false)}>Готово</Button>
         </Box>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1, pt: 0 }}>
           <EditorHints />
