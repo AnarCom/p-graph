@@ -1,3 +1,4 @@
+import { indexGraph, reachable } from './graphIndex';
 import { pythonEnvironmentIssues } from './pythonEnvironment';
 import type {
   ConfigPropertySchema,
@@ -106,69 +107,6 @@ function validateConfig(
   return issues;
 }
 
-function hasCycle(definition: PipelineDefinition): boolean {
-  const adjacency = new Map<string, string[]>();
-  const state = new Map<string, 0 | 1 | 2>();
-
-  for (const node of definition.nodes) {
-    adjacency.set(node.id, []);
-    state.set(node.id, 0);
-  }
-
-  for (const edge of definition.edges) {
-    adjacency.get(edge.source.nodeId)?.push(edge.target.nodeId);
-  }
-
-  const visit = (nodeId: string): boolean => {
-    const current = state.get(nodeId);
-
-    if (current === 1) return true;
-    if (current === 2) return false;
-
-    state.set(nodeId, 1);
-    for (const target of adjacency.get(nodeId) ?? []) {
-      if (visit(target)) return true;
-    }
-    state.set(nodeId, 2);
-    return false;
-  };
-
-  return definition.nodes.some((node) => visit(node.id));
-}
-
-function nodesWithoutPathToSink(definition: PipelineDefinition): string[] {
-  const endIds = new Set(
-    definition.nodes
-      .filter((node) => node.type === 'builtin.return' || node.type === 'builtin.console-print')
-      .map((node) => node.id),
-  );
-  const adjacency = new Map<string, string[]>();
-
-  for (const node of definition.nodes) adjacency.set(node.id, []);
-  for (const edge of definition.edges) {
-    adjacency.get(edge.source.nodeId)?.push(edge.target.nodeId);
-  }
-
-  const reachesEnd = (start: string): boolean => {
-    const seen = new Set<string>();
-    const stack = [start];
-
-    while (stack.length > 0) {
-      const current = stack.pop();
-      if (!current || seen.has(current)) continue;
-      if (endIds.has(current)) return true;
-      seen.add(current);
-      stack.push(...(adjacency.get(current) ?? []));
-    }
-
-    return false;
-  };
-
-  return definition.nodes
-    .filter((node) => !reachesEnd(node.id))
-    .map((node) => node.id);
-}
-
 export function validateDefinition(
   definition: PipelineDefinition,
   catalog: NodeCatalog,
@@ -186,7 +124,7 @@ export function validateDefinition(
       ),
     );
   }
-  const nodeById = new Map(definition.nodes.map((node) => [node.id, node]));
+  const graph = indexGraph(definition);
   const nodeIds = new Set<string>();
   const edgeIds = new Set<string>();
   const endpoints = new Set<string>();
@@ -292,7 +230,7 @@ export function validateDefinition(
           );
         }
       }
-      if (!definition.edges.some((edge) => edge.target.nodeId === node.id)) {
+      if (!graph.incoming.has(node.id)) {
         issues.push(
           issue(
             'MISSING_RETURN_CONNECTION',
@@ -301,7 +239,7 @@ export function validateDefinition(
           ),
         );
       }
-      if (definition.edges.some((edge) => edge.source.nodeId === node.id)) {
+      if (graph.outgoing.has(node.id)) {
         issues.push(
           issue(
             'RETURN_OUTGOING_EDGE',
@@ -339,8 +277,8 @@ export function validateDefinition(
       );
     endpoints.add(endpointKey);
 
-    const sourceNode = nodeById.get(edge.source.nodeId);
-    const targetNode = nodeById.get(edge.target.nodeId);
+    const sourceNode = graph.nodeById.get(edge.source.nodeId);
+    const targetNode = graph.nodeById.get(edge.target.nodeId);
 
     if (!sourceNode || !targetNode) {
       issues.push(
@@ -387,11 +325,7 @@ export function validateDefinition(
     if (!nodeType) continue;
 
     for (const port of nodeType.inputs) {
-      const connections = definition.edges.filter(
-        (edge) =>
-          edge.target.nodeId === node.id && edge.target.port === port.name,
-      ).length;
-
+      const connections = graph.inputCount(node.id, port.name);
       if (connections < (port.minConnections ?? 0)) {
         issues.push(
           issue(
@@ -434,12 +368,17 @@ export function validateDefinition(
     );
   }
 
-  if (hasCycle(definition)) {
+  if (graph.hasCycle()) {
     issues.push(
       issue('CYCLE_DETECTED', 'Граф содержит цикл', { kind: 'graph' }),
     );
   } else if (endNodes.length === 1) {
-    for (const nodeId of nodesWithoutPathToSink(definition)) {
+    const sinks = definition.nodes.filter((node) =>
+      node.type === 'builtin.return' || node.type === 'builtin.console-print',
+    );
+    const connected = reachable(graph.incoming, sinks.map((node) => node.id));
+    for (const { id: nodeId } of definition.nodes) {
+      if (connected.has(nodeId)) continue;
       issues.push(
         issue('NO_PATH_TO_RETURN', 'От кубика нет пути к return или выводу в консоль', {
           kind: 'node',

@@ -1,3 +1,4 @@
+import { indexGraph } from '../editor/graphIndex';
 import type {
   NodeCatalog,
   PipelineDefinition,
@@ -81,6 +82,7 @@ export function backendDefinition(
   definition: PipelineDefinition,
 ): PipelineDefinition {
   const inputs = { ...definition.inputs };
+  const nodeById = new Map(definition.nodes.map((node) => [node.id, node]));
   for (const node of definition.nodes) {
     if (
       node.type === 'builtin.file-input' &&
@@ -129,9 +131,7 @@ export function backendDefinition(
       };
     }),
     edges: definition.edges.flatMap((edge) => {
-      const node = definition.nodes.find(
-        (node) => node.id === edge.target.nodeId,
-      );
+      const node = nodeById.get(edge.target.nodeId);
       if (node?.type !== 'builtin.return') return [edge];
       return (node.outputs ?? [])
         .filter((port) => (port.sourcePort ?? port.name) === edge.target.port)
@@ -150,6 +150,7 @@ export function runtimeIssues(
   catalog: NodeCatalog,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
+  const graph = indexGraph(def);
   const add = (message: string, node?: PipelineNode, port?: string) =>
     issues.push({
       code: 'RUNTIME_CONSTRAINT',
@@ -197,10 +198,7 @@ export function runtimeIssues(
       else inputNames.add(name);
     }
     for (const port of inputs) {
-      const count = def.edges.filter(
-        (edge) =>
-          edge.target.nodeId === node.id && edge.target.port === port.name,
-      ).length;
+      const count = graph.inputCount(node.id, port.name);
       if (count !== 1)
         add(
           `Вход «${port.title}» требует ровно одну связь для запуска`,
@@ -222,10 +220,9 @@ export function runtimeIssues(
       }
     }
   }
-  const adjacency = new Map<string, string[]>();
   for (const edge of def.edges) {
-    const src = def.nodes.find((node) => node.id === edge.source.nodeId);
-    const dst = def.nodes.find((node) => node.id === edge.target.nodeId);
+    const src = graph.nodeById.get(edge.source.nodeId);
+    const dst = graph.nodeById.get(edge.target.nodeId);
     const srcType = src ? resolveNodeType(catalog, src) : undefined;
     const dstType = dst ? resolveNodeType(catalog, dst) : undefined;
     if (
@@ -245,22 +242,7 @@ export function runtimeIssues(
         'В return можно передавать только результаты Python, файл или текст',
         dst,
       );
-    adjacency.set(edge.source.nodeId, [
-      ...(adjacency.get(edge.source.nodeId) ?? []),
-      edge.target.nodeId,
-    ]);
   }
-  const visited = new Set<string>(),
-    active = new Set<string>();
-  const cycle = (id: string): boolean => {
-    if (active.has(id)) return true;
-    if (visited.has(id)) return false;
-    visited.add(id);
-    active.add(id);
-    if ((adjacency.get(id) ?? []).some(cycle)) return true;
-    active.delete(id);
-    return false;
-  };
-  if (def.nodes.some((node) => cycle(node.id))) add('Уберите цикл в графе');
+  if (graph.hasCycle()) add('Уберите цикл в графе');
   return issues;
 }

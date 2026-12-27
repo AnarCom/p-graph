@@ -1,3 +1,4 @@
+import { adjacency, reachable } from './graphIndex';
 import type {
   NodeCatalog,
   NodeTypeDefinition,
@@ -63,20 +64,7 @@ export function canConnect(
     (input.maxConnections != null && count >= input.maxConnections)
   )
     return false;
-  const pending = [targetId];
-  const seen = new Set<string>();
-  while (pending.length) {
-    const id = pending.pop()!;
-    if (id === sourceId) return false;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    pending.push(
-      ...definition.edges
-        .filter((edge) => edge.source.nodeId === id)
-        .map((edge) => edge.target.nodeId),
-    );
-  }
-  return true;
+  return !reachable(adjacency(definition.edges), [targetId]).has(sourceId);
 }
 
 export const newPortHandle = '+';

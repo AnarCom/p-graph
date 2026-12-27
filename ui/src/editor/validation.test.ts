@@ -57,4 +57,19 @@ describe('mock pipeline validation', () => {
       expect.objectContaining({ code: 'INCOMPATIBLE_PORT_TYPES' }),
     );
   });
+
+  it('distinguishes disconnected branches from cycles', () => {
+    const graph = structuredClone(sampleDraft.definition);
+    graph.edges = graph.edges.slice(0, 1);
+    const issues = () => validateDefinition(graph, mockNodeCatalog).issues;
+    expect(issues().filter((issue) => issue.code === 'NO_PATH_TO_RETURN')
+      .map((issue) => issue.location.nodeId)).toEqual(['input-file', 'python-read']);
+    graph.edges.push({
+      id: 'back',
+      source: { nodeId: 'python-read', port: 'text' },
+      target: { nodeId: 'input-file', port: 'file' },
+    });
+    expect(issues()).toContainEqual(expect.objectContaining({ code: 'CYCLE_DETECTED' }));
+    expect(issues().some((issue) => issue.code === 'NO_PATH_TO_RETURN')).toBe(false);
+  });
 });
