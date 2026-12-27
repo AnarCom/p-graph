@@ -15,12 +15,12 @@ export interface Viewport extends Position {
   zoom: number;
 }
 
-export interface NodeUi extends Record<string, unknown> {
+interface NodeUi extends Record<string, unknown> {
   position?: Position;
   connectionPorts?: { inputs?: string[]; outputs?: string[] };
 }
 
-export interface GraphUi extends Record<string, unknown> {
+interface GraphUi extends Record<string, unknown> {
   viewport?: Viewport;
 }
 

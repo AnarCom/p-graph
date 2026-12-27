@@ -345,7 +345,6 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
             />
             {!isMock && (
               <BackendPanel
-                key={pipelineId}
                 repository={httpPipelineRepository}
                 pipelineId={pipelineId}
                 definition={definition}
@@ -435,7 +434,6 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
             />
           )}
           <RunLogsPanel
-            key={pipelineId}
             open={logsOpen}
             onClose={() => setLogsOpen(false)}
             repository={repository}
