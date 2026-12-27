@@ -69,6 +69,23 @@ input {
   border-radius: 12px;
 }
 
+.pipeline-node {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Keep the ports in place as the border thickens inward. */
+.pipeline-node::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: var(--node-border-width) solid var(--node-border);
+  border-radius: inherit;
+  transition: border-width 120ms ease, border-color 120ms ease;
+}
+
 @property --node-angle {
   syntax: '<angle>';
   inherits: false;
@@ -80,17 +97,17 @@ input {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .react-flow__node .pipeline-node-running {
+  .pipeline-node-running::before {
     border-color: transparent;
     background:
       linear-gradient(var(--node-fill) 0 0) padding-box,
       conic-gradient(
         from var(--node-angle),
-        var(--node-accent),
-        color-mix(in srgb, var(--node-accent) 32%, transparent) 12% 54%,
-        var(--node-accent) 82%,
+        var(--node-border),
+        color-mix(in srgb, var(--node-border) 32%, transparent) 12% 54%,
+        var(--node-border) 82%,
         #fff 97% 99%,
-        var(--node-accent)
+        var(--node-border)
       ) border-box;
     animation: node-border-turn 2s linear infinite;
   }

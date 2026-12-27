@@ -86,19 +86,22 @@ export function PipelineNodeView({
   return (
     <Paper
       elevation={selected ? 12 : 4}
-      className={running ? 'pipeline-node-running' : undefined}
+      className={running ? 'pipeline-node pipeline-node-running' : 'pipeline-node'}
       sx={{
         '--node-accent': hasError ? 'var(--mui-palette-error-main)' : color,
+        '--node-border': selected
+          ? 'color-mix(in srgb, var(--node-accent) 70%, white)'
+          : hasError || running ? 'var(--node-accent)' : alpha(color, 0.75),
+        '--node-border-width': selected ? '5px' : '2px',
         '--node-fill': '#1c2536',
         bgcolor: 'var(--node-fill)',
         width: 232,
         overflow: 'visible',
-        border: '2px solid',
-        borderColor: hasError || selected || running ? 'var(--node-accent)' : alpha(color, 0.75),
+        padding: '2px',
         boxShadow: selected
-          ? '0 0 0 3px rgba(167, 139, 250, 0.4), 0 18px 42px rgba(0, 0, 0, 0.38)'
+          ? '0 18px 42px rgba(0, 0, 0, 0.38)'
           : '0 12px 30px rgba(0, 0, 0, 0.24)',
-        transition: 'border-color 120ms ease, box-shadow 120ms ease',
+        transition: 'box-shadow 120ms ease',
       }}
     >
       <Stack
