@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type DragEvent,
 } from 'react';
@@ -27,6 +28,7 @@ import { resolveNodeType } from './nodePorts';
 import { connectionName, prepareConnection } from './connections';
 import { useEditorStore } from './store';
 import { GraphControls } from './GraphControls';
+import { minZoom, viewportAbovePanel } from './panelViewport';
 import { PipelineNodeView, type PipelineFlowNode } from './PipelineNodeView';
 import type { NodeCatalog, PipelineDefinition, PipelineEdge } from '../domain/pipeline';
 import { decodeNodeTypeDrag, nodeTypeDragMime } from './paletteDrag';
@@ -178,6 +180,7 @@ export function GraphCanvas({
   onCancelNode,
   nodeCancellationDisabled,
 }: GraphCanvasProps) {
+  const canvasRef = useRef<HTMLDivElement>(null);
   const [interactive, setInteractive] = useState(true);
   const [instance, setInstance] = useState<
     ReactFlowInstance<PipelineFlowNode, RoutedEdge> | undefined
@@ -382,7 +385,7 @@ export function GraphCanvas({
   );
 
   return (
-    <div className="graph-drop-zone" onDragOver={onDragOver} onDrop={onDrop}>
+    <div ref={canvasRef} className="graph-drop-zone" onDragOver={onDragOver} onDrop={onDrop}>
       <ReactFlow<PipelineFlowNode, RoutedEdge>
         nodes={nodes}
         edges={edges}
@@ -394,9 +397,25 @@ export function GraphCanvas({
         onConnect={onConnect}
         isValidConnection={isValidConnection}
         onEdgeClick={(_, edge) => selectEdge(edge.id)}
-        onNodeClick={(_, node) => {
+        onNodeClick={(event, node) => {
+          const canvas = canvasRef.current;
+          const element = event.currentTarget;
+          const heightBefore = canvas?.getBoundingClientRect().height;
           selectNode(node.id);
           onOpenNode();
+          if (!instance || !canvas || !heightBefore) return;
+
+          // Measure once after the panel opens, never while the user resizes or pans.
+          requestAnimationFrame(() => {
+            if (!element.isConnected || useEditorStore.getState().selectedNodeId !== node.id) return;
+            const next = viewportAbovePanel(
+              instance.getViewport(),
+              element.getBoundingClientRect(),
+              canvas.getBoundingClientRect(),
+              heightBefore,
+            );
+            if (next) void instance.setViewport(next);
+          });
         }}
         onPaneClick={() => selectNode(null)}
         onMoveEnd={(event, viewport) => {
@@ -404,7 +423,7 @@ export function GraphCanvas({
         }}
         defaultViewport={definition.ui?.viewport}
         deleteKeyCode={['Backspace', 'Delete']}
-        minZoom={0.25}
+        minZoom={minZoom}
         maxZoom={1.8}
         nodesDraggable={interactive}
         nodesConnectable={interactive}
