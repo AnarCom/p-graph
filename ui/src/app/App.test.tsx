@@ -285,15 +285,14 @@ describe('App', () => {
     expect(useEditorStore.getState().dirty).toBe(false);
   });
 
-  it('keeps the editor and cursor while switching layouts and remembers the column split', async () => {
+  it('defaults to two columns, keeps the cursor on layout changes and remembers the layout and split', async () => {
     render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
     fireEvent.click(await screen.findByTestId('rf__node-python-read'));
     const field = await screen.findByRole('textbox', { name: 'Python-код' });
     const editor = EditorView.findFromDOM(field)!;
     act(() => editor.dispatch({ selection: { anchor: 5 } }));
     const split = { name: 'Ширина колонки кода' };
-    expect(screen.queryByRole('separator', split)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'В две колонки' }));
+    expect(screen.getByRole('button', { name: 'В две колонки' })).toHaveAttribute('aria-pressed', 'true');
     const divider = screen.getByRole('separator', split);
     expect(divider).toHaveAttribute('aria-orientation', 'vertical');
     expect(divider).toHaveAttribute('aria-valuenow', '50');
@@ -307,9 +306,11 @@ describe('App', () => {
     expect(divider).not.toBeInTheDocument();
     expect(EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Python-код' }))).toBe(editor);
     expect(editor.state.selection.main.anchor).toBe(5);
-    fireEvent.click(screen.getByRole('button', { name: 'В две колонки' }));
     act(() => useEditorStore.getState().selectNode(null));
     act(() => useEditorStore.getState().selectNode('python-read'));
+    expect(screen.getByRole('button', { name: 'Друг под другом' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('separator', split)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'В две колонки' }));
     expect(screen.getByRole('separator', split)).toHaveAttribute('aria-valuenow', '58');
     expect(useEditorStore.getState().dirty).toBe(false);
   });

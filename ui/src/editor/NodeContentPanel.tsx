@@ -26,7 +26,7 @@ export function NodeContentPanel({ node, title, runLinesUrl, onCodeChange, onTex
   const python = node.type === 'builtin.python';
   const text = node.type === 'builtin.text-input';
   const canSplit = python && Boolean(logs);
-  const columns = canSplit && layout === 'columns';
+  const columns = canSplit && layout !== 'rows';
   const share = Math.min(80, Math.max(20, Number(width) || 50));
 
   if (!python && !text && !logs) {
