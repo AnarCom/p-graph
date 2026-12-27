@@ -3,7 +3,7 @@ import {
   AppBar, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
   IconButton, Toolbar, Tooltip, Typography,
 } from '@mui/material';
-import WidgetsRoundedIcon from '@mui/icons-material/WidgetsRounded';
+import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
@@ -65,6 +65,18 @@ export function PipelineHeader({
             py: 1,
           }}
         >
+          {onOpenPalette && (
+            <Tooltip title="Каталог кубиков">
+              <IconButton
+                size="small"
+                aria-label="Каталог кубиков"
+                onClick={onOpenPalette}
+                disabled={busy}
+              >
+                <MenuRoundedIcon />
+              </IconButton>
+            </Tooltip>
+          )}
           <Box
             sx={{
               display: 'grid',
@@ -78,7 +90,7 @@ export function PipelineHeader({
           >
             <AccountTreeRoundedIcon />
           </Box>
-          <Box>
+          <Box sx={{ mr: 'auto' }}>
             <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
               p-graph
             </Typography>
@@ -86,22 +98,6 @@ export function PipelineHeader({
               {isMock ? 'Черновик' : 'Редактор графа'}
             </Typography>
           </Box>
-
-          {onOpenPalette ? (
-            <Tooltip title="Каталог кубиков">
-              <IconButton
-                size="small"
-                aria-label="Каталог кубиков"
-                onClick={onOpenPalette}
-                disabled={busy}
-                sx={{ mr: 'auto' }}
-              >
-                <WidgetsRoundedIcon />
-              </IconButton>
-            </Tooltip>
-          ) : (
-            <Box sx={{ flex: 1 }} />
-          )}
 
           {isMock ? (
             <Button
