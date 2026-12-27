@@ -16,6 +16,7 @@ export function NodeLogs({
   snapshot,
   mock,
   onChooseRun,
+  noRunsMessage,
 }: {
   node: PipelineNode;
   columns: boolean;
@@ -25,6 +26,7 @@ export function NodeLogs({
   snapshot: RunSnapshot | null;
   mock: boolean;
   onChooseRun: () => void;
+  noRunsMessage: string | null;
 }) {
   const [refresh, setRefresh] = useState(0);
   const status = snapshot?.nodes.find((entry) => entry.nodeId === node.id);
@@ -43,9 +45,13 @@ export function NodeLogs({
     return (
       <Box>
         {columns && <Typography variant="subtitle2">Логи</Typography>}
-        <Button size="small" onClick={onChooseRun}>
-          Выбрать запуск для логов
-        </Button>
+        {noRunsMessage ? (
+          <Typography variant="body2" color="text.secondary">{noRunsMessage}</Typography>
+        ) : (
+          <Button size="small" onClick={onChooseRun}>
+            Выбрать запуск для логов
+          </Button>
+        )}
       </Box>
     );
   }

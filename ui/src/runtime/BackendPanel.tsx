@@ -21,7 +21,7 @@ import { useRunDefinition, type LoadRevision } from './useRunDefinition';
 import { useRunHistory } from './useRunHistory';
 import { useRunOutputs } from './useRunOutputs';
 import { inputName, useFileAssignments } from './useFileAssignments';
-import { RunSelect } from './RunSelect';
+import { RunSelect, runListHint } from './RunSelect';
 import { StatusChip } from './RunStatusLabel';
 import { ResourceBrowser } from './ResourceBrowser';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
@@ -50,6 +50,7 @@ export function BackendPanel({
   onRunCancellationAccepted,
   runs,
   setRuns,
+  setRunListFailed,
   logsOpen,
   onToggleLogs,
   filePickerNodeId,
@@ -71,6 +72,7 @@ export function BackendPanel({
   onRunCancellationAccepted: (runId: string) => void;
   runs: Run[] | null;
   setRuns: React.Dispatch<React.SetStateAction<Run[] | null>>;
+  setRunListFailed: (failed: boolean) => void;
   logsOpen: boolean;
   onToggleLogs: () => void;
   filePickerNodeId: string | null;
@@ -99,7 +101,7 @@ export function BackendPanel({
   const { currentRun, selectedStatus, activeRun, activeRunId, addRun, markStopping } =
     useRunHistory({
       repository, pipelineId, refresh, runId, selectRun, snapshotStatus: snapshot?.status,
-      runs, setRuns, setError,
+      runs, setRuns, setError, setRunListFailed,
     });
   const { fileNodes, assignments, metadata, missing, assignFile, clearMetadata, runInputs } =
     useFileAssignments(repository, pipelineId, definition, refresh, onArtifactsChange, setError);
@@ -459,10 +461,9 @@ export function BackendPanel({
                   disabled={disabled || busy}
                   onChange={selectRun}
                 />
-                {runs?.length === 0 && (
+                {!error && !runs?.length && (
                   <Typography variant="body2" color="text.secondary">
-                    Запусков пока нет. Нажмите ▶ на графе, чтобы выполнить
-                    pipeline.
+                    {runListHint(runs)}
                   </Typography>
                 )}
                 {runId && (

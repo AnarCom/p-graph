@@ -19,7 +19,7 @@ import type { PipelineDefinition } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
 import type { Run, RunSnapshot } from '../runtime/types';
 import { useRunDefinition, type LoadRevision } from '../runtime/useRunDefinition';
-import { RunSelect } from '../runtime/RunSelect';
+import { RunSelect, runListHint } from '../runtime/RunSelect';
 import { collectLogNodes, exportLogs, logSearch } from './runLogs';
 import { RunLogBlock } from './RunLogBlock';
 import { LogFilters } from './LogFilters';
@@ -34,6 +34,7 @@ export function RunLogsPanel({
   runId,
   run,
   runs,
+  runListFailed,
   onRun,
   snapshot,
   mock = false,
@@ -48,7 +49,8 @@ export function RunLogsPanel({
   definition: PipelineDefinition;
   runId: string | null;
   run: Run | null;
-  runs: Run[];
+  runs: Run[] | null;
+  runListFailed?: boolean;
   onRun: (id: string | null) => void;
   snapshot: RunSnapshot | null;
   mock?: boolean;
@@ -153,7 +155,7 @@ export function RunLogsPanel({
         {mock ? (
           <Chip size="small" label="Демо" variant="outlined" />
         ) : (
-          <RunSelect compact runs={runs} runId={runId} status={runStatus} onChange={onRun} />
+          <RunSelect compact runs={runs ?? []} runId={runId} status={runStatus} onChange={onRun} />
         )}
         <Box sx={{ flex: 1 }} />
         <Tooltip title="Обновить логи">
@@ -208,7 +210,7 @@ export function RunLogsPanel({
       <Box sx={{ minHeight: 0, flex: 1, overflow: 'auto', px: 1.5, pb: 1.5 }}>
         {!runId ? (
           <Alert severity="info">
-            Выберите запуск, чтобы посмотреть его логи.
+            {runListHint(runs, runListFailed) ?? 'Выберите запуск, чтобы посмотреть его логи.'}
           </Alert>
         ) : !scopeReady ? (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>

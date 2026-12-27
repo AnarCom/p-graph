@@ -225,6 +225,21 @@ describe('shared run journal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть логи' }));
     expect(options.onClose).toHaveBeenCalledOnce();
   });
+  it('distinguishes a pending list of runs from an empty list and an unset selection', () => {
+    const options = { ...props(), mock: false, runId: null, run: null };
+    const { rerender } = render(<RunLogsPanel {...options} runs={null} />);
+    expect(screen.getByText('Загружаем запуски…')).toBeVisible();
+    rerender(<RunLogsPanel {...options} runs={null} runListFailed />);
+    expect(screen.getByText(/Не удалось загрузить запуски/)).toBeVisible();
+    rerender(<RunLogsPanel {...options} runs={[]} />);
+    expect(screen.getByText(/Запусков пока нет/)).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Запуск' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByLabelText('Поиск в логах')).toBeDisabled();
+    rerender(<RunLogsPanel {...options} />);
+    expect(screen.getByRole('combobox', { name: 'Запуск' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByText(/Выберите запуск, чтобы/)).toBeVisible();
+  });
+
   it('does not request logs without a selected run', async () => {
     const options = props();
     render(<RunLogsPanel {...options} runId={null} run={null} />);

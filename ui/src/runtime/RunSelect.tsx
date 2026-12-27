@@ -2,6 +2,12 @@ import { MenuItem, TextField } from '@mui/material';
 import { StatusIcon, formatRunDate } from './RunStatusLabel';
 import { statusLabel, type Run, type RunStatus } from './types';
 
+export function runListHint(runs: Run[] | null, failed = false) {
+  if (!runs && failed) return 'Не удалось загрузить запуски. Обновите список в «Запуски и результаты».';
+  if (!runs) return 'Загружаем запуски…';
+  return runs.length ? null : 'Запусков пока нет. Нажмите ▶ на графе, чтобы начать.';
+}
+
 interface Props {
   runs: Run[];
   runId: string | null;
@@ -18,7 +24,7 @@ export function RunSelect({ runs, runId, status, compact, disabled, onChange }: 
       size="small"
       label="Запуск"
       value={runId ?? ''}
-      disabled={disabled}
+      disabled={disabled || !runs.length}
       fullWidth={!compact}
       slotProps={{ select: { sx: { fontSize: 14 } } }}
       sx={compact ? { flex: 1, minWidth: 150, maxWidth: 340 } : undefined}

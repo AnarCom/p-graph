@@ -18,7 +18,7 @@ function mergeRunStatus(
 }
 
 export function useRunHistory({
-  repository, pipelineId, refresh, runId, selectRun, snapshotStatus, runs, setRuns, setError,
+  repository, pipelineId, refresh, runId, selectRun, snapshotStatus, runs, setRuns, setError, setRunListFailed,
 }: {
   repository: HttpPipelineRepository;
   pipelineId: string;
@@ -29,11 +29,13 @@ export function useRunHistory({
   runs: Run[] | null;
   setRuns: Dispatch<SetStateAction<Run[] | null>>;
   setError: (message: string) => void;
+  setRunListFailed: (failed: boolean) => void;
 }) {
   const runsRequest = useRef(0);
   const selectionRestored = useRef(runId !== null);
   useEffect(() => {
     const request = ++runsRequest.current;
+    setRunListFailed(false);
     repository.listRuns(pipelineId)
       .then((nextRuns) => {
         if (request !== runsRequest.current) return;
@@ -57,12 +59,14 @@ export function useRunHistory({
         if (selectedRun) selectRun(selectedRun.runId);
       })
       .catch((err: Error) => {
-        if (request === runsRequest.current) setError(err.message);
+        if (request !== runsRequest.current) return;
+        setRunListFailed(true);
+        setError(err.message);
       });
     return () => {
       runsRequest.current++;
     };
-  }, [repository, pipelineId, refresh, selectRun, setRuns, setError]);
+  }, [repository, pipelineId, refresh, selectRun, setRuns, setError, setRunListFailed]);
   const currentRun = runs?.find((run) => run.runId === runId);
   const selectedStatus = snapshotStatus
     ? mergeRunStatus(currentRun?.status, snapshotStatus)

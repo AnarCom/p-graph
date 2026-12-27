@@ -51,6 +51,7 @@ export function LogFilters({
         <TextField
           size="small"
           label="Поиск в логах"
+          disabled={disabled}
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           slotProps={{

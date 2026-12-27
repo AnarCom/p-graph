@@ -38,6 +38,7 @@ import { ResourceBrowser } from '../runtime/ResourceBrowser';
 import { usePipelineDraft } from './usePipelineDraft';
 import { useRunCancellation } from '../runtime/useRunCancellation';
 import { terminalStatus } from '../runtime/types';
+import { runListHint } from '../runtime/RunSelect';
 import { useRunSelection } from '../runtime/useRunSelection';
 import { useRunStatus } from '../runtime/useRunStatus';
 
@@ -94,6 +95,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
   const { runId, selectRun, logNodeIds, setLogNodeIds } = useRunSelection(pipelineId);
+  const [runListFailed, setRunListFailed] = useState(false);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [logsOpen, setLogsOpen] = useState(false);
   const [filePickerNodeId, setFilePickerNodeId] = useState<string | null>(null);
@@ -373,6 +375,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                 onRun={selectRun}
                 runs={runs}
                 setRuns={setRuns}
+                setRunListFailed={setRunListFailed}
                 logsOpen={logsOpen}
                 onToggleLogs={() => setLogsOpen((value) => !value)}
                 snapshot={snapshot}
@@ -444,6 +447,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                       repository,
                       runId: logsRunId,
                       run: logsRun,
+                      noRunsMessage: runListHint(runs, runListFailed),
                       snapshot,
                       mock: hasDemoLogs,
                       onChooseRun: () => {
@@ -463,7 +467,8 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
             definition={definition}
             runId={logsRunId}
             run={logsRun}
-            runs={runs ?? []}
+            runs={runs}
+            runListFailed={runListFailed}
             onRun={selectRun}
             snapshot={snapshot}
             mock={hasDemoLogs}
