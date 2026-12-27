@@ -7,7 +7,7 @@ const inputKey = (id: string) => `p-graph:run-inputs:${id}:v2`;
 const legacyInputKey = (id: string) => `p-graph:run-inputs:${id}:v1`;
 const isFileNode = (node: PipelineDefinition['nodes'][number]) => node.type === 'builtin.file-input';
 export const inputName = (node: PipelineDefinition['nodes'][number]) => String(node.config.inputName ?? '');
-const assignmentsByNode = (definition: PipelineDefinition, assignments: Record<string, string>) =>
+export const assignmentsByNode = (definition: PipelineDefinition, assignments: Record<string, string>) =>
   Object.fromEntries(definition.nodes.filter(isFileNode).flatMap((node) => {
     const id = assignments[inputName(node)];
     return id ? [[node.id, id]] : [];
@@ -34,20 +34,11 @@ function readAssignments(id: string, definition: PipelineDefinition): Record<str
   }
 }
 
-export function useFileAssignments(
+export function useArtifactMetadata(
   repository: HttpPipelineRepository,
-  pipelineId: string,
-  definition: PipelineDefinition,
-  refresh: number,
-  onArtifactsChange: (files: Record<string, string>) => void,
-  setError: (message: string) => void,
+  assignments: Record<string, string>,
 ) {
-  const [assignments, setAssignments] = useState(() =>
-    readAssignments(pipelineId, definition),
-  );
   const [metadata, setMetadata] = useState<Record<string, Artifact | null>>({});
-  const currentDefinition = useRef(definition);
-  currentDefinition.current = definition;
   useEffect(() => {
     let active = true;
     const missingIds = [...new Set(Object.values(assignments))]
@@ -68,6 +59,23 @@ export function useFileAssignments(
       active = false;
     };
   }, [repository, assignments, metadata]);
+  return { metadata, setMetadata };
+}
+
+export function useFileAssignments(
+  repository: HttpPipelineRepository,
+  pipelineId: string,
+  definition: PipelineDefinition,
+  refresh: number,
+  onArtifactsChange: (files: Record<string, string>) => void,
+  setError: (message: string) => void,
+) {
+  const [assignments, setAssignments] = useState(() =>
+    readAssignments(pipelineId, definition),
+  );
+  const { metadata, setMetadata } = useArtifactMetadata(repository, assignments);
+  const currentDefinition = useRef(definition);
+  currentDefinition.current = definition;
   const fileNodes = definition.nodes.filter(isFileNode);
   const hasFileNodes = fileNodes.length > 0;
   useEffect(() => {

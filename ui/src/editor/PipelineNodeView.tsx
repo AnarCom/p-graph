@@ -74,7 +74,7 @@ export function PipelineNodeView({
     nodeType?.inputs,
     nodeType?.outputs,
     Boolean(status),
-    Boolean(onChooseFile),
+    Boolean(onChooseFile || filename),
   ]);
   useEffect(() => {
     updateNodeInternals(node.id);
@@ -141,19 +141,22 @@ export function PipelineNodeView({
         </Tooltip>
       </Stack>
 
-      {onChooseFile && (
+      {(onChooseFile || filename) && (
         <Button
           className="nodrag nopan"
           size="small"
           startIcon={<AttachFileRoundedIcon />}
-          disabled={!String(node.config.inputName ?? '').trim()}
-          aria-label={`Выбрать файл · ${title}`}
+          disabled={!onChooseFile || !String(node.config.inputName ?? '').trim()}
+          aria-label={onChooseFile ? `Выбрать файл · ${title}` : filename}
           title={filename}
           onClick={(event) => {
             event.stopPropagation();
-            onChooseFile(node.id);
+            onChooseFile?.(node.id);
           }}
-          sx={{ mx: 1, mb: 0.75, maxWidth: 'calc(100% - 16px)', justifyContent: 'flex-start' }}
+          sx={{
+            mx: 1, mb: 0.75, maxWidth: 'calc(100% - 16px)', justifyContent: 'flex-start',
+            '&.Mui-disabled': { color: 'text.secondary' },
+          }}
         >
           <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {filename ?? 'Выбрать файл'}

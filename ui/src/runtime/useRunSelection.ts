@@ -11,19 +11,23 @@ export function readRunSelection(pipelineId: string) {
 }
 
 export function useRunSelection(pipelineId: string) {
-  const [selection, setSelection] = useState<{ runId: string | null; logNodeIds: string[] }>({
+  const [selection, setSelection] = useState<{ runId: string | null; logNodeIds: string[]; previewInputs: boolean }>({
+    previewInputs: false,
     runId: null,
     logNodeIds: [],
   });
 
-  const selectRun = useCallback((runId: string | null) => {
+  const selectRun = useCallback((runId: string | null, previewInputs = true) => {
     setSelection((previous) => ({
       runId,
+      previewInputs: previewInputs && runId !== null,
       // Choosing a run from a node's logs keeps the initial node filter.
       logNodeIds: previous.runId && previous.runId !== runId ? [] : previous.logNodeIds,
     }));
     try {
-      sessionStorage.setItem(runSelectionKey(pipelineId), runId ?? '');
+      // Only an explicit selection should restore read-only inputs on reload.
+      if (previewInputs) sessionStorage.setItem(runSelectionKey(pipelineId), runId ?? '');
+      else sessionStorage.removeItem(runSelectionKey(pipelineId));
     } catch {
       // Selection still works when storage is disabled.
     }

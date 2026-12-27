@@ -747,6 +747,62 @@ describe('HTTP execution UI', () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/revisions/75'))).toHaveLength(1);
   });
 
+  it('previews revision inputs from history and logs without overwriting draft inputs', async () => {
+    const key = 'p-graph:run-inputs:pipeline-one:v2';
+    const assignments = JSON.stringify({ file: 'artifact-one' });
+    localStorage.setItem(key, assignments);
+    const handler = backend(false, [
+      { ...activeRun, revision: 83, status: 'Succeeded' },
+      { runId: 'run-old', revision: 82, status: 'Succeeded' },
+    ]);
+    const graph = (inputName: string, textContent: string): PipelineDefinition => {
+      const result = structuredClone(definition) as PipelineDefinition;
+      result.nodes[0]!.config.inputName = inputName;
+      result.nodes.push({
+        id: 'text', type: 'builtin.text-input', typeVersion: 1, title: 'Ввод текста',
+        config: {}, ui: { textContent },
+      });
+      return result;
+    };
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith('/draft') && !init?.method)
+        return json({ baseRevision: 83, definition: graph('source', '') });
+      if (path.endsWith('/nodes/text/content')) return new Response('Draft');
+      if (path.endsWith('/revisions/82'))
+        return json({ revision: 82, definition: graph('oldName', 'Older'), inputs: { oldName: 'old' } });
+      if (path.endsWith('/artifacts/old')) return json({ ...file, artifactId: 'old', filename: 'old.txt' });
+      if (path.endsWith('/revisions/83'))
+        return json({ revision: 83, definition: graph('source', ''), inputs: { source: 'artifact-one' } });
+      return handler(url, init);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    await screen.findByText('input.txt');
+    act(() => useEditorStore.getState().selectNode('text'));
+    const field = () => screen.getByRole('textbox', { name: 'Текст на входе' });
+    fireEvent.change(field(), { target: { value: 'Unsaved' } });
+
+    await selectRunFromHistory('Ревизия 82 · Успешно');
+    expect(await screen.findByLabelText('old.txt')).toBeDisabled();
+    expect(field()).toHaveValue('Older');
+    expect(field()).toHaveAttribute('readonly');
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/revisions/82'))).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Логи запуска' }));
+    await waitFor(() => expect(screen.getAllByRole('combobox', { name: 'Запуск' })).toHaveLength(1));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Запуск' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Ревизия 83/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть логи' }));
+    expect(await screen.findByLabelText('input.txt')).toBeDisabled();
+    expect(field()).toHaveValue('');
+    expect(field()).not.toHaveAttribute('placeholder');
+    fireEvent.click(screen.getByRole('button', { name: /К черновику/ }));
+    expect(field()).toHaveValue('Unsaved');
+    expect(field()).not.toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Выбрать файл · Файл')).toBeEnabled();
+    expect(localStorage.getItem(key)).toBe(assignments);
+  });
+
   it('restores a run selected in the logs after reopening the pipeline', async () => {
     vi.stubGlobal('fetch', backend(false, [
       { ...activeRun, status: 'Succeeded' },

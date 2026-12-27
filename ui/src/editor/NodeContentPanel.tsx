@@ -18,11 +18,12 @@ interface Props {
   onClose: () => void;
   runLinesUrl?: string;
   onCodeChange: (code: string) => void;
+  textPreview?: { value: string | undefined; placeholder: string };
   onTextChange: (text: string) => void;
   logs?: Omit<ComponentProps<typeof NodeLogs>, 'node' | 'columns'>;
 }
 
-export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChange, onTextChange, logs }: Props) {
+export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChange, onTextChange, textPreview, logs }: Props) {
   const [maximized, setMaximized] = useState(false);
   const [layout, setLayout] = usePanelPreference('p-graph:node-panel-layout');
   const [width, setWidth] = usePanelPreference('p-graph:node-code-percent');
@@ -105,8 +106,10 @@ export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChan
               label="Текст на входе"
               size="small"
               multiline
-              value={String(node.ui?.textContent ?? '')}
-              onChange={(event) => onTextChange(event.target.value)}
+              value={textPreview ? textPreview.value ?? '' : String(node.ui?.textContent ?? '')}
+              placeholder={textPreview && textPreview.value === undefined ? textPreview.placeholder : undefined}
+              slotProps={{ input: { readOnly: Boolean(textPreview) }, inputLabel: { shrink: true } }}
+              onChange={textPreview ? undefined : (event) => onTextChange(event.target.value)}
               sx={{
                 mt: 1.5,
                 flex: 1,

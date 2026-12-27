@@ -39,6 +39,12 @@ describe('backend execution contract', () => {
     },
   );
 
+  it('saves an untouched text input as an empty string in the revision', () => {
+    const def = example();
+    def.nodes.push({ id: 'text', type: 'builtin.text-input', typeVersion: 1, config: {} });
+    expect(backendDefinition(def).nodes.at(-1)?.ui?.textContent).toBe('');
+  });
+
   it('maps named return results to end inputs and restores editor mappings', () => {
     const def = example();
     def.nodes[3]!.outputs!.push({

@@ -44,6 +44,7 @@ export function BackendPanel({
   loadRevisionDefinition,
   runId,
   onRun: selectRun,
+  inputPreview,
   snapshot,
   connection,
   onBusyChange,
@@ -65,7 +66,8 @@ export function BackendPanel({
   loadRevisionDefinition: LoadRevision;
   prepareRun: () => Promise<number | null>;
   runId: string | null;
-  onRun: (id: string | null) => void;
+  inputPreview?: { revision: number; filenames: Record<string, string>; reload: () => void };
+  onRun: (id: string | null, previewInputs?: boolean) => void;
   snapshot: RunSnapshot | null;
   connection: string;
   onBusyChange: (busy: boolean) => void;
@@ -144,8 +146,18 @@ export function BackendPanel({
     setPicker(null);
     onCloseFilePicker();
   };
-  const panelTitle =
-    panel === 'inputs' ? 'Файлы для запуска' : 'Запуски и результаты';
+  const backToDraft = inputPreview && (
+    <Button
+      size="small"
+      variant="outlined"
+      onClick={() => selectRun(null)}
+      sx={{ bgcolor: 'background.paper', pointerEvents: 'auto', borderRadius: 2 }}
+    >
+      Входы ревизии {inputPreview.revision} · К черновику
+    </Button>
+  );
+  const filesTitle = inputPreview ? 'Файлы ревизии' : 'Файлы для запуска';
+  const panelTitle = panel === 'inputs' ? filesTitle : 'Запуски и результаты';
   const runButtonLabel = stopping
     ? 'Останавливается'
     : activeRun ? 'Остановить' : 'Запустить';
@@ -215,7 +227,7 @@ export function BackendPanel({
                     ? 'Проверка запусков…'
                     : missing
                       ? 'Сначала выберите входные файлы'
-                      : 'Запустить граф'
+                      : inputPreview ? 'Запустить граф с входами черновика' : 'Запустить граф'
           }
         >
           <span>
@@ -245,17 +257,17 @@ export function BackendPanel({
           </span>
         </Tooltip>
         <Divider orientation="vertical" flexItem sx={{ my: 1, mx: 0.25 }} />
-        <Tooltip title="Файлы для запуска">
+        <Tooltip title={filesTitle}>
           <IconButton
             size="small"
-            aria-label="Файлы для запуска"
+            aria-label={filesTitle}
             aria-expanded={panel === 'inputs'}
             disabled={disabled || busy}
             color={panel === 'inputs' ? 'primary' : 'default'}
             onClick={() => togglePanel('inputs')}
             sx={{ width: 36, height: 36 }}
           >
-            <Badge color="warning" variant="dot" invisible={!missing}>
+            <Badge color="warning" variant="dot" invisible={!missing || Boolean(inputPreview)}>
               <TuneRoundedIcon fontSize="small" />
             </Badge>
           </IconButton>
@@ -310,6 +322,7 @@ export function BackendPanel({
           </Tooltip>
         )}
       </Paper>
+      {!panel && !error && backToDraft && <Box sx={{ mt: 1 }}>{backToDraft}</Box>}
       {error && !panel && (
         <Alert
           severity="error"
@@ -363,6 +376,7 @@ export function BackendPanel({
                 disabled={busy || disabled}
                 onClick={() => {
                   setError('');
+                  inputPreview?.reload();
                   clearMetadata();
                   setRefresh((n) => n + 1);
                 }}
@@ -379,6 +393,7 @@ export function BackendPanel({
                 {error}
               </Alert>
             )}
+            {panel && backToDraft}
             {panel === 'inputs' ? (
               <>
                 {!fileNodes.length && (
@@ -397,44 +412,46 @@ export function BackendPanel({
                       </Typography>
                       <Typography
                         variant="body2"
-                        color={file === null ? 'error' : 'text.secondary'}
+                        color={!inputPreview && file === null ? 'error' : 'text.secondary'}
                         sx={{ overflowWrap: 'anywhere' }}
                       >
-                        {file?.filename ??
+                        {inputPreview?.filenames[node.id] ?? file?.filename ??
                           (file === null
                             ? 'Файл недоступен — выберите заново'
                             : id
                               ? 'Загрузка файла…'
                               : 'Файл не выбран')}
                       </Typography>
-                      <Stack
-                        direction="row"
-                        sx={{ alignItems: 'center', mt: 1, gap: 1 }}
-                      >
-                        <Button
-                          size="small"
-                          disabled={disabled || busy || !name}
-                          onClick={() => setPicker(node.id)}
+                      {!inputPreview && (
+                        <Stack
+                          direction="row"
+                          sx={{ alignItems: 'center', mt: 1, gap: 1 }}
                         >
-                          {id ? 'Заменить файл' : 'Выбрать файл'}
-                        </Button>
-                        {id && (
-                          <Tooltip title="Убрать файл">
-                            <IconButton
-                              size="small"
-                              aria-label={`Убрать файл ${node.title ?? name}`}
-                              disabled={disabled || busy}
-                              onClick={() => assign(node.id)}
-                            >
-                              <CloseRoundedIcon fontSize="small" />
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                      </Stack>
+                          <Button
+                            size="small"
+                            disabled={disabled || busy || !name}
+                            onClick={() => setPicker(node.id)}
+                          >
+                            {id ? 'Заменить файл' : 'Выбрать файл'}
+                          </Button>
+                          {id && (
+                            <Tooltip title="Убрать файл">
+                              <IconButton
+                                size="small"
+                                aria-label={`Убрать файл ${node.title ?? name}`}
+                                disabled={disabled || busy}
+                                onClick={() => assign(node.id)}
+                              >
+                                <CloseRoundedIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </Stack>
+                      )}
                     </Paper>
                   );
                 })}
-                {missing && (
+                {!inputPreview && missing && (
                   <Alert severity="info">
                     Выберите файл для каждого входа, затем нажмите ▶ на графе.
                   </Alert>

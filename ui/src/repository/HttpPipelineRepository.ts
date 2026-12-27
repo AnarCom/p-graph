@@ -66,7 +66,7 @@ interface Revision {
 export class HttpPipelineRepository implements PipelineRepository {
   private readonly reads = new Map<string, Promise<unknown>>();
   private readonly catalogs = new BoundedCache<NodeCatalog>(4);
-  private readonly revisions = new BoundedCache<PipelineDraft['definition']>(8);
+  private readonly revisions = new BoundedCache<Revision>(8);
   private currentCatalog?: { value: NodeCatalog; expires: number };
 
   private shareRead<T>(key: string, load: () => Promise<T>): Promise<T> {
@@ -315,15 +315,17 @@ export class HttpPipelineRepository implements PipelineRepository {
       method: 'POST',
     });
   }
-  run(
+  async run(
     pipelineId: string,
     revision: number,
     inputs: Record<string, string>,
   ): Promise<Run> {
-    return this.json(
+    const run = await this.json<Run>(
       pipelinePath(pipelineId, 'run'),
       this.body('POST', { revision, inputs }),
     );
+    this.invalidateRevision(pipelineId, revision);
+    return run;
   }
   cancelRun(runId: string): Promise<{ accepted: boolean }> {
     return this.json(`/runs/${segment(runId)}/cancel`, { method: 'POST' });
@@ -341,7 +343,7 @@ export class HttpPipelineRepository implements PipelineRepository {
   }
   private async latestRevision(pipelineId: string) {
     const wire = await this.json<Revision>(pipelinePath(pipelineId, 'revisions/latest'));
-    this.revisions.set(pipelinePath(pipelineId, `revisions/${wire.revision}`), wire.definition);
+    this.revisions.set(pipelinePath(pipelineId, `revisions/${wire.revision}`), wire);
     return wire;
   }
   async getLatestDraft(pipelineId: string) {
@@ -360,16 +362,26 @@ export class HttpPipelineRepository implements PipelineRepository {
   async getLatestRevisionInputs(pipelineId: string) {
     return (await this.latestRevision(pipelineId)).inputs ?? {};
   }
+  invalidateRevision(pipelineId: string, revision: number) {
+    this.revisions.delete(pipelinePath(pipelineId, `revisions/${revision}`));
+  }
+  async getRevision(pipelineId: string, revision: number) {
+    const path = pipelinePath(pipelineId, `revisions/${revision}`);
+    const cached = this.revisions.get(path);
+    if (cached) return cached;
+    // History, logs and input previews can request the same revision concurrently.
+    const wire = await this.json<Revision>(path);
+    this.revisions.set(path, wire);
+    return wire;
+  }
   async getRevisionDefinition(
     pipelineId: string,
     revision: number,
     signal?: AbortSignal,
   ): Promise<PipelineDraft['definition']> {
-    const path = pipelinePath(pipelineId, `revisions/${revision}`);
-    const cached = this.revisions.get(path);
-    if (cached) return editorDefinition(cached);
-    const wire = await this.json<Revision>(path, { signal });
-    this.revisions.set(path, wire.definition);
+    signal?.throwIfAborted();
+    const wire = await this.getRevision(pipelineId, revision);
+    signal?.throwIfAborted();
     return editorDefinition(wire.definition);
   }
   getOutputs(runId: string, signal?: AbortSignal): Promise<{ outputs: RunOutput[] }> {

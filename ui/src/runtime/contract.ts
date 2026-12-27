@@ -106,6 +106,9 @@ export function backendDefinition(
         wire.config.requirements =
           implementation?.requirements ?? node.config.requirements ?? [];
       }
+      if (node.type === 'builtin.text-input') {
+        wire.ui = { ...wire.ui, textContent: String(node.ui?.textContent ?? '') };
+      }
       if (node.type !== 'builtin.return') return wire;
       return {
         ...wire,

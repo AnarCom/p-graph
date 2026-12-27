@@ -24,7 +24,7 @@ export function useRunHistory({
   pipelineId: string;
   refresh: number;
   runId: string | null;
-  selectRun: (id: string | null) => void;
+  selectRun: (id: string | null, previewInputs?: boolean) => void;
   snapshotStatus?: RunStatus;
   runs: Run[] | null;
   setRuns: Dispatch<SetStateAction<Run[] | null>>;
@@ -56,7 +56,7 @@ export function useRunHistory({
           nextRuns.find((run) => run.runId === savedRunId) ??
           nextRuns.find((run) => !terminalStatus(run.status)) ??
           nextRuns[0];
-        if (selectedRun) selectRun(selectedRun.runId);
+        if (selectedRun) selectRun(selectedRun.runId, selectedRun.runId === savedRunId);
       })
       .catch((err: Error) => {
         if (request !== runsRequest.current) return;
@@ -97,7 +97,7 @@ export function useRunHistory({
       { ...run, createdAt: run.createdAt ?? new Date().toISOString() },
       ...(previous ?? []).filter((previousRun) => previousRun.runId !== run.runId),
     ]);
-    selectRun(run.runId);
+    selectRun(run.runId, false);
   }
 
   function markStopping() {

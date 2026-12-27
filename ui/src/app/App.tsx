@@ -39,6 +39,7 @@ import { usePipelineDraft } from './usePipelineDraft';
 import { useRunCancellation } from '../runtime/useRunCancellation';
 import { terminalStatus } from '../runtime/types';
 import { runListHint } from '../runtime/RunSelect';
+import { useRunInputs } from '../runtime/useRunInputs';
 import { useRunSelection } from '../runtime/useRunSelection';
 import { useRunStatus } from '../runtime/useRunStatus';
 
@@ -94,7 +95,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   const narrow = useMediaQuery('(max-width: 639px)');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
-  const { runId, selectRun, logNodeIds, setLogNodeIds } = useRunSelection(pipelineId);
+  const { runId, selectRun, previewInputs, logNodeIds, setLogNodeIds } = useRunSelection(pipelineId);
   const [runListFailed, setRunListFailed] = useState(false);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [logsOpen, setLogsOpen] = useState(false);
@@ -186,6 +187,9 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
       : undefined;
   const nodeTitle = selectedNode?.title || selectedNodeType?.title || 'Кубик';
   const logsRun = hasDemoLogs ? demoRun : runs?.find((run) => run.runId === runId) ?? null;
+  const inputPreview = useRunInputs(
+    httpPipelineRepository, pipelineId, previewInputs ? logsRun?.revision : undefined, definition,
+  );
   const logsRunId = hasDemoLogs ? demoRunId : runId;
   const selectedIssues = issues.filter(
     (current) => current.location.nodeId === selectedNodeId,
@@ -359,8 +363,8 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                 setLogsOpen(false);
               }}
               onOpenSettings={openNodeSettings}
-              filenames={filenames}
-              onChooseFile={isMock ? undefined : setFilePickerNodeId}
+              filenames={inputPreview?.filenames ?? filenames}
+              onChooseFile={isMock || inputPreview ? undefined : setFilePickerNodeId}
             />
             {!isMock && (
               <BackendPanel
@@ -373,6 +377,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                 loadRevisionDefinition={loadRevisionDefinition}
                 runId={runId}
                 onRun={selectRun}
+                inputPreview={inputPreview}
                 runs={runs}
                 setRuns={setRuns}
                 setRunListFailed={setRunListFailed}
@@ -439,6 +444,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
               onClose={() => setWorkspaceMode('canvas')}
               runLinesUrl={runLinesUrl}
               onCodeChange={(code) => updateNodeCode(selectedNode.id, code)}
+              textPreview={inputPreview?.text(selectedNode.id)}
               onTextChange={(text) => useEditorStore.getState().updateNodeText(selectedNode.id, text)}
               logs={
                 (!isMock || hasDemoLogs) &&
