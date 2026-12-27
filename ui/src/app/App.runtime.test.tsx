@@ -286,7 +286,7 @@ describe('HTTP execution UI', () => {
     anchor.mockRestore();
   });
 
-  it('stops the active run while viewing history and restores Start after cancellation', async () => {
+  it('allows stopping the active run in history but blocks starting until returning to the draft', async () => {
     localStorage.setItem(
       'p-graph:run-inputs:pipeline-one:v1',
       JSON.stringify({ source: 'artifact-one' }),
@@ -354,10 +354,12 @@ describe('HTTP execution UI', () => {
     act(() => socket.emit({ ...running, status: 'Cancelled' }));
     const startButton = await screen.findByRole('button', { name: 'Запустить' });
     expect(startButton).toBe(stopButton);
-    expect(startButton).toBeEnabled();
+    expect(startButton).toBeDisabled();
     expect(screen.getByRole('combobox', { name: 'Запуск' })).toHaveTextContent(
       'Ревизия 3 · Успешно',
     );
+    fireEvent.click(screen.getByRole('button', { name: /К черновику/ }));
+    expect(startButton).toBeEnabled();
   });
 
   it('moves the Python line marker with the selected node and clears it on completion', async () => {
@@ -783,7 +785,10 @@ describe('HTTP execution UI', () => {
     const field = () => screen.getByRole('textbox', { name: 'Текст на входе' });
     fireEvent.change(field(), { target: { value: 'Unsaved' } });
 
+    const startButton = screen.getByRole('button', { name: 'Запустить' });
+    expect(startButton).toBeEnabled();
     await selectRunFromHistory('Ревизия 82 · Успешно');
+    expect(startButton).toBeDisabled();
     expect(await screen.findByLabelText('old.txt')).toBeDisabled();
     expect(field()).toHaveValue('Older');
     expect(field()).toHaveAttribute('readonly');
@@ -795,9 +800,13 @@ describe('HTTP execution UI', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Ревизия 83/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть логи' }));
     expect(await screen.findByLabelText('input.txt')).toBeDisabled();
+    expect(startButton).toBeDisabled();
+    fireEvent.click(startButton);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST' || init?.method === 'PUT')).toBe(false);
     expect(field()).toHaveValue('');
     expect(field()).not.toHaveAttribute('placeholder');
     fireEvent.click(screen.getByRole('button', { name: /К черновику/ }));
+    expect(startButton).toBeEnabled();
     expect(field()).toHaveValue('Unsaved');
     expect(field()).not.toHaveAttribute('readonly');
     expect(screen.getByLabelText('Выбрать файл · Файл')).toBeEnabled();

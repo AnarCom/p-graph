@@ -121,7 +121,11 @@ export function BackendPanel({
     repository, outputsReady && panel === 'runs' ? runId : null, refresh,
   );
   const pickerNode = fileNodes.find((node) => node.id === (filePickerNodeId ?? picker));
-  const startUnavailable = runs === null || missing;
+  const startBlockedReason = inputPreview
+    ? 'Чтобы запустить граф, вернитесь к черновику'
+    : runs === null
+      ? 'Проверка запусков…'
+      : missing ? 'Сначала выберите входные файлы' : null;
   const perform = async (action: () => Promise<void>) => {
     if (lock.current) return;
     lock.current = true;
@@ -162,7 +166,7 @@ export function BackendPanel({
     ? 'Останавливается'
     : activeRun ? 'Остановить' : 'Запустить';
   const start = () => {
-    if (activeRun || startUnavailable || disabled) return;
+    if (activeRun || startBlockedReason || disabled) return;
     void perform(async () => {
       setStarting(true);
       try {
@@ -223,18 +227,14 @@ export function BackendPanel({
                 ? 'Ожидаем отмену запуска'
                 : activeRun
                   ? 'Остановить текущий запуск'
-                  : runs === null
-                    ? 'Проверка запусков…'
-                    : missing
-                      ? 'Сначала выберите входные файлы'
-                      : inputPreview ? 'Запустить граф с входами черновика' : 'Запустить граф'
+                  : startBlockedReason ?? 'Запустить граф'
           }
         >
           <span>
             <IconButton
               aria-label={runButtonLabel}
               aria-busy={starting || stopping}
-              disabled={disabled || busy || stopping || (!activeRun && startUnavailable)}
+              disabled={disabled || busy || stopping || (!activeRun && Boolean(startBlockedReason))}
               onClick={activeRun ? stop : start}
               sx={{
                 width: 44,
