@@ -10,7 +10,6 @@ import {
   CircularProgress,
   IconButton,
   InputAdornment,
-  MenuItem,
   Stack,
   TextField,
   Tooltip,
@@ -26,7 +25,8 @@ import { PanelCloseButton, PanelExpandButton, ResizableBottomPanel } from '../ed
 import type { PipelineDefinition } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
 import { statusLabel, terminalStatus, type Run, type RunSnapshot } from '../runtime/types';
-import { StatusChip, formatRunDate } from '../runtime/RunStatusLabel';
+import { RunSelect } from '../runtime/RunSelect';
+import { StatusChip } from '../runtime/RunStatusLabel';
 import { collectLogNodes, exportLogs, logSearch } from './runLogs';
 import { LogOutput } from './LogOutput';
 import { useRunLogs } from './useRunLogs';
@@ -201,34 +201,7 @@ export function RunLogsPanel({
         {mock ? (
           <Chip size="small" label="Демо" variant="outlined" />
         ) : (
-          <TextField
-            select
-            size="small"
-            label="Запуск"
-            value={runId ?? ''}
-            onChange={(event) => onRun(event.target.value || null)}
-            sx={{ flex: 1, minWidth: 150, maxWidth: 340 }}
-          >
-            <MenuItem value="">Выберите запуск</MenuItem>
-            {runId && !runs.some((current) => current.runId === runId) && (
-              <MenuItem value={runId}>Загрузка запуска…</MenuItem>
-            )}
-            {runs.map((current) => (
-              <MenuItem key={current.runId} value={current.runId}>
-                Ревизия {current.revision} ·{' '}
-                {
-                  statusLabel[
-                    current.runId === runId && snapshot
-                      ? snapshot.status
-                      : current.status
-                  ]
-                }
-                {current.createdAt
-                  ? ` · ${formatRunDate(current.createdAt)}`
-                  : ''}
-              </MenuItem>
-            ))}
-          </TextField>
+          <RunSelect compact runs={runs} runId={runId} status={runStatus} onChange={onRun} />
         )}
         <Box sx={{ flex: 1 }} />
         <Tooltip title="Обновить логи">

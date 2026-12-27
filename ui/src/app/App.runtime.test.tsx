@@ -690,6 +690,23 @@ describe('HTTP execution UI', () => {
       ),
     ).toBe(false);
   });
+  it('restores a run selected in the logs after reopening the pipeline', async () => {
+    vi.stubGlobal('fetch', backend(false, [
+      { ...activeRun, status: 'Succeeded' },
+      { runId: 'run-old', revision: 3, status: 'Succeeded' },
+    ]));
+    const editor = <ThemeProvider theme={appTheme}><App /></ThemeProvider>;
+    const first = render(editor);
+    fireEvent.click(await screen.findByRole('button', { name: 'Логи запуска' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Запуск' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Ревизия 3/ }));
+    first.unmount();
+    render(editor);
+    fireEvent.click(await screen.findByRole('button', { name: 'Запуски и результаты' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Запуск' }))
+      .toHaveTextContent('Ревизия 3'));
+  });
+
   it('keeps the cube filter when choosing the first run from its log action', async () => {
     sessionStorage.setItem('p-graph:selected-run:pipeline-one:v1', '');
     vi.stubGlobal('fetch', backend(false, [{ ...activeRun, status: 'Succeeded' }]));

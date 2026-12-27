@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -10,20 +10,17 @@ import {
   Tooltip,
   Badge,
   CircularProgress,
-  MenuItem,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
 import type { PipelineDefinition } from '../domain/pipeline';
 import type { HttpPipelineRepository } from '../repository/HttpPipelineRepository';
 import type { Artifact, Run, RunOutput, RunSnapshot, RunStatus } from './types';
-import {
-  statusLabel,
-  terminalStatus,
-} from './types';
+import { terminalStatus } from './types';
 import { useRunStatus } from './useRunStatus';
-import { StatusChip, StatusIcon, formatRunDate } from './RunStatusLabel';
+import { readRunSelection } from './useRunSelection';
+import { RunSelect } from './RunSelect';
+import { StatusChip } from './RunStatusLabel';
 import { ResourceBrowser } from './ResourceBrowser';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
@@ -44,15 +41,6 @@ const assignmentsByNode = (definition: PipelineDefinition, assignments: Record<s
     const id = assignments[inputName(node)];
     return id ? [[node.id, id]] : [];
   }));
-const runSelectionKey = (id: string) => `p-graph:selected-run:${id}:v1`;
-
-function readRunSelection(pipelineId: string) {
-  try {
-    return sessionStorage.getItem(runSelectionKey(pipelineId));
-  } catch {
-    return null;
-  }
-}
 
 function mergeRunStatus(
   current: RunStatus | undefined,
@@ -95,7 +83,7 @@ export function BackendPanel({
   disabled,
   prepareRun,
   runId,
-  onRun,
+  onRun: selectRun,
   snapshot,
   connection,
   onBusyChange,
@@ -151,18 +139,6 @@ export function BackendPanel({
   currentDefinition.current = definition;
   const runsRequest = useRef(0);
   const selectionRestored = useRef(runId !== null);
-  const selectRun = useCallback(
-    (id: string | null) => {
-      selectionRestored.current = true;
-      onRun(id);
-      try {
-        sessionStorage.setItem(runSelectionKey(pipelineId), id ?? '');
-      } catch {
-        /* The current selection still works when session storage is unavailable. */
-      }
-    },
-    [onRun, pipelineId],
-  );
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -673,30 +649,13 @@ export function BackendPanel({
               </>
             ) : (
               <>
-                <TextField
-                  select
-                  size="small"
-                  fullWidth
-                  label="Запуск"
-                  value={runId ?? ''}
+                <RunSelect
+                  runs={runs ?? []}
+                  runId={runId}
+                  status={selectedStatus}
                   disabled={disabled || busy}
-                  onChange={(e) => selectRun(e.target.value || null)}
-                >
-                  <MenuItem value="">Выберите запуск</MenuItem>
-                  {runs?.map((run) => (
-                    <MenuItem
-                      value={run.runId}
-                      key={run.runId}
-                      sx={{ whiteSpace: 'normal' }}
-                    >
-                      <StatusIcon status={run.status} sx={{ mr: 1 }} />
-                      Ревизия {run.revision} · {statusLabel[run.status]}
-                      {run.createdAt
-                        ? ` · ${formatRunDate(run.createdAt)}`
-                        : ''}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                  onChange={selectRun}
+                />
                 {runs?.length === 0 && (
                   <Typography variant="body2" color="text.secondary">
                     Запусков пока нет. Нажмите ▶ на графе, чтобы выполнить

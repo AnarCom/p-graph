@@ -47,6 +47,7 @@ import { BackendPanel } from '../runtime/BackendPanel';
 import { ResourceBrowser } from '../runtime/ResourceBrowser';
 import { runtimeIssues } from '../runtime/contract';
 import { terminalStatus, type RunStatus } from '../runtime/types';
+import { useRunSelection } from '../runtime/useRunSelection';
 import { useRunStatus } from '../runtime/useRunStatus';
 
 type WorkspaceMode = 'canvas' | 'content' | 'settings' | 'issues';
@@ -80,8 +81,7 @@ export function App() {
   const [baseRevision, setBaseRevision] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const operationLock = useRef(false);
-  const [runId, setRunId] = useState<string | null>(null);
-  const selectedRunRef = useRef<string | null>(null);
+  const { runId, selectRun, logNodeIds, setLogNodeIds, resetSelection } = useRunSelection(pipelineId);
   const [cancellationRequests, setCancellationRequests] = useState(
     () => new Set<string>(),
   );
@@ -91,16 +91,7 @@ export function App() {
   const [returnOpen, setReturnOpen] = useState(false);
   const [filePickerNodeId, setFilePickerNodeId] = useState<string | null>(null);
   const [filenames, setFilenames] = useState<Record<string, string>>({});
-  const [logNodeIds, setLogNodeIds] = useState<string[]>([]);
   const demoRun: Run = { runId: demoRunId, revision: 0, status: 'Succeeded' };
-  const selectRun = useCallback(
-    (id: string | null) => {
-      if (selectedRunRef.current !== null && id !== selectedRunRef.current) setLogNodeIds([]);
-      selectedRunRef.current = id;
-      setRunId(id);
-    },
-    [],
-  );
   const loadLogDefinition = useCallback(
     (revision: number, signal: AbortSignal) =>
       httpPipelineRepository.getRevisionDefinition(
@@ -142,14 +133,13 @@ export function App() {
     const url = new URL(window.location.href);
     url.searchParams.set('pipelineId', id);
     window.history.replaceState({}, '', url);
-    selectRun(null);
+    resetSelection();
     setFocusRequest(null);
     setWorkspaceMode('content');
     setKnownRuns([]);
     setFilenames({});
     setFilePickerNodeId(null);
     setLogsOpen(false);
-    setLogNodeIds([]);
     setHttpPipelineId(id);
     setPendingPipeline(null);
   };
