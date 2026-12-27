@@ -148,15 +148,58 @@ input {
 }
 
 .node-content {
-  flex-shrink: 0;
-  max-height: 48%;
-  overflow: auto;
-  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 16px 12px;
+  overflow: hidden;
   background: #101522;
 }
 
+.node-content .MuiToggleButton-root {
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  text-transform: none;
+}
+
+.node-content .MuiToggleButton-root.Mui-selected {
+  color: #c4b5fd;
+  background-color: rgba(139, 92, 246, 0.2);
+}
+
+@container (max-width: 520px) {
+  .node-content .MuiToggleButton-root > span:not(.MuiTouchRipple-root) {
+    display: none;
+  }
+}
+
+.node-panes {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.node-panes-columns {
+  flex-direction: row;
+}
+
+.node-logs {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 48px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.node-logs:empty {
+  display: none;
+}
+
 .node-log-output {
-  max-height: 18vh;
   overflow: auto;
   margin: 0;
   white-space: pre-wrap;

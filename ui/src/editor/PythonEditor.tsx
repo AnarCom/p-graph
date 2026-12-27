@@ -70,7 +70,7 @@ function PythonCodeField({
         keymap.of([indentWithTab]),
         EditorView.contentAttributes.of({ 'aria-label': 'Python-код' }),
         EditorView.theme({
-          '&': { height: compact ? 'clamp(110px, 19vh, 240px)' : '400px' },
+          '&': { height: compact ? '100%' : '400px' },
           '.cm-scroller': {
             overflow: 'auto',
             fontFamily: 'monospace',
@@ -110,6 +110,7 @@ function PythonCodeField({
     <Box
       ref={container}
       sx={{
+        ...(compact && { flex: 1, minHeight: 80 }),
         border: '1px solid',
         borderColor: 'divider',
         borderRadius: 1,

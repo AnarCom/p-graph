@@ -1,5 +1,5 @@
 import { resolveNodeType } from '../editor/nodePorts';
-import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   AppBar,
@@ -14,7 +14,6 @@ import {
   IconButton,
   Snackbar,
   Stack,
-  TextField,
   Toolbar,
   Tooltip,
   Typography,
@@ -40,6 +39,7 @@ import {
 } from '../repository/HttpPipelineRepository';
 
 import TerminalRoundedIcon from '@mui/icons-material/TerminalRounded';
+import { NodeContentPanel } from '../editor/NodeContentPanel';
 import { RunLogsPanel } from '../logs/RunLogsPanel';
 import type { Run } from '../runtime/types';
 import { demoRunId } from '../mocks/nodeLogs';
@@ -48,10 +48,6 @@ import { ResourceBrowser } from '../runtime/ResourceBrowser';
 import { runtimeIssues } from '../runtime/contract';
 import { terminalStatus, type RunStatus } from '../runtime/types';
 import { useRunStatus } from '../runtime/useRunStatus';
-
-const PythonEditor = lazy(() =>
-  import('../editor/PythonEditor').then((module) => ({ default: module.PythonEditor })),
-);
 
 type WorkspaceMode = 'content' | 'settings' | 'issues';
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -294,6 +290,9 @@ export function App() {
     catalog && selectedNode
       ? resolveNodeType(catalog, selectedNode)
       : undefined;
+  const nodeTitle = selectedNode?.title || selectedNodeType?.title || 'Кубик';
+  const logsRun = hasDemoLogs ? demoRun : knownRuns.find((run) => run.runId === runId) ?? null;
+  const logsRunId = hasDemoLogs ? demoRunId : runId;
   const selectedIssues = issues.filter(
     (current) => current.location.nodeId === selectedNodeId,
   );
@@ -775,37 +774,29 @@ export function App() {
             )}
           </Box>
           {selectedNode && workspaceMode === 'content' && !logsOpen && (
-            <Stack
-              component="section"
-              aria-label={selectedNode.title || selectedNodeType?.title}
-              spacing={1}
-              className="node-content"
-              sx={{ p: 2 }}
-            >
-              <Typography variant="subtitle2">{selectedNode.title || selectedNodeType?.title}</Typography>
-              {selectedNode.type === 'builtin.python' && (
-                <Suspense fallback={<Typography>Загрузка редактора…</Typography>}>
-                  <PythonEditor
-                    key={selectedNode.id}
-                    inline
-                    nodeId={selectedNode.id}
-                    runLinesUrl={runLinesUrl}
-                    code={selectedNode.implementation?.code ?? ''}
-                    onChange={(code) => updateNodeCode(selectedNode.id, code)}
-                  />
-                </Suspense>
-              )}
-              {selectedNode.type === 'builtin.text-input' && (
-                <TextField
-                  label="Текст на входе"
-                  multiline
-                  minRows={3}
-                  maxRows={8}
-                  value={String(selectedNode.ui?.textContent ?? '')}
-                  onChange={(event) => useEditorStore.getState().updateNodeText(selectedNode.id, event.target.value)}
-                />
-              )}
-            </Stack>
+            <NodeContentPanel
+              node={selectedNode}
+              title={nodeTitle}
+              runLinesUrl={runLinesUrl}
+              onCodeChange={(code) => updateNodeCode(selectedNode.id, code)}
+              onTextChange={(text) => useEditorStore.getState().updateNodeText(selectedNode.id, text)}
+              logs={
+                (!isMock || hasDemoLogs) &&
+                ['builtin.python', 'builtin.console-print'].includes(selectedNode.type)
+                  ? {
+                      repository,
+                      runId: logsRunId,
+                      run: logsRun,
+                      snapshot,
+                      mock: hasDemoLogs,
+                      onChooseRun: () => {
+                        setLogNodeIds([selectedNode.id]);
+                        setLogsOpen(true);
+                      },
+                    }
+                  : undefined
+              }
+            />
           )}
           <RunLogsPanel
             key={pipelineId}
@@ -814,12 +805,8 @@ export function App() {
             repository={repository}
             pipelineId={pipelineId}
             definition={definition}
-            runId={hasDemoLogs ? demoRunId : runId}
-            run={
-              hasDemoLogs
-                ? demoRun
-                : (knownRuns.find((run) => run.runId === runId) ?? null)
-            }
+            runId={logsRunId}
+            run={logsRun}
             runs={knownRuns}
             onRun={selectRun}
             snapshot={snapshot}
@@ -827,16 +814,6 @@ export function App() {
             nodeIds={logNodeIds}
             onNodeIds={setLogNodeIds}
             loadRevisionDefinition={isMock ? undefined : loadLogDefinition}
-            onChooseRunForNode={(nodeId) => {
-              setLogNodeIds([nodeId]);
-              setLogsOpen(true);
-            }}
-            inlineNode={
-              (!isMock || hasDemoLogs) && workspaceMode === 'content' && selectedNode &&
-              ['builtin.python', 'builtin.console-print'].includes(selectedNode.type)
-                ? selectedNode
-                : undefined
-            }
           />
         </Box>
 

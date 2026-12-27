@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Accordion,
   AccordionDetails,
@@ -14,7 +6,6 @@ import {
   Alert,
   Autocomplete,
   Box,
-  Button,
   Chip,
   CircularProgress,
   IconButton,
@@ -33,7 +24,8 @@ import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
 import CloseFullscreenRoundedIcon from '@mui/icons-material/CloseFullscreenRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
-import type { PipelineDefinition, PipelineNode } from '../domain/pipeline';
+import { ResizableBottomPanel } from '../editor/ResizableBottomPanel';
+import type { PipelineDefinition } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
 import { statusLabel, terminalStatus, type Run, type RunSnapshot } from '../runtime/types';
 import { StatusChip, formatRunDate } from '../runtime/RunStatusLabel';
@@ -57,16 +49,6 @@ function highlighted(text: string, query: string): ReactNode {
     ),
   );
 }
-const heightKey = 'p-graph:logs-height';
-function initialHeight() {
-  try {
-    const height = Number(localStorage.getItem(heightKey));
-    if (Number.isFinite(height) && height >= 180) return height;
-  } catch {
-    /* Optional preference. */
-  }
-  return 300;
-}
 
 export function RunLogsPanel({
   open,
@@ -83,8 +65,6 @@ export function RunLogsPanel({
   nodeIds,
   onNodeIds,
   loadRevisionDefinition,
-  inlineNode,
-  onChooseRunForNode,
 }: {
   open: boolean;
   onClose: () => void;
@@ -97,8 +77,6 @@ export function RunLogsPanel({
   onRun: (id: string | null) => void;
   snapshot: RunSnapshot | null;
   mock?: boolean;
-  inlineNode?: PipelineNode;
-  onChooseRunForNode?: (nodeId: string) => void;
   nodeIds: string[];
   onNodeIds: (ids: string[]) => void;
   loadRevisionDefinition?: (
@@ -106,15 +84,11 @@ export function RunLogsPanel({
     signal: AbortSignal,
   ) => Promise<PipelineDefinition>;
 }) {
-  const [height, setHeight] = useState(initialHeight);
-  const [availableHeight, setAvailableHeight] = useState(700);
   const [maximized, setMaximized] = useState(false);
   const [query, setQuery] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [graphRefresh, setGraphRefresh] = useState(0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const panelRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ y: number; height: number } | null>(null);
   const scopeKey = `${pipelineId}:${runId ?? 'none'}:${run?.revision ?? 'unknown'}`;
   const [scope, setScope] = useState<{
     key: string;
@@ -131,21 +105,6 @@ export function RunLogsPanel({
   }, [query]);
   useEffect(() => {
     if (!open) setMaximized(false);
-  }, [open]);
-  useLayoutEffect(() => {
-    if (!open) return;
-    const parent = panelRef.current?.parentElement;
-    if (!parent) return;
-    const measure = () =>
-      setAvailableHeight(parent.clientHeight || window.innerHeight - 100);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(parent);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
   }, [open]);
   useEffect(() => {
     if (!open || mock || !runId || !run || !loadRevisionDefinition) return;
@@ -182,11 +141,6 @@ export function RunLogsPanel({
     scopeKey,
     graphRefresh,
   ]);
-  const inline = !open && Boolean(inlineNode);
-  const inlineStatus = snapshot?.nodes.find((entry) => entry.nodeId === inlineNode?.id);
-  const inlineNodes = inlineNode && (!snapshot || inlineStatus || mock)
-    ? [{ id: inlineNode.id, title: inlineNode.title || inlineNode.id, ...inlineStatus }]
-    : [];
   const runStatus = snapshot?.status ?? run?.status;
   const scopedDefinition = mock
     ? definition
@@ -202,10 +156,10 @@ export function RunLogsPanel({
     ? nodes.filter((node) => nodeIds.includes(node.id))
     : nodes;
   const records = useRunLogs({
-    open: open || inline,
+    open,
     runId,
-    ready: inline || scopeReady,
-    nodes: inline ? inlineNodes : selected,
+    ready: scopeReady,
+    nodes: selected,
     repository,
     status: runStatus,
     refresh,
@@ -222,39 +176,6 @@ export function RunLogsPanel({
       )
     : selected;
   const loading = selected.some((node) => records[node.id]?.loading);
-  const maxHeight = Math.max(180, availableHeight - 120);
-  const actualHeight = Math.min(height, maxHeight);
-  const resize = useCallback(
-    (next: number) => {
-      const value = Math.max(180, Math.min(next, maxHeight));
-      setHeight(value);
-      try {
-        localStorage.setItem(heightKey, String(value));
-      } catch {
-        /* Optional preference. */
-      }
-    },
-    [maxHeight],
-  );
-  useEffect(() => {
-    if (!open) return;
-    const move = (event: PointerEvent) => {
-      if (drag.current)
-        resize(drag.current.height + drag.current.y - event.clientY);
-    };
-    const finish = () => {
-      drag.current = null;
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', finish);
-    window.addEventListener('pointercancel', finish);
-    return () => {
-      finish();
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', finish);
-      window.removeEventListener('pointercancel', finish);
-    };
-  }, [open, resize]);
   const download = () => {
     if (!run) return;
     const blob = new Blob([exportLogs(run, selected, records, mock)], {
@@ -269,101 +190,15 @@ export function RunLogsPanel({
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  if (inline && inlineNode) {
-    if (!runId && onChooseRunForNode) {
-      return (
-        <Box sx={{ px: 2, pb: 1.5 }}>
-          <Button size="small" onClick={() => onChooseRunForNode(inlineNode.id)}>
-            Выбрать запуск для логов
-          </Button>
-        </Box>
-      );
-    }
-    const record = records[inlineNode.id];
-    const waiting = runId && inlineNodes.length > 0 &&
-      (inlineStatus ? !terminalStatus(inlineStatus.status) : !runStatus || !terminalStatus(runStatus));
-    if (waiting || record?.loading || record?.error) {
-      return (
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', px: 2, pb: 1.5 }}>
-          <Typography role="status" variant="body2" color={record?.error ? 'error' : 'text.secondary'}>
-            {record?.error
-              ? `Не удалось загрузить логи: ${record.error}`
-              : record?.loading ? 'Загрузка логов…' : 'Логи появятся после завершения кубика'}
-          </Typography>
-          {record?.error && (
-            <IconButton
-              size="small"
-              aria-label="Обновить логи кубика"
-              onClick={() => setRefresh((value) => value + 1)}
-            >
-              <RefreshRoundedIcon fontSize="small" />
-            </IconButton>
-          )}
-        </Stack>
-      );
-    }
-    return record?.text ? (
-      <Box sx={{ px: 2, pb: 1.5 }}>
-        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Логи</Typography>
-        <Box component="pre" className="node-log-output" role="log" aria-label="Логи кубика">
-          {record.text}
-        </Box>
-      </Box>
-    ) : null;
-  }
   if (!open) return null;
   return (
-    <Box
-      ref={panelRef}
-      component="section"
-      aria-label="Логи запуска"
-      sx={{
-        ...(maximized
-          ? { position: 'absolute', inset: 0, zIndex: 20 }
-          : { height: actualHeight, flexShrink: 0 }),
-        minHeight: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        bgcolor: '#0b1020',
-        borderTop: '1px solid',
-        borderColor: 'divider',
-        overflow: 'hidden',
-      }}
+    <ResizableBottomPanel
+      label="Логи запуска"
+      resizeLabel="Высота панели логов"
+      storageKey="p-graph:logs-height"
+      defaultHeight={300}
+      maximized={maximized}
     >
-      {!maximized && (
-        <Box
-          role="separator"
-          aria-label="Высота панели логов"
-          aria-orientation="horizontal"
-          aria-valuemin={180}
-          aria-valuemax={maxHeight}
-          aria-valuenow={actualHeight}
-          tabIndex={0}
-          onPointerDown={(event) => {
-            event.preventDefault();
-            drag.current = { y: event.clientY, height: actualHeight };
-          }}
-          onKeyDown={(event) => {
-            if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
-              event.preventDefault();
-              resize(
-                event.key === 'Home'
-                  ? 180
-                  : event.key === 'End'
-                    ? maxHeight
-                    : actualHeight + (event.key === 'ArrowUp' ? 24 : -24),
-              );
-            }
-          }}
-          sx={{
-            height: 7,
-            flexShrink: 0,
-            cursor: 'row-resize',
-            touchAction: 'none',
-            '&:hover, &:focus-visible': { bgcolor: 'primary.main' },
-          }}
-        />
-      )}
       <Stack
         direction="row"
         sx={{
@@ -664,6 +499,6 @@ export function RunLogsPanel({
           </>
         )}
       </Box>
-    </Box>
+    </ResizableBottomPanel>
   );
 }

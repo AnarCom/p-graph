@@ -265,6 +265,55 @@ describe('App', () => {
     expect(restored.outputs?.[0]?.name).toBe('content');
   });
 
+  it('resizes the bottom panel and keeps the separate run log height', async () => {
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    fireEvent.click(await screen.findByTestId('rf__node-python-read'));
+    const handle = screen.getByRole('separator', { name: 'Высота панели кубика' });
+    const initial = Number(handle.getAttribute('aria-valuenow'));
+    fireEvent.pointerDown(handle, { clientY: 400 });
+    fireEvent.pointerMove(window, { clientY: 320 });
+    fireEvent.pointerUp(window);
+    expect(handle).toHaveAttribute('aria-valuenow', String(initial + 80));
+    fireEvent.click(screen.getByRole('button', { name: 'Логи запуска' }));
+    const logHandle = screen.getByRole('separator', { name: 'Высота панели логов' });
+    expect(logHandle).toHaveAttribute('aria-valuenow', '300');
+    fireEvent.keyDown(logHandle, { key: 'End' });
+    expect(logHandle).toHaveAttribute('aria-valuenow', logHandle.getAttribute('aria-valuemax'));
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть логи' }));
+    expect(screen.getByRole('separator', { name: 'Высота панели кубика' }))
+      .toHaveAttribute('aria-valuenow', String(initial + 80));
+    expect(useEditorStore.getState().dirty).toBe(false);
+  });
+
+  it('keeps the editor and cursor while switching layouts and remembers the column split', async () => {
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    fireEvent.click(await screen.findByTestId('rf__node-python-read'));
+    const field = await screen.findByRole('textbox', { name: 'Python-код' });
+    const editor = EditorView.findFromDOM(field)!;
+    act(() => editor.dispatch({ selection: { anchor: 5 } }));
+    const split = { name: 'Ширина колонки кода' };
+    expect(screen.queryByRole('separator', split)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'В две колонки' }));
+    const divider = screen.getByRole('separator', split);
+    expect(divider).toHaveAttribute('aria-orientation', 'vertical');
+    expect(divider).toHaveAttribute('aria-valuenow', '50');
+    fireEvent.pointerDown(divider, { clientX: 100 });
+    fireEvent.pointerMove(window, { clientX: 100 + window.innerWidth / 10 });
+    fireEvent.pointerUp(window);
+    expect(divider).toHaveAttribute('aria-valuenow', '60');
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' });
+    expect(divider).toHaveAttribute('aria-valuenow', '58');
+    fireEvent.click(screen.getByRole('button', { name: 'Друг под другом' }));
+    expect(divider).not.toBeInTheDocument();
+    expect(EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Python-код' }))).toBe(editor);
+    expect(editor.state.selection.main.anchor).toBe(5);
+    fireEvent.click(screen.getByRole('button', { name: 'В две колонки' }));
+    act(() => useEditorStore.getState().selectNode(null));
+    act(() => useEditorStore.getState().selectNode('python-read'));
+    expect(screen.getByRole('separator', split)).toHaveAttribute('aria-valuenow', '58');
+    expect(useEditorStore.getState().dirty).toBe(false);
+  });
+
   it('shows the selected cube logs below its code and hides empty logs', async () => {
     render(
       <ThemeProvider theme={appTheme}>
