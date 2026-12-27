@@ -101,7 +101,7 @@ export function validateDefinition(
   for (const node of definition.nodes) {
     if (nodeIds.has(node.id)) {
       issues.push(
-        issue('DUPLICATE_NODE_ID', `Повторяется id узла: ${node.id}`, {
+        issue('DUPLICATE_NODE_ID', `Повторяется ID кубика: ${node.id}`, {
           kind: 'node',
           nodeId: node.id,
         }),
@@ -114,7 +114,7 @@ export function validateDefinition(
       issues.push(
         issue(
           'UNKNOWN_NODE_TYPE',
-          `Неизвестный тип узла ${node.type}@${node.typeVersion}`,
+          `Неизвестный тип кубика ${node.type}@${node.typeVersion}`,
           { kind: 'node', nodeId: node.id },
         ),
       );
@@ -123,7 +123,7 @@ export function validateDefinition(
 
     if (nodeType.status === 'disabled') {
       issues.push(
-        issue('DISABLED_NODE_TYPE', 'Тип узла отключён', {
+        issue('DISABLED_NODE_TYPE', 'Тип кубика отключён', {
           kind: 'node',
           nodeId: node.id,
         }),
@@ -212,7 +212,7 @@ export function validateDefinition(
         issues.push(
           issue(
             'RETURN_OUTGOING_EDGE',
-            'Выходы return являются результатами pipeline и не соединяются с другими кубиками',
+            'Выходы return являются результатами графа и не соединяются с другими кубиками',
             { kind: 'node', nodeId: node.id },
           ),
         );
@@ -251,7 +251,7 @@ export function validateDefinition(
 
     if (!sourceNode || !targetNode) {
       issues.push(
-        issue('MISSING_EDGE_NODE', 'Связь ссылается на отсутствующий узел', {
+        issue('MISSING_EDGE_NODE', 'Связь ссылается на отсутствующий кубик', {
           kind: 'edge',
           edgeId: edge.id,
         }),
@@ -329,7 +329,7 @@ export function validateDefinition(
     issues.push(
       issue(
         'INVALID_RETURN_COUNT',
-        'В графе должен быть ровно один узел return',
+        'В графе должен быть ровно один кубик return',
         {
           kind: 'graph',
         },
@@ -369,7 +369,7 @@ export function validateDefinition(
       issues.push(
         issue(
           'UNKNOWN_PIPELINE_INPUT',
-          `Вход pipeline «${inputName}» не объявлен`,
+          `Вход графа «${inputName}» не объявлен`,
           { kind: 'config', nodeId: node.id, configPath: '/inputName' },
         ),
       );

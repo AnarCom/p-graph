@@ -38,7 +38,7 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
     expect(screen.queryByText('control')).not.toBeInTheDocument();
     expect(screen.queryByText('Готово')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Вернуться в pipeline' })).toHaveAttribute('href', '?');
+    expect(screen.getByRole('link', { name: 'Вернуться к графу' })).toHaveAttribute('href', '?');
 
   });
 
@@ -131,14 +131,14 @@ describe('App', () => {
           <App />
         </ThemeProvider>,
       );
-      await screen.findByText('Редактор pipeline');
+      await screen.findByText('Редактор графа');
       expect(fetchMock).toHaveBeenCalledWith(
         'http://apiserver.local/api/v1/pipelines/20000000-0000-4000-8000-000000000000/draft',
         expect.anything(),
       );
       const header = within(screen.getByRole('banner'));
       expect(header.getByText('Нет изменений')).toBeVisible();
-      expect(header.getByRole('button', { name: 'Pipeline' })).toBeVisible();
+      expect(header.getByRole('button', { name: 'Графы' })).toBeVisible();
       expect(header.queryByRole('link', { name: 'Черновик' })).not.toBeInTheDocument();
       expect(header.queryByRole('button', { name: /Импорт/ })).not.toBeInTheDocument();
       act(() =>
@@ -180,7 +180,7 @@ describe('App', () => {
     const showIssues = { name: `Показать проблемы (${useEditorStore.getState().issues.length})` };
     expect(screen.queryByRole('button', showIssues)).not.toBeInTheDocument();
     expect(within(panel).queryByRole('tab')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Название блока')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Название кубика')).not.toBeInTheDocument();
     const notification = screen.getByText(/Найдено проблем/).closest('.MuiSnackbar-root');
     expect(notification).toHaveClass('MuiSnackbar-anchorOriginTopCenter');
     expect(screen.queryByRole('button', { name: 'Показать' })).not.toBeInTheDocument();
@@ -192,7 +192,7 @@ describe('App', () => {
 
     fireEvent.click(screen.getByLabelText('Настройки кубика · Обработать файл'));
     const settings = screen.getByRole('complementary', { name: 'Настройки кубика' });
-    expect(within(settings).getByLabelText('Название блока')).toHaveValue('Обработать файл');
+    expect(within(settings).getByLabelText('Название кубика')).toHaveValue('Обработать файл');
     expect(within(settings).queryByText(/Проблемы/)).not.toBeInTheDocument();
     expect(within(settings).queryByText(message)).not.toBeInTheDocument();
     expect(panel).not.toBeInTheDocument();
@@ -249,9 +249,9 @@ describe('App', () => {
     expect(screen.queryByRole('combobox', { name: 'Версия Python' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Настройки кубика' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Настройки кубика · Загруженный файл'));
-    expect(screen.getByLabelText('Название блока')).toHaveValue('Загруженный файл');
+    expect(screen.getByLabelText('Название кубика')).toHaveValue('Загруженный файл');
     fireEvent.click(screen.getByLabelText('Настройки кубика · Обработать файл'));
-    expect(screen.getByLabelText('Название блока')).toHaveValue('Обработать файл');
+    expect(screen.getByLabelText('Название кубика')).toHaveValue('Обработать файл');
     fireEvent.mouseDown(
       screen.getByRole('combobox', { name: 'Версия Python' }),
     );

@@ -91,7 +91,7 @@ export function PipelineHeader({
               p-graph
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {isMock ? 'Черновик' : 'Редактор pipeline'}
+              {isMock ? 'Черновик' : 'Редактор графа'}
             </Typography>
           </Box>
 
@@ -109,14 +109,14 @@ export function PipelineHeader({
                 }
               }}
             >
-              Вернуться в pipeline
+              Вернуться к графу
             </Button>
           ) : (
             <Button
               disabled={busy}
               onClick={onBrowse}
             >
-              Pipeline
+              Графы
             </Button>
           )}
 
@@ -179,7 +179,7 @@ export function PipelineHeader({
       </AppBar>
 
       <Dialog open={dialog === 'return'} onClose={closeDialog}>
-        <DialogTitle>Вернуться в pipeline?</DialogTitle>
+        <DialogTitle>Вернуться к графу?</DialogTitle>
         <DialogContent>В черновике есть несохранённые изменения.</DialogContent>
         <DialogActions>
           <Button onClick={closeDialog}>Остаться</Button>

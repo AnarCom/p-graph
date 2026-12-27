@@ -21,6 +21,7 @@ import { useRunDefinition, type LoadRevision } from './useRunDefinition';
 import { useRunHistory } from './useRunHistory';
 import { useRunOutputs } from './useRunOutputs';
 import { inputName, useFileAssignments } from './useFileAssignments';
+import { PanelCloseButton } from '../editor/PanelCloseButton';
 import { RunSelect, runListHint } from './RunSelect';
 import { StatusChip } from './RunStatusLabel';
 import { ResourceBrowser } from './ResourceBrowser';
@@ -214,7 +215,7 @@ export function BackendPanel({
                     ? 'Проверка запусков…'
                     : missing
                       ? 'Сначала выберите входные файлы'
-                      : 'Запустить pipeline'
+                      : 'Запустить граф'
           }
         >
           <span>
@@ -369,13 +370,7 @@ export function BackendPanel({
                 <RefreshRoundedIcon fontSize="small" />
               </IconButton>
             </Tooltip>
-            <IconButton
-              size="small"
-              aria-label="Закрыть панель запуска"
-              onClick={() => setPanel(null)}
-            >
-              <CloseRoundedIcon fontSize="small" />
-            </IconButton>
+            <PanelCloseButton label="Закрыть панель запуска" onClose={() => setPanel(null)} />
           </Stack>
           <Divider />
           <Stack spacing={2} sx={{ p: 2 }}>

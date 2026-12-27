@@ -145,7 +145,7 @@ export function NodeInspector({
           <TextField
             size="small"
             fullWidth
-            label="Название блока"
+            label="Название кубика"
             value={node.title ?? ''}
             onChange={(event) => onTitleChange(event.target.value)}
           />
@@ -190,7 +190,7 @@ export function NodeInspector({
             startIcon={<DeleteOutlineRoundedIcon />}
             onClick={onDelete}
           >
-            Удалить узел
+            Удалить кубик
           </Button>
         </Stack>
       )}

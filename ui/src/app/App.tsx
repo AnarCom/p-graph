@@ -205,7 +205,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
       open={pendingPipeline !== null}
       onClose={() => setPendingPipeline(null)}
     >
-      <DialogTitle>Открыть другой pipeline?</DialogTitle>
+      <DialogTitle>Открыть другой граф?</DialogTitle>
       <DialogContent>
         В редакторе есть несохранённые изменения. Сохраните их перед
         переключением или подтвердите переход с потерей этих изменений.
@@ -228,7 +228,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
         <Stack spacing={2}>
           <Typography variant="h5">p-graph</Typography>
           <Button variant="contained" onClick={() => setPipelinesOpen(true)}>
-            Выбрать или создать pipeline
+            Выбрать или создать граф
           </Button>
           <Button component="a" href="?mock=true">
             Черновик
@@ -244,7 +244,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
       <Box className="center-screen">
         <Stack spacing={2} sx={{ alignItems: 'center' }}>
           <CircularProgress />
-          <Typography color="text.secondary">Загружаем pipeline…</Typography>
+          <Typography color="text.secondary">Загружаем граф…</Typography>
         </Stack>
       </Box>
     );
@@ -260,7 +260,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
           </Button>
           {!isMock && (
             <Button onClick={() => setPipelinesOpen(true)}>
-              Выбрать другой pipeline
+              Выбрать другой граф
             </Button>
           )}
           {pipelineBrowser}

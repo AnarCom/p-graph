@@ -105,7 +105,7 @@ export function EdgeProperties({
             startIcon={<DeleteOutlineRoundedIcon />}
             onClick={onDelete}
           >
-            Удалить стрелку
+            Удалить связь
           </Button>
         </Stack>
       </Stack>
@@ -132,7 +132,7 @@ export function useGraphEdges(
         id: edge.id,
         selected,
         interactionWidth: 16,
-        ariaLabel: `Стрелка ${edge.source.port} → ${edge.target.port}`,
+        ariaLabel: `Связь ${edge.source.port} → ${edge.target.port}`,
         source: edge.source.nodeId,
         sourceHandle: `output:${edge.source.port}`,
         target: edge.target.nodeId,

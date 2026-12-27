@@ -3,7 +3,8 @@ import { Box, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } fr
 import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
 import type { PipelineNode } from '../domain/pipeline';
 import { NodeLogs } from '../logs/NodeLogs';
-import { PanelCloseButton, PanelExpandButton, ResizableBottomPanel } from './ResizableBottomPanel';
+import { PanelCloseButton } from './PanelCloseButton';
+import { PanelExpandButton, ResizableBottomPanel } from './ResizableBottomPanel';
 import { ResizeHandle } from './ResizeHandle';
 import { usePanelPreference } from './usePanelPreference';
 

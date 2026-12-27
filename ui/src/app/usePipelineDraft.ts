@@ -67,7 +67,7 @@ export function usePipelineDraft({
           setLoadError(
             error instanceof Error
               ? error.message
-              : 'Не удалось загрузить pipeline',
+              : 'Не удалось загрузить граф',
           );
         }
       })
@@ -158,7 +158,7 @@ export function usePipelineDraft({
         message: hasDemoLogs
           ? 'Демо-граф восстановлен'
           : draft.baseRevision === null
-            ? 'Открыт граф пайплайна'
+            ? 'Граф открыт'
             : `Открыта ревизия ${draft.baseRevision}`,
       });
       return true;

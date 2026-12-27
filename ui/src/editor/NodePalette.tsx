@@ -8,7 +8,7 @@ import {
 } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import type { NodeTypeDefinition } from '../domain/pipeline';
-import { PanelCloseButton } from './ResizableBottomPanel';
+import { PanelCloseButton } from './PanelCloseButton';
 import { encodeNodeTypeDrag, nodeTypeDragMime } from './paletteDrag';
 
 const categoryNames: Record<string, string> = {
@@ -47,20 +47,19 @@ export function NodePalette({ nodeTypes, onAdd, onClose }: NodePaletteProps) {
       <Box sx={{ px: 2, py: 1.75 }}>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography variant="overline" color="text.secondary">
-            Каталог узлов
+            Каталог кубиков
           </Typography>
           {onClose && <PanelCloseButton label="Закрыть каталог" onClose={onClose} />}
         </Stack>
         <Typography variant="body2" sx={{ mt: 0.25 }}>
-          Кликните или перетащите на canvas
+          Нажмите на кубик или перетащите его на холст
         </Typography>
         <Typography
           variant="caption"
           color="text.secondary"
           sx={{ display: 'block', mt: 1 }}
         >
-          Из одного выхода можно провести стрелки к нескольким входам — для
-          параллельных веток обработки.
+          Один выход можно связать с несколькими входами для параллельной обработки.
         </Typography>
       </Box>
       <Divider />

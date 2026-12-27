@@ -99,7 +99,7 @@ export const mockNodeCatalog: NodeCatalog = {
       type: 'builtin.return',
       version: 1,
       title: 'return',
-      description: 'Вернуть результаты pipeline через настраиваемые параметры',
+      description: 'Вернуть результаты графа через настраиваемые параметры',
       category: 'flow',
       editablePorts: true,
       status: 'active',

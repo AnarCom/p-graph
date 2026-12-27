@@ -5,7 +5,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Stack,
   TextField,
 } from '@mui/material';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
@@ -56,21 +55,14 @@ export function JsonPreviewDialog({
           sx={{ mt: 1 }}
         />
       </DialogContent>
-      <DialogActions>
-        <Stack direction="row" spacing={1} sx={{ width: '100%', px: 1 }}>
-          <Button
-            startIcon={<ContentCopyRoundedIcon />}
-            onClick={() => void copy()}
-          >
-            Копировать
-          </Button>
-          <Button startIcon={<DownloadRoundedIcon />} onClick={download}>
-            Скачать
-          </Button>
-          <Button onClick={onClose} sx={{ ml: 'auto !important' }}>
-            Закрыть
-          </Button>
-        </Stack>
+      <DialogActions disableSpacing sx={{ px: 2, gap: 1, flexWrap: 'wrap' }}>
+        <Button startIcon={<ContentCopyRoundedIcon />} onClick={() => void copy()}>
+          Копировать
+        </Button>
+        <Button startIcon={<DownloadRoundedIcon />} onClick={download}>
+          Скачать
+        </Button>
+        <Button onClick={onClose} sx={{ ml: 'auto' }}>Закрыть</Button>
       </DialogActions>
     </Dialog>
   );

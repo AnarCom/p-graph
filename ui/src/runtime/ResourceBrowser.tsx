@@ -107,7 +107,7 @@ export function ResourceBrowser({
         maxWidth="md"
       >
         <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
-          {title ?? (mode === 'files' ? 'Файлы и папки' : 'Выбрать pipeline')}
+          {title ?? (mode === 'files' ? 'Файлы и папки' : 'Выбрать граф')}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
@@ -139,7 +139,7 @@ export function ResourceBrowser({
               </Button>
               {mode === 'pipelines' && (
                 <Button disabled={busy} onClick={() => openCreate('pipeline')}>
-                  Создать pipeline
+                  Создать граф
                 </Button>
               )}
               {mode === 'files' && (
@@ -241,7 +241,7 @@ export function ResourceBrowser({
                           disabled={busy}
                           onClick={() => onPipeline?.(pipeline)}
                         >
-                          Открыть pipeline
+                          Открыть граф
                         </Button>
                       </ListItem>
                     ))}
@@ -253,13 +253,11 @@ export function ResourceBrowser({
               !(mode === 'files' ? artifacts : pipelines).length && (
                 <Typography color="text.secondary">Папка пуста</Typography>
               )}
-            <Box>
-              <Button disabled={busy} onClick={onClose}>
-                Закрыть
-              </Button>
-            </Box>
           </Stack>
         </DialogContent>
+        <DialogActions sx={{ px: 2 }}>
+          <Button disabled={busy} onClick={onClose}>Закрыть</Button>
+        </DialogActions>
       </Dialog>
       {open && create && (
         <Dialog
@@ -284,13 +282,13 @@ export function ResourceBrowser({
               });
             }}
           >
-            <DialogTitle sx={{ overflowWrap: 'anywhere' }}>{create === 'folder' ? 'Новая папка' : 'Новый pipeline'}</DialogTitle>
+            <DialogTitle sx={{ overflowWrap: 'anywhere' }}>{create === 'folder' ? 'Новая папка' : 'Новый граф'}</DialogTitle>
             <DialogContent>
               <Stack spacing={2} sx={{ pt: 1 }}>
                 <TextField
                   autoFocus
                   fullWidth
-                  label={create === 'folder' ? 'Название папки' : 'Название pipeline'}
+                  label={create === 'folder' ? 'Название папки' : 'Название графа'}
                   value={name}
                   disabled={busy}
                   onChange={(event) => setName(event.target.value)}

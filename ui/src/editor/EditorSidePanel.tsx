@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { Box, Divider, Drawer, IconButton, Stack, Typography, useMediaQuery } from '@mui/material';
+import { PanelCloseButton } from './PanelCloseButton';
+import { Box, Divider, Drawer, Stack, Typography, useMediaQuery } from '@mui/material';
 
 interface EditorSidePanelProps {
   title: string;
@@ -29,14 +29,9 @@ export function EditorSidePanel({ title, badge, onClose, children }: EditorSideP
           {title}
         </Typography>
         {badge}
-        <IconButton
-          aria-label="Закрыть правую панель"
-          size="small"
-          onClick={onClose}
-          sx={{ ml: 'auto' }}
-        >
-          <CloseRoundedIcon fontSize="small" />
-        </IconButton>
+        <Box sx={{ ml: 'auto' }}>
+          <PanelCloseButton label="Закрыть правую панель" onClose={onClose} />
+        </Box>
       </Stack>
       <Divider />
       <Box sx={{ overflowY: 'auto', p: 2 }}>{children}</Box>

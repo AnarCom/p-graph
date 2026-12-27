@@ -207,7 +207,7 @@ describe('HTTP execution UI', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('Редактор pipeline');
+    await screen.findByText('Редактор графа');
     expect(screen.getByRole('button', { name: 'Запустить' })).toBeDisabled();
     expect(screen.getByRole('main')).toContainElement(
       screen.getByRole('button', { name: 'Запустить' }),
@@ -567,7 +567,7 @@ describe('HTTP execution UI', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('Редактор pipeline');
+    await screen.findByText('Редактор графа');
     act(() =>
       useEditorStore.getState().updateNodeTitle('python', 'Моя правка'),
     );
@@ -595,8 +595,8 @@ describe('HTTP execution UI', () => {
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).endsWith('/draft')),
     ).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть pipeline' }));
-    await screen.findByText('Редактор pipeline');
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть граф' }));
+    await screen.findByText('Редактор графа');
     expect(window.location.search).toContain('pipelineId=pipeline-one');
   });
 
@@ -609,12 +609,12 @@ describe('HTTP execution UI', () => {
       return handler(url.replace('pipeline-two', 'pipeline-one'), init);
     });
     render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
-    await screen.findByText('Редактор pipeline');
+    await screen.findByText('Редактор графа');
     act(() => useEditorStore.getState().updateNodeTitle('python', 'Моя правка'));
     fireEvent.click(screen.getByRole('button', { name: 'Логи запуска' }));
     const switchPipeline = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Открыть pipeline' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Графы' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Открыть граф' }));
     };
     await switchPipeline();
     fireEvent.click(await screen.findByRole('button', { name: 'Остаться' }));
@@ -623,7 +623,7 @@ describe('HTTP execution UI', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await switchPipeline();
     fireEvent.click(await screen.findByRole('button', { name: 'Перейти без сохранения' }));
-    await screen.findByText('Редактор pipeline');
+    await screen.findByText('Редактор графа');
     expect(window.location.search).toContain('pipeline-two');
     expect(useEditorStore.getState().dirty).toBe(false);
     expect(screen.queryByRole('button', { name: 'Закрыть логи' })).not.toBeInTheDocument();
@@ -640,7 +640,7 @@ describe('HTTP execution UI', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
-    await screen.findByText('Редактор pipeline');
+    await screen.findByText('Редактор графа');
     act(() => useEditorStore.getState().updateNodeTitle('python', 'Несохранённое имя'));
     fireEvent.click(screen.getByRole('button', { name: 'Восстановить последнюю опубликованную ревизию' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
@@ -661,7 +661,7 @@ describe('HTTP execution UI', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
-    expect(await screen.findByRole('link', { name: 'Вернуться в pipeline' }))
+    expect(await screen.findByRole('link', { name: 'Вернуться к графу' }))
       .toHaveAttribute('href', '?pipelineId=pipeline-one');
     expect(useEditorStore.getState().definition?.nodes[1]?.title).toBe('Граф ревизии 3');
     act(() => useEditorStore.getState().updateNodeTitle('python', 'Локальное имя'));
@@ -705,7 +705,7 @@ describe('HTTP execution UI', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('Редактор pipeline');
+    await screen.findByText('Редактор графа');
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Запустить' })).toBeEnabled(),
     );
@@ -772,7 +772,7 @@ describe('HTTP execution UI', () => {
         <App />
       </ThemeProvider>,
     );
-    await screen.findByText('Редактор pipeline');
+    await screen.findByText('Редактор графа');
     act(() => useEditorStore.getState().selectNode('python'));
     fireEvent.click(screen.getByRole('button', { name: 'Выбрать запуск для логов' }));
     expect(
