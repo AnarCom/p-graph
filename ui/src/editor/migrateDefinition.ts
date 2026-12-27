@@ -1,5 +1,6 @@
 import type { PipelineDefinition } from '../domain/pipeline';
 import { mockNodeCatalog } from '../mocks/nodeCatalog';
+import { migratePortTypes } from './nodePorts';
 
 // Pure conversion; the repository persists the result when loading a 0.1 draft.
 export function migrateDefinition(
@@ -23,8 +24,8 @@ export function migrateDefinition(
         ...node,
         type: type.type,
         title: node.title === 'Конец' ? 'return' : node.title,
-        inputs: structuredClone(type.inputs),
-        outputs: structuredClone(type.outputs),
+        inputs: type.inputs.map((port) => ({ ...port, dataType: 'any' })),
+        outputs: type.outputs.map((port) => ({ ...port, dataType: 'any' })),
       };
     }
     if (node.type === 'builtin.read-file' && node.typeVersion === 1) {
@@ -57,5 +58,6 @@ export function migrateDefinition(
       return { ...node, typeVersion: 2 };
     return node;
   });
+  migratePortTypes(result, mockNodeCatalog);
   return result;
 }

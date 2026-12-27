@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { resolveNodeType } from './nodePorts';
+import { migratePortTypes, resolveNodeType } from './nodePorts';
 import { prepareConnection, removeUnusedConnectionPorts, renameConnection } from './connections';
 import type {
   NodeCatalog,
@@ -91,15 +91,18 @@ export const useEditorStore = create<EditorStore>((set) => ({
   issues: [],
   dirty: false,
 
-  hydrate: (definition, catalog) =>
+  hydrate: (definition, catalog) => {
+    const draft = structuredClone(definition);
+    migratePortTypes(draft, catalog);
     set({
-      definition: structuredClone(definition),
+      definition: draft,
       catalog: structuredClone(catalog),
       selectedNodeId: null,
       selectedEdgeId: null,
       issues: [],
       dirty: false,
-    }),
+    });
+  },
 
   addNode: (nodeType, position) =>
     set((state) => {

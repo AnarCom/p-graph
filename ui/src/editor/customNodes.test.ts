@@ -46,7 +46,7 @@ describe('custom nodes and connections', () => {
       ),
     ).toBe(true);
     useEditorStore.getState().connect('input-file', 'file', branch.id, 'file');
-    useEditorStore.getState().connect(branch.id, 'text', 'return', 'in');
+    useEditorStore.getState().connect(branch.id, 'text', 'return', '+');
 
     const branches = currentDefinition().edges.filter(
       (edge) =>
@@ -125,14 +125,20 @@ describe('custom nodes and connections', () => {
     ).toBe(false);
   });
 
-  it('accepts several sources on one return input and preserves them on save', async () => {
-    useEditorStore.getState().connect('python-read', 'text', 'return', 'in');
+  it('preserves multiple matching sources on a return input and rejects mixed types', async () => {
+    const python = mockNodeCatalog.nodeTypes.find(
+      (type) => type.type === 'builtin.python',
+    )!;
+    const store = useEditorStore.getState();
+    store.addNode(python);
+    const second = currentDefinition().nodes.at(-1)!;
+    store.connect(second.id, '+', 'return', 'in');
     useEditorStore.getState().connect('input-file', 'file', 'return', 'in');
     expect(
       currentDefinition().edges.filter(
         (edge) => edge.target.nodeId === 'return',
       ),
-    ).toHaveLength(3);
+    ).toHaveLength(2);
     expect(validateDefinition(currentDefinition(), mockNodeCatalog).valid).toBe(
       true,
     );
@@ -156,7 +162,7 @@ describe('custom nodes and connections', () => {
         'return',
         'in',
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       canConnect(
         currentDefinition(),
@@ -171,10 +177,10 @@ describe('custom nodes and connections', () => {
       canConnect(
         currentDefinition(),
         mockNodeCatalog,
+        'python-read',
+        'text',
         'print-text',
-        'done',
-        'return',
-        'in',
+        'text',
       ),
     ).toBe(false);
     expect(
@@ -187,25 +193,14 @@ describe('custom nodes and connections', () => {
         'text',
       ),
     ).toBe(false);
-    useEditorStore.getState().updateNodePorts('python-read', 'inputs', [
-      {
-        name: 'back',
-        title: 'Back',
-        dataType: 'control',
-        minConnections: 0,
-        maxConnections: null,
-      },
-    ]);
-    expect(
-      canConnect(
-        currentDefinition(),
-        mockNodeCatalog,
-        'print-text',
-        'done',
-        'python-read',
-        'back',
-      ),
-    ).toBe(false);
+    const store = useEditorStore.getState();
+    const python = mockNodeCatalog.nodeTypes.find((type) => type.type === 'builtin.python')!;
+    store.addNode(python);
+    const next = currentDefinition().nodes.at(-1)!;
+    store.connect('python-read', 'text', next.id, '+');
+    expect(currentDefinition().edges.some((edge) => edge.target.nodeId === next.id)).toBe(true);
+    store.connect(next.id, '+', 'python-read', '+');
+    expect(currentDefinition().edges.some((edge) => edge.source.nodeId === next.id)).toBe(false);
   });
 
   it('accepts multiple inputs on a Python node and validates declared capacity', () => {
@@ -281,7 +276,6 @@ describe('custom nodes and connections', () => {
     useEditorStore.getState().updateNodePorts('python-read', 'outputs', []);
     expect(currentDefinition().edges.map((edge) => edge.id)).toEqual([
       'edge-input-read',
-      'edge-print-end',
     ]);
   });
 
@@ -293,7 +287,7 @@ describe('custom nodes and connections', () => {
         {
           name: 'value',
           title: 'Value',
-          dataType: 'any',
+          dataType: 'text',
           minConnections: 1,
           maxConnections: null,
         },
@@ -326,7 +320,7 @@ describe('custom nodes and connections', () => {
     useEditorStore
       .getState()
       .updateNodePorts(node.id, 'outputs', [
-        { name: 'answer', title: 'Ответ', dataType: 'number' },
+        { name: 'answer', title: 'Ответ', dataType: 'text' },
       ]);
     const repository = new LocalPipelineRepository();
     await repository.saveDraft({

@@ -136,10 +136,10 @@ function hasCycle(definition: PipelineDefinition): boolean {
   return definition.nodes.some((node) => visit(node.id));
 }
 
-function nodesWithoutPathToReturn(definition: PipelineDefinition): string[] {
+function nodesWithoutPathToSink(definition: PipelineDefinition): string[] {
   const endIds = new Set(
     definition.nodes
-      .filter((node) => node.type === 'builtin.return')
+      .filter((node) => node.type === 'builtin.return' || node.type === 'builtin.console-print')
       .map((node) => node.id),
   );
   const adjacency = new Map<string, string[]>();
@@ -273,18 +273,6 @@ export function validateDefinition(
         issue(
           'UNEXPECTED_IMPLEMENTATION',
           'Python-код доступен только Python-кубикам',
-          { kind: 'node', nodeId: node.id },
-        ),
-      );
-    }
-    if (
-      node.type !== 'builtin.return' &&
-      nodeType.outputs.some((port) => port.dataType === 'any')
-    ) {
-      issues.push(
-        issue(
-          'INVALID_OUTPUT_TYPE',
-          'Укажите конкретный тип выхода Python-кубика',
           { kind: 'node', nodeId: node.id },
         ),
       );
@@ -451,9 +439,9 @@ export function validateDefinition(
       issue('CYCLE_DETECTED', 'Граф содержит цикл', { kind: 'graph' }),
     );
   } else if (endNodes.length === 1) {
-    for (const nodeId of nodesWithoutPathToReturn(definition)) {
+    for (const nodeId of nodesWithoutPathToSink(definition)) {
       issues.push(
-        issue('NO_PATH_TO_RETURN', 'Узел не входит в путь, ведущий к return', {
+        issue('NO_PATH_TO_RETURN', 'От кубика нет пути к return или выводу в консоль', {
           kind: 'node',
           nodeId,
         }),

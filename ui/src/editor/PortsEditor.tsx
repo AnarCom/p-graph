@@ -12,16 +12,7 @@ import {
 } from '@mui/material';
 import type { PortDefinition } from '../domain/pipeline';
 import { validPortDefinitions } from './nodePorts';
-
-const portDataTypes = [
-  'text',
-  'number',
-  'boolean',
-  'json',
-  'artifact.file',
-  'control',
-  'any',
-];
+import { portDataTypes } from './portCompatibility';
 
 interface Props {
   direction: 'inputs' | 'outputs';
@@ -142,22 +133,11 @@ export function PortsEditor({
                       update(index, { dataType: event.target.value })
                     }
                   >
-                    {portDataTypes
-                      .filter(
-                        (type) =>
-                          type !== 'any' ||
-                          input ||
-                          Boolean(returnInputs) ||
-                          port.dataType === 'any',
-                      )
-                      .map((type) => (
-                        <MenuItem key={type} value={type}>
-                          {type}
-                        </MenuItem>
-                      ))}
-                    {!portDataTypes.includes(port.dataType) && (
-                      <MenuItem value={port.dataType}>{port.dataType}</MenuItem>
-                    )}
+                    {portDataTypes.map((type) => (
+                      <MenuItem key={type} value={type}>
+                        {type === 'artifact.file' ? 'file' : type}
+                      </MenuItem>
+                    ))}
                   </TextField>
                 </Stack>
                 {input && (

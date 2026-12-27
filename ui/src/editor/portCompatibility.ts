@@ -1,11 +1,8 @@
-export const wildcardInputDataType = 'any';
+export const portDataTypes = ['artifact.file', 'text'];
 
 export function arePortTypesCompatible(
   sourceDataType: string,
   targetDataType: string,
 ): boolean {
-  return (
-    targetDataType === wildcardInputDataType ||
-    sourceDataType === targetDataType
-  );
+  return portDataTypes.includes(sourceDataType) && sourceDataType === targetDataType;
 }

@@ -8,6 +8,46 @@ describe('editor store', () => {
     useEditorStore.getState().hydrate(sampleDraft.definition, mockNodeCatalog);
   });
 
+  it('uses the printed text as the result when opening the old demo graph', () => {
+    const legacy = structuredClone(sampleDraft.definition);
+    legacy.edges[2]!.source = { nodeId: 'print-text', port: 'done' };
+    legacy.nodes[3]!.inputs![0]!.dataType = 'control';
+    legacy.nodes[3]!.outputs![0]!.dataType = 'control';
+    useEditorStore.getState().hydrate(legacy, mockNodeCatalog);
+    expect(useEditorStore.getState().definition).toEqual(sampleDraft.definition);
+    expect(legacy.edges[2]!.source.port).toBe('done');
+  });
+
+  it('resolves old any ports from their sources without modifying the saved draft', () => {
+    const legacy = structuredClone(sampleDraft.definition);
+    legacy.nodes[1]!.inputs![0]!.dataType = 'any';
+    legacy.nodes[3]!.inputs![0]!.dataType = 'any';
+    legacy.nodes[3]!.outputs![0]!.dataType = 'any';
+    useEditorStore.getState().hydrate(legacy, mockNodeCatalog);
+    const state = useEditorStore.getState();
+    expect(state.definition).toEqual(sampleDraft.definition);
+    expect(state.dirty).toBe(false);
+    expect(legacy.nodes[3]!.outputs![0]!.dataType).toBe('any');
+  });
+
+  it.each(['number', 'integer', 'boolean', 'json'])(
+    'opens legacy %s ports as text and propagates the type to return',
+    (dataType) => {
+      const legacy = structuredClone(sampleDraft.definition);
+      legacy.nodes[1]!.outputs![0]!.dataType = dataType;
+      legacy.edges[2]!.source = { nodeId: 'python-read', port: 'text' };
+      legacy.nodes[3]!.inputs![0]!.dataType = 'any';
+      legacy.nodes[3]!.outputs![0]!.dataType = 'any';
+      legacy.nodes.reverse();
+      useEditorStore.getState().hydrate(legacy, { ...mockNodeCatalog, runtime: true });
+      const draft = useEditorStore.getState().definition!;
+      expect(draft.nodes[2]!.outputs![0]!.dataType).toBe('text');
+      expect(draft.nodes[0]!.inputs![0]!.dataType).toBe('text');
+      expect(draft.nodes[0]!.outputs![0]!.dataType).toBe('text');
+      expect(draft.edges).toEqual(legacy.edges);
+    },
+  );
+
   it('does not mark the draft dirty for an unchanged viewport', () => {
     const viewport = sampleDraft.definition.ui?.viewport;
     if (!viewport) throw new Error('Fixture has no viewport');

@@ -36,7 +36,6 @@ import {
   ApiError,
   httpPipelineRepository,
 } from '../repository/HttpPipelineRepository';
-import { controlFlowDraft } from '../mocks/controlFlowDraft';
 
 import TerminalRoundedIcon from '@mui/icons-material/TerminalRounded';
 import { RunLogsPanel } from '../logs/RunLogsPanel';
@@ -60,14 +59,11 @@ interface ToastState {
 }
 
 export function App() {
-  const isControlExample =
-    new URLSearchParams(window.location.search).get('example') === 'control';
   const isMock =
-    isControlExample ||
     new URLSearchParams(window.location.search).get('mock') === 'true';
   const returnPipelineId = new URLSearchParams(window.location.search).get('returnPipelineId');
   const returnHref = returnPipelineId ? `?pipelineId=${encodeURIComponent(returnPipelineId)}` : '?';
-  const draftSourceId = isMock && !isControlExample ? returnPipelineId : null;
+  const draftSourceId = isMock ? returnPipelineId : null;
   const hasDemoLogs = isMock && !draftSourceId;
   const repository = useMemo(() => {
     if (draftSourceId)
@@ -77,11 +73,7 @@ export function App() {
   const [httpPipelineId, setHttpPipelineId] = useState(
     () => new URLSearchParams(window.location.search).get('pipelineId') ?? '',
   );
-  const pipelineId = isControlExample
-    ? controlFlowDraft.pipelineId
-    : isMock
-      ? draftSourceId ?? 'pipeline-print-file'
-      : httpPipelineId;
+  const pipelineId = isMock ? draftSourceId ?? 'pipeline-print-file' : httpPipelineId;
   const [pipelinesOpen, setPipelinesOpen] = useState(!isMock && !pipelineId);
   const [pendingPipeline, setPendingPipeline] = useState<string | null>(null);
   const [loadedPipelineId, setLoadedPipelineId] = useState<string | null>(null);
@@ -547,9 +539,7 @@ export function App() {
               p-graph
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {isControlExample
-                ? 'Пример: сигнал control'
-                : isMock ? 'Черновик' : 'Редактор pipeline'}
+              {isMock ? 'Черновик' : 'Редактор pipeline'}
             </Typography>
           </Box>
 
@@ -660,14 +650,6 @@ export function App() {
 
       {pipelineBrowser}
       {switchDialog}
-      {isControlExample && (
-        <Alert severity="info">
-          Пример control: «Напечатать текст» отправляет сигнал done → printed.
-          Кубик «После вывода в консоль» зависит от завершения печати, без
-          передачи текста по этой стрелке. Пример сохраняется отдельно от
-          основного графа; выполнение и логи пока демонстрационные.
-        </Alert>
-      )}
 
       <Box
         className="editor-layout"

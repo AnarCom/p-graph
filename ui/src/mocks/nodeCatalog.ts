@@ -81,13 +81,7 @@ export const mockNodeCatalog: NodeCatalog = {
           maxConnections: null,
         },
       ],
-      outputs: [
-        {
-          name: 'done',
-          title: 'Готово',
-          dataType: 'control',
-        },
-      ],
+      outputs: [],
       configSchema: {
         $schema: schema,
         type: 'object',
@@ -113,7 +107,7 @@ export const mockNodeCatalog: NodeCatalog = {
         {
           name: 'in',
           title: 'Вход',
-          dataType: 'any',
+          dataType: 'text',
           minConnections: 1,
           maxConnections: null,
         },
@@ -122,7 +116,7 @@ export const mockNodeCatalog: NodeCatalog = {
         {
           name: 'result',
           title: 'Результат',
-          dataType: 'any',
+          dataType: 'text',
           sourcePort: 'in',
         },
       ],

@@ -4,23 +4,12 @@ import { validateDefinition } from '../editor/validation';
 import { migrateDefinition } from '../editor/migrateDefinition';
 import { mockNodeCatalog } from '../mocks/nodeCatalog';
 import { sampleDraft } from '../mocks/sampleDraft';
-import { controlFlowDraft } from '../mocks/controlFlowDraft';
-import { runtimeIssues } from '../runtime/contract';
+import { editorCatalog, runtimeIssues } from '../runtime/contract';
 import type { HttpPipelineRepository } from './HttpPipelineRepository';
 import type { PipelineRepository } from './PipelineRepository';
 
 const storageKey = (pipelineId: string) =>
   `p-graph:mock-draft:${pipelineId}:v1`;
-
-function cloneDraft(draft: PipelineDraft): PipelineDraft {
-  return structuredClone(draft);
-}
-
-function initialDraft(pipelineId: string): PipelineDraft {
-  return cloneDraft(
-    pipelineId === controlFlowDraft.pipelineId ? controlFlowDraft : sampleDraft,
-  );
-}
 
 export class LocalPipelineRepository implements PipelineRepository {
   constructor(private readonly source?: {
@@ -36,10 +25,10 @@ export class LocalPipelineRepository implements PipelineRepository {
     }
   }
 
-  private initialDraft(pipelineId: string) {
+  private initialDraft() {
     return this.source
       ? this.source.repository.getLatestDraft(this.source.pipelineId)
-      : initialDraft(pipelineId);
+      : structuredClone(sampleDraft);
   }
 
   async getNodeLogs(runId: string, nodeId: string) {
@@ -57,7 +46,7 @@ export class LocalPipelineRepository implements PipelineRepository {
       const key = prefix + (version ?? 'current');
       try {
         const saved = localStorage.getItem(key);
-        if (saved) return JSON.parse(saved) as NodeCatalog;
+        if (saved) return editorCatalog(JSON.parse(saved) as NodeCatalog);
       } catch {
         // The API is the source when the local catalog cache cannot be read.
       }
@@ -81,14 +70,14 @@ export class LocalPipelineRepository implements PipelineRepository {
   async getDraft(pipelineId: string) {
     const stored = localStorage.getItem(storageKey(pipelineId));
 
-    if (!stored) return this.initialDraft(pipelineId);
+    if (!stored) return this.initialDraft();
 
     let draft: PipelineDraft;
     try {
       draft = JSON.parse(stored) as PipelineDraft;
     } catch {
       localStorage.removeItem(storageKey(pipelineId));
-      return this.initialDraft(pipelineId);
+      return this.initialDraft();
     }
 
     if (
@@ -115,7 +104,7 @@ export class LocalPipelineRepository implements PipelineRepository {
   }
 
   async resetDraft(pipelineId: string) {
-    const draft = await this.initialDraft(pipelineId);
+    const draft = await this.initialDraft();
     if (this.source)
       await this.getNodeCatalog(draft.definition.nodeCatalogVersion);
     localStorage.removeItem(storageKey(pipelineId));

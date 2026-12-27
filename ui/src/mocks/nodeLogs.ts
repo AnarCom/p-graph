@@ -8,10 +8,6 @@ export const mockNodeLogs: Record<string, NodeLogs> = Object.fromEntries(
       ['python-read', 'Прочитано символов: 18'],
       ['print-text', 'Hello from p-graph!'],
       ['return', 'Результаты pipeline возвращены успешно'],
-      ['control-prepare', 'Подготовлен текст'],
-      ['control-print', '[control] Пример сигнала control'],
-      ['control-after', 'Вывод в консоль завершён, выполняю следующий шаг'],
-      ['control-return', 'Результат: Готово после печати'],
     ] as [string, string][]
   ).map(([nodeId, message], index) => [
     nodeId,

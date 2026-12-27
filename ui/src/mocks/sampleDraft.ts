@@ -74,7 +74,7 @@ export const sampleDraft: PipelineDraft = {
           {
             name: 'in',
             title: 'Вход',
-            dataType: 'any',
+            dataType: 'text',
             minConnections: 1,
             maxConnections: null,
           },
@@ -83,12 +83,12 @@ export const sampleDraft: PipelineDraft = {
           {
             name: 'result',
             title: 'Результат',
-            dataType: 'any',
+            dataType: 'text',
             sourcePort: 'in',
           },
         ],
         ui: {
-          position: { x: 980, y: 180 },
+          position: { x: 680, y: 440 },
         },
       },
     ],
@@ -104,8 +104,8 @@ export const sampleDraft: PipelineDraft = {
         target: { nodeId: 'print-text', port: 'text' },
       },
       {
-        id: 'edge-print-end',
-        source: { nodeId: 'print-text', port: 'done' },
+        id: 'edge-read-end',
+        source: { nodeId: 'python-read', port: 'text' },
         target: { nodeId: 'return', port: 'in' },
       },
     ],

@@ -132,10 +132,8 @@ export function prepareConnection(
   let output = sourceType.outputs.find((port) => port.name === sourceName);
   let input = targetType.inputs.find((port) => port.name === targetName);
   if ((!autoSource && !output) || (!autoTarget && !input)) return;
-  const dataType = output?.dataType ?? (
-    input && input.dataType !== 'any' ? input.dataType : catalog.runtime ? 'artifact.file' : 'text'
-  );
-  if (catalog.runtime && target.type === 'builtin.python' && dataType === 'control') return;
+  const dataType = output?.dataType ?? input?.dataType ??
+    (catalog.runtime ? 'artifact.file' : 'text');
 
   let nextSource = source;
   let nextTarget = target;

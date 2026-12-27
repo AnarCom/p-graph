@@ -10,22 +10,41 @@ import { sampleDraft } from '../mocks/sampleDraft';
 import { canConnect } from '../editor/connections';
 
 function example() {
-  const def = structuredClone(sampleDraft.definition);
-  def.edges[2] = {
-    id: 'to-return',
-    source: { nodeId: 'python-read', port: 'text' },
-    target: { nodeId: 'return', port: 'in' },
-  };
-  return def;
+  return structuredClone(sampleDraft.definition);
 }
 
 describe('backend execution contract', () => {
+  it('drops the legacy console output from the API catalog and preserves the text input', () => {
+    const api = structuredClone(mockNodeCatalog);
+    const printer = api.nodeTypes.find((type) => type.type === 'builtin.console-print')!;
+    printer.outputs.push({ name: 'done', title: 'Завершено', dataType: 'control' });
+    const catalog = editorCatalog(api);
+    const consoleType = catalog.nodeTypes.find((type) => type.type === printer.type)!;
+    expect(consoleType.inputs).toEqual(printer.inputs);
+    expect(consoleType.outputs).toEqual([]);
+    expect(canConnect(example(), catalog, 'print-text', 'done', 'return', 'in')).toBe(false);
+    expect(runtimeIssues(example(), catalog)).toEqual([]);
+  });
+
+  it.each(['number', 'integer', 'boolean', 'json', 'any', 'control'])(
+    'rejects %s on a Python output before execution',
+    (dataType) => {
+      const def = example();
+      def.nodes[1]!.outputs![0]!.dataType = dataType;
+      expect(runtimeIssues(def, editorCatalog(mockNodeCatalog))).toContainEqual(
+        expect.objectContaining({
+          location: expect.objectContaining({ nodeId: 'python-read' }),
+        }),
+      );
+    },
+  );
+
   it('maps named return results to end inputs and restores editor mappings', () => {
     const def = example();
     def.nodes[3]!.outputs!.push({
       name: 'copy',
       title: 'Копия',
-      dataType: 'any',
+      dataType: 'text',
       sourcePort: 'in',
     });
     const wire = backendDefinition(def);
@@ -69,8 +88,10 @@ describe('backend execution contract', () => {
     expect(
       runtimeIssues(def, catalog).some((i) => i.message.includes('цикл')),
     ).toBe(true);
+    const invalid = example();
+    invalid.edges[2]!.source = { nodeId: 'print-text', port: 'done' };
     expect(
-      runtimeIssues(sampleDraft.definition, catalog).some((i) =>
+      runtimeIssues(invalid, catalog).some((i) =>
         i.message.includes('В return'),
       ),
     ).toBe(true);

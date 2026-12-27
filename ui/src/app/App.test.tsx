@@ -33,7 +33,8 @@ describe('App', () => {
     expect(await screen.findByText('Черновик')).toBeInTheDocument();
     expect(screen.getAllByText('Загруженный файл').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
-    expect(screen.queryByRole('link', { name: 'Пример control' })).not.toBeInTheDocument();
+    expect(screen.queryByText('control')).not.toBeInTheDocument();
+    expect(screen.queryByText('Готово')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Вернуться в pipeline' })).toHaveAttribute('href', '?');
 
   });
@@ -92,45 +93,6 @@ describe('App', () => {
     } finally {
       fetchMock.mockRestore();
       window.history.replaceState({}, '', '/?mock=true');
-    }
-  });
-
-  it('opens and saves the control example separately from the main draft', async () => {
-    const key = 'p-graph:mock-draft:pipeline-print-file:v1';
-    const original = JSON.stringify(sampleDraft);
-    localStorage.setItem(key, original);
-    window.history.replaceState({}, '', '/?example=control');
-    try {
-      render(
-        <ThemeProvider theme={appTheme}>
-          <App />
-        </ThemeProvider>,
-      );
-      await screen.findByText('Пример: сигнал control');
-      expect(
-        useEditorStore
-          .getState()
-          .definition?.nodes.some((node) => node.id === 'control-after'),
-      ).toBe(true);
-      fireEvent.click(screen.getByRole('button', { name: 'Проверить' }));
-      await screen.findByText('Граф готов к запуску');
-      act(() =>
-        useEditorStore
-          .getState()
-          .updateNodeTitle('control-prepare', 'Мой пример'),
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-      await screen.findByText('Черновик сохранён в localStorage');
-      expect(localStorage.getItem(key)).toBe(original);
-      const restored = await new LocalPipelineRepository().getDraft(
-        'pipeline-control-example',
-      );
-      expect(
-        restored.definition.nodes.find((node) => node.id === 'control-prepare')
-          ?.title,
-      ).toBe('Мой пример');
-    } finally {
-      window.history.replaceState({}, '', '/');
     }
   });
 

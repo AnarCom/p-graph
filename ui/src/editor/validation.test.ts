@@ -1,36 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { mockNodeCatalog } from '../mocks/nodeCatalog';
 import { sampleDraft } from '../mocks/sampleDraft';
-import { controlFlowDraft } from '../mocks/controlFlowDraft';
-import { resolveNodeType } from './nodePorts';
 import { validateDefinition } from './validation';
 
 describe('mock pipeline validation', () => {
-  it('accepts the control example with an explicit control output and input', () => {
-    const definition = controlFlowDraft.definition;
-    expect(validateDefinition(definition, mockNodeCatalog)).toEqual({
-      valid: true,
-      issues: [],
-    });
-    const edge = definition.edges.find(
-      (edge) => edge.id === 'control-print-to-after',
-    )!;
-    const source = resolveNodeType(
-      mockNodeCatalog,
-      definition.nodes.find((node) => node.id === edge.source.nodeId)!,
-    )!;
-    const target = resolveNodeType(
-      mockNodeCatalog,
-      definition.nodes.find((node) => node.id === edge.target.nodeId)!,
-    )!;
-    expect(
-      source.outputs.find((port) => port.name === edge.source.port)?.dataType,
-    ).toBe('control');
-    expect(
-      target.inputs.find((port) => port.name === edge.target.port)?.dataType,
-    ).toBe('control');
-  });
-
   it('accepts the contract example', () => {
     const result = validateDefinition(sampleDraft.definition, mockNodeCatalog);
 
@@ -76,23 +49,12 @@ describe('mock pipeline validation', () => {
     );
   });
 
-  it('allows any output type to connect directly to the end node', () => {
+  it('rejects a file connected to a text input on return in mock mode', () => {
     const definition = structuredClone(sampleDraft.definition);
-    definition.nodes = definition.nodes.filter(
-      (node) => node.id !== 'print-text',
-    );
-    definition.edges = [
-      definition.edges.find((edge) => edge.id === 'edge-input-read')!,
-      {
-        id: 'edge-read-end',
-        source: { nodeId: 'python-read', port: 'text' },
-        target: { nodeId: 'return', port: 'in' },
-      },
-    ];
+    definition.edges[2]!.source = { nodeId: 'input-file', port: 'file' };
 
-    expect(validateDefinition(definition, mockNodeCatalog)).toEqual({
-      valid: true,
-      issues: [],
-    });
+    expect(validateDefinition(definition, mockNodeCatalog).issues).toContainEqual(
+      expect.objectContaining({ code: 'INCOMPATIBLE_PORT_TYPES' }),
+    );
   });
 });

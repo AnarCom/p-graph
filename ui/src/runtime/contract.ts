@@ -7,6 +7,7 @@ import type {
 } from '../domain/pipeline';
 import { pythonEnvironmentIssues } from '../editor/pythonEnvironment';
 import { resolveNodeType, validPortDefinitions } from '../editor/nodePorts';
+import { portDataTypes } from '../editor/portCompatibility';
 
 export function editorCatalog(catalog: NodeCatalog): NodeCatalog {
   return {
@@ -17,6 +18,8 @@ export function editorCatalog(catalog: NodeCatalog): NodeCatalog {
         type.type === 'builtin.end' || type.type === 'builtin.return';
       return {
         ...type,
+        inputs: (type.inputs ?? []).filter((port) => portDataTypes.includes(port.dataType)),
+        outputs: (type.outputs ?? []).filter((port) => portDataTypes.includes(port.dataType)),
         ...(isReturn
           ? { type: 'builtin.return', title: 'return', editablePorts: true }
           : {}),
@@ -184,23 +187,6 @@ export function runtimeIssues(
       if (!node.implementation?.code.trim()) add('Добавьте Python-код', node);
       for (const issue of pythonEnvironmentIssues(node.implementation))
         add(issue.message, node);
-      for (const port of outputs) {
-        if (
-          ![
-            'artifact.file',
-            'text',
-            'number',
-            'integer',
-            'boolean',
-            'json',
-          ].includes(port.dataType)
-        )
-          add(
-            `Тип выхода «${port.title}» не поддержан исполнителем`,
-            node,
-            port.name,
-          );
-      }
     }
     if (node.type === 'builtin.file-input') {
       const name = node.config.inputName;
@@ -221,12 +207,6 @@ export function runtimeIssues(
           node,
           port.name,
         );
-      if (port.dataType === 'control')
-        add(
-          'Вход control пока не поддержан исполнителем Python',
-          node,
-          port.name,
-        );
     }
     if (node.type === 'builtin.return') {
       if (!outputs.length) add('Добавьте хотя бы один результат return', node);
@@ -235,7 +215,7 @@ export function runtimeIssues(
           !inputs.some(
             (input) =>
               input.name === output.sourcePort &&
-              (input.dataType === output.dataType || input.dataType === 'any'),
+              input.dataType === output.dataType,
           )
         )
           add(`Выберите вход-источник результата «${output.title}»`, node);
