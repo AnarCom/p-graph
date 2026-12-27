@@ -9,7 +9,6 @@ import {
   Background,
   BaseEdge,
   BackgroundVariant,
-  Controls,
   MarkerType,
   Panel,
   ReactFlow,
@@ -27,6 +26,7 @@ import '@xyflow/react/dist/style.css';
 import { resolveNodeType } from './nodePorts';
 import { connectionName, prepareConnection } from './connections';
 import { useEditorStore } from './store';
+import { GraphControls } from './GraphControls';
 import { PipelineNodeView, type PipelineFlowNode } from './PipelineNodeView';
 import type { NodeCatalog, PipelineDefinition, PipelineEdge } from '../domain/pipeline';
 import { decodeNodeTypeDrag, nodeTypeDragMime } from './paletteDrag';
@@ -178,6 +178,7 @@ export function GraphCanvas({
   onCancelNode,
   nodeCancellationDisabled,
 }: GraphCanvasProps) {
+  const [interactive, setInteractive] = useState(true);
   const [instance, setInstance] = useState<
     ReactFlowInstance<PipelineFlowNode, RoutedEdge> | undefined
   >();
@@ -405,6 +406,9 @@ export function GraphCanvas({
         deleteKeyCode={['Backspace', 'Delete']}
         minZoom={0.25}
         maxZoom={1.8}
+        nodesDraggable={interactive}
+        nodesConnectable={interactive}
+        elementsSelectable={interactive}
         selectNodesOnDrag
         autoPanOnNodeDrag={false}
         colorMode="dark"
@@ -427,7 +431,7 @@ export function GraphCanvas({
           size={1.35}
           color="rgba(148, 163, 184, 0.24)"
         />
-        <Controls position="bottom-left" />
+        <GraphControls interactive={interactive} onToggle={() => setInteractive((value) => !value)} />
       </ReactFlow>
     </div>
   );

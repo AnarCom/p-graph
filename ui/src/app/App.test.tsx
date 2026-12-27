@@ -40,6 +40,22 @@ describe('App', () => {
 
   });
 
+  it('shows graph control hints and updates the lock hint when toggled', async () => {
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    const controls = within(await screen.findByTestId('rf__controls'));
+    for (const name of ['Приблизить', 'Отдалить', 'Показать весь граф', 'Заблокировать кубики']) {
+      const button = controls.getByRole('button', { name });
+      fireEvent.mouseOver(button);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
+      fireEvent.mouseLeave(button);
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    }
+    fireEvent.click(controls.getByRole('button', { name: 'Заблокировать кубики' }));
+    const unlock = controls.getByRole('button', { name: 'Разблокировать кубики' });
+    fireEvent.mouseOver(unlock);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Разблокировать кубики');
+  });
+
   it('selects a node during a drag without waiting for a click', async () => {
     render(
       <ThemeProvider theme={appTheme}>
