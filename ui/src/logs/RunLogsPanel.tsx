@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   Accordion,
   AccordionDetails,
@@ -29,26 +29,9 @@ import type { PipelineDefinition } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
 import { statusLabel, terminalStatus, type Run, type RunSnapshot } from '../runtime/types';
 import { StatusChip, formatRunDate } from '../runtime/RunStatusLabel';
-import { collectLogNodes, exportLogs } from './runLogs';
+import { collectLogNodes, exportLogs, logSearch } from './runLogs';
+import { LogOutput } from './LogOutput';
 import { useRunLogs } from './useRunLogs';
-
-function highlighted(text: string, query: string): ReactNode {
-  if (!query) return text;
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.split(new RegExp(`(${escaped})`, 'gi')).map((part, i) =>
-    i % 2 ? (
-      <Box
-        component="mark"
-        key={i}
-        sx={{ bgcolor: 'rgba(251, 191, 36, 0.3)', color: 'inherit' }}
-      >
-        {part}
-      </Box>
-    ) : (
-      part
-    ),
-  );
-}
 
 export function RunLogsPanel({
   open,
@@ -152,9 +135,10 @@ export function RunLogsPanel({
     [scopedDefinition, snapshot, mock],
   );
   const scopeReady = mock || (scope.key === scopeKey && scope.ready);
-  const selected = nodeIds.length
-    ? nodes.filter((node) => nodeIds.includes(node.id))
-    : nodes;
+  const selected = useMemo(
+    () => nodeIds.length ? nodes.filter((node) => nodeIds.includes(node.id)) : nodes,
+    [nodes, nodeIds],
+  );
   const records = useRunLogs({
     open,
     runId,
@@ -164,16 +148,18 @@ export function RunLogsPanel({
     status: runStatus,
     refresh,
   });
-  const search = query.trim();
-  const matches = selected.filter((node) =>
-    records[node.id]?.text
-      .toLocaleLowerCase()
-      .includes(search.toLocaleLowerCase()),
+  const deferredQuery = useDeferredValue(query.trim());
+  const search = useMemo(() => logSearch(deferredQuery), [deferredQuery]);
+  const matches = useMemo(
+    () => new Set(
+      search && open
+        ? selected.filter((node) => search.pattern.test(records[node.id]?.text ?? ''))
+        : [],
+    ),
+    [search, open, selected, records],
   );
   const visible = search
-    ? selected.filter(
-        (node) => !records[node.id]?.available || matches.includes(node),
-      )
+    ? selected.filter((node) => !records[node.id]?.available || matches.has(node))
     : selected;
   const loading = selected.some((node) => records[node.id]?.loading);
   const download = () => {
@@ -357,7 +343,7 @@ export function RunLogsPanel({
           {nodeIds.length
             ? `Выбрано кубиков: ${nodeIds.length}`
             : 'Весь запуск'}{' '}
-          · блоки по кубикам{search ? ` · совпадения в ${matches.length}` : ''}
+          · блоки по кубикам{search ? ` · совпадения в ${matches.size}` : ''}
         </Typography>
       </Box>
       <Box sx={{ minHeight: 0, flex: 1, overflow: 'auto', px: 1.5, pb: 1.5 }}>
@@ -476,21 +462,11 @@ export function RunLogsPanel({
                         Лог пуст.
                       </Typography>
                     ) : (
-                      <Box
-                        component="pre"
-                        role="log"
-                        aria-label={`Вывод ${node.title}`}
-                        sx={{
-                          m: 0,
-                          whiteSpace: 'pre-wrap',
-                          overflowWrap: 'anywhere',
-                          fontFamily: 'monospace',
-                          fontSize: 12,
-                          lineHeight: 1.65,
-                        }}
-                      >
-                        {highlighted(record.text, search)}
-                      </Box>
+                      <LogOutput
+                        label={`Вывод ${node.title}`}
+                        text={record.text}
+                        search={search}
+                      />
                     )}
                   </AccordionDetails>
                 </Accordion>

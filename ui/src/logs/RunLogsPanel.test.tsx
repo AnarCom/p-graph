@@ -143,6 +143,36 @@ describe('shared run journal', () => {
       screen.queryByRole('button', { name: 'Логи кубика Alpha' }),
     ).not.toBeInTheDocument();
   });
+  it('switches cubes while logs are pending and ignores a late response', async () => {
+    const options = props();
+    let finish!: (value: NodeLogs) => void;
+    const pending = new Promise<NodeLogs>((resolve) => { finish = resolve; });
+    const fetch = vi.fn((_run: string, id: string, _signal?: AbortSignal) =>
+      id === 'a' ? pending : Promise.resolve(result(id)),
+    );
+    options.repository.getNodeLogs = fetch;
+    const { rerender } = render(<RunLogsPanel {...options} nodeIds={['a']} />);
+    expect(await screen.findByText(/Загрузка логов/)).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Кубики' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Закрыть логи' })).toBeEnabled();
+    rerender(<RunLogsPanel {...options} nodeIds={['b']} />);
+    expect(fetch.mock.calls[0]![2]?.aborted).toBe(true);
+    expect(await screen.findByRole('log')).toHaveTextContent('second block');
+    await act(async () => finish(result('a')));
+    expect(screen.getByRole('log')).toHaveTextContent('second block');
+  });
+  it('keeps long logs intact and highlights literal matches across a hard wrap', async () => {
+    const options = props();
+    const text = 'x'.repeat(4095) + '[Error]' + 'y'.repeat(4095) + '🚀\r\nlast line';
+    options.repository.getNodeLogs = vi.fn(async () => ({ ...result('a'), text }));
+    render(<RunLogsPanel {...options} nodeIds={['a']} />);
+    const output = await screen.findByRole('log');
+    expect(output.children.length).toBeGreaterThan(1);
+    expect(output.textContent).toBe(text);
+    fireEvent.change(screen.getByLabelText('Поиск в логах'), { target: { value: '[error]' } });
+    expect(output.querySelector('mark')).toHaveTextContent('[Error]');
+    expect(output.textContent).toBe(text);
+  });
   it('keeps errors local to their block and provides resizing, maximize and close actions', async () => {
     const options = props();
     options.repository.getNodeLogs = vi.fn(async (_run, id) => {

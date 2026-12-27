@@ -14,6 +14,17 @@ export interface LogRecord {
   text: string;
   error?: string;
 }
+export interface LogSearch {
+  pattern: RegExp;
+  length: number;
+}
+
+export function logSearch(search: string): LogSearch | undefined {
+  if (!search) return undefined;
+  const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return { pattern: new RegExp(`(${escaped})`, 'i'), length: search.length };
+}
+
 export function logText(logs: NodeLogs): string {
   return (
     logs.text ??

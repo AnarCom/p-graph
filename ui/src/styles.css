@@ -200,11 +200,29 @@ input {
 }
 
 .node-log-output {
-  overflow: auto;
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: 12px/1.65 monospace;
+}
+
+.node-logs .node-log-output {
+  overflow: auto;
+}
+
+.log-chunk {
+  display: block;
+}
+
+/* Measure the tail up front so jumping to the end lands on the last line. */
+.log-chunk:nth-last-child(n + 3) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 50lh;
+}
+
+.node-log-output mark {
+  color: inherit;
+  background: rgba(251, 191, 36, 0.3);
 }
 
 .react-flow__edge:hover .react-flow__edge-path,

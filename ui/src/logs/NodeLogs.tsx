@@ -4,6 +4,7 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import type { PipelineNode } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
 import { terminalStatus, type Run, type RunSnapshot } from '../runtime/types';
+import { LogOutput } from './LogOutput';
 import { useRunLogs } from './useRunLogs';
 
 export function NodeLogs({
@@ -76,9 +77,7 @@ export function NodeLogs({
     <>
       <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Логи</Typography>
       {record?.text ? (
-        <Box component="pre" className="node-log-output" role="log" aria-label="Логи кубика">
-          {record.text}
-        </Box>
+        <LogOutput text={record.text} label="Логи кубика" />
       ) : (
         <Typography variant="body2" color="text.secondary">Нет записей для этого кубика</Typography>
       )}
