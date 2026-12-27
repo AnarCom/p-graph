@@ -1,18 +1,12 @@
 import { downloadBlob } from '../downloadBlob';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Alert,
-  Autocomplete,
   Box,
   Chip,
   CircularProgress,
   IconButton,
-  InputAdornment,
   Stack,
-  TextField,
   Tooltip,
   Typography,
 } from '@mui/material';
@@ -20,16 +14,14 @@ import TerminalRoundedIcon from '@mui/icons-material/TerminalRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
-import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
-import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { PanelCloseButton, PanelExpandButton, ResizableBottomPanel } from '../editor/ResizableBottomPanel';
 import type { PipelineDefinition } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
-import { statusLabel, terminalStatus, type Run, type RunSnapshot } from '../runtime/types';
+import type { Run, RunSnapshot } from '../runtime/types';
 import { RunSelect } from '../runtime/RunSelect';
-import { StatusChip } from '../runtime/RunStatusLabel';
 import { collectLogNodes, exportLogs, logSearch } from './runLogs';
-import { LogOutput } from './LogOutput';
+import { RunLogBlock } from './RunLogBlock';
+import { LogFilters } from './LogFilters';
 import { useRunLogs } from './useRunLogs';
 
 export function RunLogsPanel({
@@ -161,6 +153,15 @@ export function RunLogsPanel({
     ? selected.filter((node) => !records[node.id]?.available || matches.has(node))
     : selected;
   const loading = selected.some((node) => records[node.id]?.loading);
+  function setExpanded(id: string, expanded: boolean) {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (expanded) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const download = () => {
     if (!run) return;
     const blob = new Blob([exportLogs(run, selected, records, mock)], {
@@ -238,62 +239,15 @@ export function RunLogsPanel({
         />
         <PanelCloseButton label="Закрыть логи" onClose={onClose} />
       </Stack>
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-          px: 1.5,
-          py: 1,
-          gap: 1,
-        }}
-      >
-        <Autocomplete
-          multiple
-          size="small"
-          disableCloseOnSelect
-          limitTags={1}
-          options={nodes}
-          getOptionLabel={(node) => node.title}
-          getOptionKey={(node) => node.id}
-          isOptionEqualToValue={(a, b) => a.id === b.id}
-          value={nodes.filter((node) => nodeIds.includes(node.id))}
-          onChange={(_, value) => onNodeIds(value.map((node) => node.id))}
-          clearText="Весь запуск"
-          openText="Выбрать кубики"
-          closeText="Закрыть список"
-          disabled={!runId || !scopeReady}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              label="Кубики"
-              placeholder={nodeIds.length ? undefined : 'Весь запуск'}
-            />
-          )}
-        />
-        <TextField
-          size="small"
-          label="Поиск в логах"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRoundedIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
-      </Box>
-      <Box sx={{ px: 1.5, pb: 0.75 }}>
-        <Typography variant="caption" color="text.secondary">
-          {nodeIds.length
-            ? `Выбрано кубиков: ${nodeIds.length}`
-            : 'Весь запуск'}{' '}
-          · блоки по кубикам{search ? ` · совпадения в ${matches.size}` : ''}
-        </Typography>
-      </Box>
+      <LogFilters
+        nodes={nodes}
+        nodeIds={nodeIds}
+        onNodeIds={onNodeIds}
+        query={query}
+        onQuery={setQuery}
+        disabled={!runId || !scopeReady}
+        matchCount={search ? matches.size : undefined}
+      />
       <Box sx={{ minHeight: 0, flex: 1, overflow: 'auto', px: 1.5, pb: 1.5 }}>
         {!runId ? (
           <Alert severity="info">
@@ -337,89 +291,17 @@ export function RunLogsPanel({
             {selected.length > 0 && !visible.length && (
               <Alert severity="info">Совпадений нет.</Alert>
             )}
-            {visible.map((node) => {
-              const record = records[node.id];
-              const pending = node.status
-                ? !terminalStatus(node.status)
-                : !runStatus || !terminalStatus(runStatus);
-              if (!record?.available && !record?.error) {
-                if (!pending && !record?.loading) return null;
-                return (
-                  <Typography key={node.id} component="p" variant="body2" color="text.secondary">
-                    {node.title} · {record?.loading ? 'Загрузка логов…' : statusLabel[node.status ?? runStatus ?? 'Pending']}
-                  </Typography>
-                );
-              }
-              return (
-                <Accordion
-                  key={node.id}
-                  expanded={!collapsed.has(node.id)}
-                  onChange={(_, expanded) =>
-                    setCollapsed((previous) => {
-                      const next = new Set(previous);
-                      if (expanded) next.delete(node.id);
-                      else next.add(node.id);
-                      return next;
-                    })
-                  }
-                  disableGutters
-                  slotProps={{ transition: { timeout: 150, unmountOnExit: true } }}
-                  sx={{
-                    mb: 1,
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    bgcolor: '#101522',
-                    '&:before': { display: 'none' },
-                  }}
-                >
-                  <AccordionSummary
-                    expandIcon={<ExpandMoreRoundedIcon />}
-                    aria-label={`Логи кубика ${node.title}`}
-                    sx={{
-                      minHeight: 40,
-                      '& .MuiAccordionSummary-content': {
-                        alignItems: 'center',
-                        gap: 1,
-                        minWidth: 0,
-                      },
-                    }}
-                  >
-                    <Tooltip title={node.id}>
-                      <Typography variant="body2" noWrap sx={{ flex: 1 }}>
-                        {node.title}
-                      </Typography>
-                    </Tooltip>
-                    {record?.loading && <CircularProgress size={14} />}
-                    {node.status && <StatusChip status={node.status} />}
-                    {node.attempt !== undefined && (
-                      <Typography variant="caption" color="text.secondary">
-                        #{node.attempt}
-                        {node.exitCode === undefined
-                          ? ''
-                          : ` · код ${node.exitCode}`}
-                      </Typography>
-                    )}
-                  </AccordionSummary>
-                  <AccordionDetails sx={{ pt: 0 }}>
-                    {record?.error ? (
-                      <Alert severity="error">
-                        Не удалось загрузить логи: {record.error}
-                      </Alert>
-                    ) : !record.text ? (
-                      <Typography variant="body2" color="text.secondary">
-                        Лог пуст.
-                      </Typography>
-                    ) : (
-                      <LogOutput
-                        label={`Вывод ${node.title}`}
-                        text={record.text}
-                        search={search}
-                      />
-                    )}
-                  </AccordionDetails>
-                </Accordion>
-              );
-            })}
+            {visible.map((node) => (
+              <RunLogBlock
+                key={node.id}
+                node={node}
+                record={records[node.id]}
+                runStatus={runStatus}
+                expanded={!collapsed.has(node.id)}
+                onExpanded={(expanded) => setExpanded(node.id, expanded)}
+                search={search}
+              />
+            ))}
           </>
         )}
       </Box>
