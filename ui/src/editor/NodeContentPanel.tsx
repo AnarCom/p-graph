@@ -103,12 +103,14 @@ export function NodeContentPanel({ node, title, onClose, runLinesUrl, onCodeChan
           {text && (
             <TextField
               label="Текст на входе"
+              size="small"
               multiline
               value={String(node.ui?.textContent ?? '')}
               onChange={(event) => onTextChange(event.target.value)}
               sx={{
+                mt: 1.5,
                 flex: 1,
-                minHeight: 72,
+                minHeight: 0,
                 '& .MuiInputBase-root': { height: '100%' },
                 '& textarea:not([aria-hidden])': { height: '100% !important', overflow: 'auto !important' },
               }}
