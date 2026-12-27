@@ -173,6 +173,7 @@ export function BackendPanel({
       sx={{ position: 'absolute', inset: 16, zIndex: 5, pointerEvents: 'none' }}
     >
       <Paper
+        className="run-toolbar"
         elevation={6}
         sx={{
           display: 'flex',

@@ -46,6 +46,7 @@ input {
 }
 
 .canvas-wrap {
+  container: canvas / size;
   position: relative;
   min-height: 0;
   min-width: 0;
@@ -243,4 +244,59 @@ input {
 .react-flow__edge:focus-visible .react-flow__edge-path {
   stroke: #ddd6fe;
   stroke-width: 3;
+}
+
+.show-issues .issue-count {
+  display: none;
+}
+
+@container canvas (max-width: 640px) {
+  .canvas-wrap .show-issues {
+    min-width: 0;
+    padding: 6px 10px;
+  }
+
+  .show-issues > span:not(.issue-count, .MuiTouchRipple-root) {
+    display: none;
+  }
+
+  .show-issues .issue-count {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+@container canvas (max-width: 490px) {
+  .canvas-wrap:has(.show-issues) .run-toolbar {
+    max-width: calc(100% - 88px);
+  }
+}
+
+@container canvas (max-width: 400px) {
+  .run-toolbar .MuiChip-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+
+  .run-toolbar .MuiChip-root .MuiChip-icon {
+    margin: 0 3px;
+  }
+
+  .canvas-wrap .run-toolbar .MuiIconButton-sizeSmall {
+    width: 30px;
+  }
+}
+
+@container canvas (max-width: 370px) {
+  .canvas-wrap:has(.show-issues) .run-toolbar .MuiChip-root {
+    display: none;
+  }
+
+  .canvas-wrap .run-toolbar {
+    gap: 1px;
+  }
 }

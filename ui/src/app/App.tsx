@@ -15,6 +15,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import { GraphCanvas, type NodeFocusRequest } from '../editor/GraphCanvas';
 import { PipelineHeader } from './PipelineHeader';
@@ -291,7 +292,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
           sx={{
             position: 'absolute',
             top: { xs: 80, sm: 80 },
-            '@media (min-width: 1280px)': { top: 12 },
+            pointerEvents: 'none',
             '& .MuiSnackbarContent-root': {
               minWidth: 0,
               maxWidth: 440,
@@ -391,6 +392,9 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                 variant="contained"
                 color="error"
                 size="small"
+                className="show-issues"
+                aria-label={`Показать проблемы (${issues.length})`}
+                title="Показать проблемы"
                 endIcon={<ChevronRightRoundedIcon />}
                 onClick={() => setWorkspaceMode('issues')}
                 sx={{
@@ -403,7 +407,8 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                   pr: 1.25,
                 }}
               >
-                Показать проблемы ({issues.length})
+                <span>Показать проблемы ({issues.length})</span>
+                <span className="issue-count"><ErrorOutlineRoundedIcon fontSize="small" />{issues.length}</span>
               </Button>
             )}
           </Box>
