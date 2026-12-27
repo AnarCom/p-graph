@@ -69,6 +69,33 @@ input {
   border-radius: 12px;
 }
 
+@property --node-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes node-border-turn {
+  to { --node-angle: 1turn; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .react-flow__node .pipeline-node-running {
+    border-color: transparent;
+    background:
+      linear-gradient(var(--node-fill) 0 0) padding-box,
+      conic-gradient(
+        from var(--node-angle),
+        var(--node-accent),
+        color-mix(in srgb, var(--node-accent) 32%, transparent) 12% 54%,
+        var(--node-accent) 82%,
+        #fff 97% 99%,
+        var(--node-accent)
+      ) border-box;
+    animation: node-border-turn 2s linear infinite;
+  }
+}
+
 .react-flow__edge.selected .react-flow__edge-path {
   stroke: #c4b5fd;
   stroke-width: 3;

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useUpdateNodeInternals } from '@xyflow/react';
+import { alpha } from '@mui/material/styles';
 import {
   Box,
   Button,
@@ -80,29 +81,29 @@ export function PipelineNodeView({
   }, [node.id, portSignature, updateNodeInternals]);
   const color = categoryColors[nodeType?.category ?? ''] ?? '#94a3b8';
   const hasError = issues.length > 0;
+  const running = status?.status === 'Running';
 
   return (
     <Paper
       elevation={selected ? 12 : 4}
+      className={running ? 'pipeline-node-running' : undefined}
       sx={{
+        '--node-accent': hasError ? 'var(--mui-palette-error-main)' : color,
+        '--node-fill': '#1c2536',
+        bgcolor: 'var(--node-fill)',
         width: 232,
         overflow: 'visible',
-        border: '1px solid',
-        borderColor: hasError
-          ? 'error.main'
-          : selected
-            ? 'primary.light'
-            : 'divider',
+        border: '2px solid',
+        borderColor: hasError || selected || running ? 'var(--node-accent)' : alpha(color, 0.75),
         boxShadow: selected
-          ? '0 0 0 2px rgba(139, 92, 246, 0.18), 0 18px 42px rgba(0, 0, 0, 0.38)'
+          ? '0 0 0 3px rgba(167, 139, 250, 0.4), 0 18px 42px rgba(0, 0, 0, 0.38)'
           : '0 12px 30px rgba(0, 0, 0, 0.24)',
         transition: 'border-color 120ms ease, box-shadow 120ms ease',
       }}
     >
-      <Box sx={{ height: 4, bgcolor: color, borderRadius: '12px 12px 0 0' }} />
       <Stack
         direction="row"
-        sx={{ alignItems: 'center', pl: 1.5, pr: 0.75, py: 0.5, gap: 0.5 }}
+        sx={{ alignItems: 'center', pl: 1.5, pr: 0.75, py: 0.625, gap: 0.5 }}
       >
         <Typography
           variant="subtitle2"
