@@ -26,7 +26,18 @@ export function RunSelect({ runs, runId, status, compact, disabled, onChange }: 
       value={runId ?? ''}
       disabled={disabled || !runs.length}
       fullWidth={!compact}
-      slotProps={{ select: { sx: { fontSize: 14 } } }}
+      slotProps={{
+        select: {
+          sx: {
+            fontSize: 14,
+            '& .MuiSelect-select': {
+              display: 'flex',
+              alignItems: 'center',
+              '& > span': { overflow: 'hidden', textOverflow: 'ellipsis' },
+            },
+          },
+        },
+      }}
       sx={compact ? { flex: 1, minWidth: 150, maxWidth: 340 } : undefined}
       onChange={(event) => onChange(event.target.value || null)}
     >
@@ -39,8 +50,10 @@ export function RunSelect({ runs, runId, status, compact, disabled, onChange }: 
         return (
           <MenuItem key={run.runId} value={run.runId} sx={{ whiteSpace: 'normal' }}>
             {!compact && <StatusIcon status={current} sx={{ mr: 1 }} />}
-            Ревизия {run.revision} · {statusLabel[current]}
-            {run.createdAt ? ` · ${formatRunDate(run.createdAt)}` : ''}
+            <span>
+              Ревизия {run.revision} · {statusLabel[current]}
+              {run.createdAt ? ` · ${formatRunDate(run.createdAt)}` : ''}
+            </span>
           </MenuItem>
         );
       })}
