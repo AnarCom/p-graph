@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import {
   Handle,
@@ -34,6 +35,7 @@ import { newPortHandle } from './connections';
 
 export interface PipelineNodeData extends Record<string, unknown> {
   node: PipelineNode;
+  onOpenSettings: (nodeId: string) => void;
   status?: NodeStatus;
   onCancelNode?: (nodeId: string) => Promise<void>;
   nodeCancellationDisabled?: boolean;
@@ -98,29 +100,42 @@ export function PipelineNodeView({
       }}
     >
       <Box sx={{ height: 4, bgcolor: color, borderRadius: '12px 12px 0 0' }} />
-      <Box sx={{ px: 1.5, pt: 1.25, pb: 1 }}>
-        <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1 }}>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography
-              variant="subtitle2"
-              noWrap
-              sx={{ fontWeight: 750, lineHeight: 1.3 }}
-            >
-              {title}
-            </Typography>
-          </Box>
-          {hasError && (
-            <Tooltip title={issues[0]?.message ?? 'Ошибка'}>
-              <Chip
-                label={issues.length}
-                color="error"
-                size="small"
-                sx={{ minWidth: 28, height: 22 }}
-              />
-            </Tooltip>
-          )}
-        </Stack>
-      </Box>
+      <Stack
+        direction="row"
+        sx={{ alignItems: 'center', pl: 1.5, pr: 0.75, py: 0.5, gap: 0.5 }}
+      >
+        <Typography
+          variant="subtitle2"
+          noWrap
+          sx={{ flex: 1, minWidth: 0, fontWeight: 750, lineHeight: 1.3 }}
+        >
+          {title}
+        </Typography>
+        {hasError && (
+          <Tooltip title={issues[0]?.message ?? 'Ошибка'}>
+            <Chip
+              label={issues.length}
+              color="error"
+              size="small"
+              sx={{ minWidth: 28, height: 22 }}
+            />
+          </Tooltip>
+        )}
+        <Tooltip title="Настройки кубика">
+          <IconButton
+            className="nodrag nopan nokey"
+            size="small"
+            aria-label={`Настройки кубика · ${title}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              data.onOpenSettings(node.id);
+            }}
+            sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
+          >
+            <SettingsOutlinedIcon sx={{ fontSize: 18 }} />
+          </IconButton>
+        </Tooltip>
+      </Stack>
 
       {onChooseFile && (
         <Button

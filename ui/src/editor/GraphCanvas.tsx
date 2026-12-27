@@ -156,6 +156,7 @@ interface GraphCanvasProps {
   nodeCancellationDisabled?: boolean;
   onInvalidConnection: () => void;
   onOpenNode: () => void;
+  onOpenSettings: (nodeId: string) => void;
   filenames: Record<string, string>;
   onChooseFile?: (nodeId: string) => void;
   focusRequest: NodeFocusRequest | null;
@@ -169,6 +170,7 @@ export interface NodeFocusRequest {
 export function GraphCanvas({
   onInvalidConnection,
   onOpenNode,
+  onOpenSettings,
   filenames,
   onChooseFile,
   focusRequest,
@@ -220,6 +222,7 @@ export function GraphCanvas({
         selected: selectedNodeId === node.id,
         data: {
           node,
+          onOpenSettings,
           status: statuses?.find((status) => status.nodeId === node.id),
           onCancelNode,
           nodeCancellationDisabled,
@@ -237,6 +240,7 @@ export function GraphCanvas({
       issues,
       selectedNodeId,
       statuses,
+      onOpenSettings,
       onCancelNode,
       nodeCancellationDisabled,
       filenames,

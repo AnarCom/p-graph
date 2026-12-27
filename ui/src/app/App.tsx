@@ -24,7 +24,6 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
-import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import { GraphCanvas, type NodeFocusRequest } from '../editor/GraphCanvas';
 import { JsonPreviewDialog } from '../editor/JsonPreviewDialog';
@@ -194,6 +193,12 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(
     null,
   );
+
+  const openNodeSettings = useCallback((nodeId: string) => {
+    selectNode(nodeId);
+    setInspectorMode('settings');
+    setLogsOpen(false);
+  }, [selectNode]);
 
   const markCancelling = useCallback((key: string) => {
     setCancellationRequests((previous) => new Set(previous).add(key));
@@ -698,6 +703,7 @@ export function App() {
                 setInspectorMode('content');
                 setLogsOpen(false);
               }}
+              onOpenSettings={openNodeSettings}
               filenames={filenames}
               onChooseFile={isMock ? undefined : setFilePickerNodeId}
             />
@@ -761,16 +767,7 @@ export function App() {
               className="node-content"
               sx={{ p: 2 }}
             >
-              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                <Typography variant="subtitle2">{selectedNode.title || selectedNodeType?.title}</Typography>
-                <Button
-                  size="small"
-                  startIcon={<SettingsOutlinedIcon />}
-                  onClick={() => setInspectorMode('settings')}
-                >
-                  Настройки кубика
-                </Button>
-              </Stack>
+              <Typography variant="subtitle2">{selectedNode.title || selectedNodeType?.title}</Typography>
               {selectedNode.type === 'builtin.python' && (
                 <Suspense fallback={<Typography>Загрузка редактора…</Typography>}>
                   <PythonEditor

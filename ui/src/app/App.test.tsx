@@ -199,7 +199,11 @@ describe('App', () => {
     act(() => useEditorStore.getState().selectNode('python-read'));
     expect(await screen.findByRole('textbox', { name: 'Python-код' })).toBeVisible();
     expect(screen.queryByRole('combobox', { name: 'Версия Python' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Настройки кубика' }));
+    expect(screen.queryByRole('button', { name: 'Настройки кубика' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Настройки кубика · Загруженный файл'));
+    expect(screen.getByLabelText('Название блока')).toHaveValue('Загруженный файл');
+    fireEvent.click(screen.getByLabelText('Настройки кубика · Обработать файл'));
+    expect(screen.getByLabelText('Название блока')).toHaveValue('Обработать файл');
     fireEvent.mouseDown(
       screen.getByRole('combobox', { name: 'Версия Python' }),
     );
@@ -210,7 +214,10 @@ describe('App', () => {
     expect(screen.getByLabelText('Зависимости Python')).toHaveValue(
       'requests==2.32.5\n\nnumpy==2.2.0\n',
     );
-    fireEvent.click(screen.getByRole('tab', { name: 'Кубик' }));
+    expect(screen.queryByRole('tab', { name: 'Кубик' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть правую панель' }));
+    expect(screen.queryByRole('tab', { name: 'Настройки' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: 'Python-код' })).toBeVisible();
     act(() => useEditorStore.getState().selectEdge('edge-read-print'));
     fireEvent.change(screen.getByLabelText('Имя связи'), {
       target: { value: 'content' },

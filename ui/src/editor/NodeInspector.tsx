@@ -9,6 +9,7 @@ import {
   Chip,
   Divider,
   FormControlLabel,
+  IconButton,
   MenuItem,
   Stack,
   Switch,
@@ -17,6 +18,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import type {
   ConfigPropertySchema,
@@ -165,59 +167,69 @@ export function NodeInspector({
         overflowY: 'auto',
       }}
     >
-      <Tabs
-        value={mode}
-        onChange={(_, value: InspectorMode) => onModeChange(value)}
-        variant="standard"
-        sx={{
-          minHeight: 56,
-          '& .MuiTab-root': {
+      <Stack direction="row" sx={{ alignItems: 'center', pr: 1 }}>
+        <Tabs
+          value={mode}
+          onChange={(_, value: InspectorMode) => onModeChange(value)}
+          variant="standard"
+          sx={{
+            flex: 1,
             minWidth: 0,
-            flex: '1 1 auto',
-            px: 1,
-            whiteSpace: 'nowrap',
-          },
-        }}
-      >
-        <Tab value="content" label="Кубик" />
-        <Tab value="settings" label="Настройки" />
-        <Tab
-          value="issues"
-          aria-label={
-            allIssues.length ? `Проблемы: ${allIssues.length}` : 'Проблемы'
-          }
-          label={
-            <Box
-              component="span"
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.5,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              Проблемы
-              {allIssues.length > 0 && (
-                <Box
-                  component="span"
-                  sx={{
-                    px: 0.5,
-                    minWidth: 16,
-                    border: '1px solid',
-                    borderColor: 'currentColor',
-                    borderRadius: 1,
-                    fontSize: 11,
-                    lineHeight: 1.4,
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {allIssues.length}
-                </Box>
-              )}
-            </Box>
-          }
-        />
-      </Tabs>
+            minHeight: 56,
+            '& .MuiTab-root': {
+              minWidth: 0,
+              flex: '1 1 auto',
+              px: 1,
+              whiteSpace: 'nowrap',
+            },
+          }}
+        >
+          <Tab value="settings" label="Настройки" />
+          <Tab
+            value="issues"
+            aria-label={
+              allIssues.length ? `Проблемы: ${allIssues.length}` : 'Проблемы'
+            }
+            label={
+              <Box
+                component="span"
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 0.5,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Проблемы
+                {allIssues.length > 0 && (
+                  <Box
+                    component="span"
+                    sx={{
+                      px: 0.5,
+                      minWidth: 16,
+                      border: '1px solid',
+                      borderColor: 'currentColor',
+                      borderRadius: 1,
+                      fontSize: 11,
+                      lineHeight: 1.4,
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {allIssues.length}
+                  </Box>
+                )}
+              </Box>
+            }
+          />
+        </Tabs>
+        <IconButton
+          aria-label="Закрыть правую панель"
+          size="small"
+          onClick={() => onModeChange('content')}
+        >
+          <CloseRoundedIcon fontSize="small" />
+        </IconButton>
+      </Stack>
       <Divider />
 
       {mode === 'issues' ? (
