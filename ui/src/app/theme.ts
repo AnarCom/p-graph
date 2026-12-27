@@ -1,5 +1,14 @@
 import { alpha, createTheme } from '@mui/material/styles';
 
+const dropdownPaper = {
+  elevation: 8,
+  sx: {
+    my: 0.5,
+    bgcolor: '#1e293b',
+    border: `1px solid ${alpha('#94a3b8', 0.4)}`,
+  },
+};
+
 export const appTheme = createTheme({
   cssVariables: true,
   palette: {
@@ -57,6 +66,16 @@ export const appTheme = createTheme({
         root: {
           backgroundImage: 'none',
         },
+      },
+    },
+    MuiSelect: {
+      defaultProps: {
+        MenuProps: { slotProps: { paper: dropdownPaper } },
+      },
+    },
+    MuiAutocomplete: {
+      defaultProps: {
+        slotProps: { paper: dropdownPaper },
       },
     },
     MuiButton: {
