@@ -133,9 +133,10 @@ func (s *RunPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.UUID, 
 	tag, err := conn.Exec(ctx, `
 		UPDATE runs SET status = $2::execution_status, updated_at = now(),
 			started_at = CASE WHEN $2::execution_status = 'Running'::execution_status AND started_at IS NULL THEN now() ELSE started_at END,
-			finished_at = CASE WHEN $2::execution_status IN ('Succeeded'::execution_status, 'Failed'::execution_status, 'Error'::execution_status, 'Cancelled'::execution_status) THEN now() ELSE finished_at END
+			finished_at = CASE WHEN $2::execution_status IN ('Succeeded'::execution_status, 'Failed'::execution_status, 'Error'::execution_status, 'Cancelled'::execution_status, 'Omitted'::execution_status) THEN now() ELSE finished_at END
 		WHERE id = $1
 		  AND (status NOT IN ('Cancelling'::execution_status, 'Cancelled'::execution_status) OR $2::execution_status = 'Cancelled'::execution_status)
+			  AND status NOT IN ('Succeeded', 'Failed', 'Error', 'Cancelled', 'Omitted')
 	`, runID, status)
 	if err != nil {
 		slog.Error("run storage: update status", "run_id", runID, "error", err)
@@ -149,7 +150,7 @@ func (s *RunPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.UUID, 
 		if !found {
 			return fmt.Errorf("run %s: %w", runID, storage.ErrNotFound)
 		}
-		if status != model.RunStatusCancelled && (current == model.RunStatusCancelling || current == model.RunStatusCancelled) {
+		if current.IsTerminal() || (status != model.RunStatusCancelled && current == model.RunStatusCancelling) {
 			return fmt.Errorf("current run status %s: %w", current, storage.ErrStatusUpdateIgnored)
 		}
 		return fmt.Errorf("run status transition from %s to %s rejected: %w", current, status, storage.ErrStorage)

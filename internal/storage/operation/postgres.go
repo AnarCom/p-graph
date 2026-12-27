@@ -137,6 +137,7 @@ func (s *OperationPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.
 			END
 		WHERE run_id = $1 AND node_id = $2
 		  AND (status NOT IN ('Cancelling'::execution_status, 'Cancelled'::execution_status) OR $3::execution_status = 'Cancelled'::execution_status)
+		  AND status NOT IN ('Succeeded', 'Failed', 'Error', 'Cancelled', 'Omitted')
 	`, runID, nodeID, status)
 	if err != nil {
 		return fmt.Errorf("update operation status: %w", storage.ErrStorage)
@@ -150,7 +151,7 @@ func (s *OperationPostgresStorage) UpdateStatus(ctx context.Context, runID uuid.
 		if err != nil {
 			return fmt.Errorf("get operation status: %w", err)
 		}
-		if status != model.RunStatusCancelled && (current == model.RunStatusCancelling || current == model.RunStatusCancelled) {
+		if current.IsTerminal() || (status != model.RunStatusCancelled && current == model.RunStatusCancelling) {
 			return fmt.Errorf("current operation status %s: %w", current, storage.ErrStatusUpdateIgnored)
 		}
 		return fmt.Errorf("operation status transition from %s to %s rejected: %w", current, status, storage.ErrStorage)

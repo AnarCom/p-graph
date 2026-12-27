@@ -1,9 +1,6 @@
 package outputsSvc
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -192,44 +189,7 @@ func (s *OutputService) getOutput(ctx context.Context, key string) (io.ReadClose
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
-
-	raw, err := io.ReadAll(r)
-	if err != nil {
-		return nil, fmt.Errorf("read output artifact: %w", err)
-	}
-	if len(raw) < 2 || raw[0] != 0x1f || raw[1] != 0x8b {
-		return io.NopCloser(bytes.NewReader(raw)), nil
-	}
-
-	content, err := extractArtifact(raw)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrOutputNotFound, err)
-	}
-	return io.NopCloser(bytes.NewReader(content)), nil
-}
-
-func extractArtifact(raw []byte) ([]byte, error) {
-	gz, err := gzip.NewReader(bytes.NewReader(raw))
-	if err != nil {
-		return nil, err
-	}
-	defer gz.Close()
-
-	tr := tar.NewReader(gz)
-	for {
-		hdr, err := tr.Next()
-		if err == io.EOF {
-			return nil, fmt.Errorf("artifact archive has no files")
-		}
-		if err != nil {
-			return nil, err
-		}
-		if hdr.Typeflag == tar.TypeDir {
-			continue
-		}
-		return io.ReadAll(tr)
-	}
+	return openOutputStream(r)
 }
 
 func (s *OutputService) collect(ctx context.Context, runID string) (model.RunRow, model.PipelineDefinition, map[string]model.Artifact, error) {

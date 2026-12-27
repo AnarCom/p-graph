@@ -465,6 +465,17 @@ func (s *PipelinePostgresStorage) SetRevisionInputs(ctx context.Context, pipelin
 	if err != nil {
 		return err
 	}
+	// Serialize replacement of the complete defaults set, not individual keys.
+	// NO KEY UPDATE remains compatible with FK KEY SHARE locks acquired when
+	// concurrent CreateRun transactions insert their independent input snapshots.
+	var lockedRevision int32
+	if err := conn.QueryRow(ctx, `
+		SELECT revision FROM pipeline_revisions
+		WHERE pipeline_id = $1 AND revision = $2
+		FOR NO KEY UPDATE
+	`, pipelineID, revision).Scan(&lockedRevision); err != nil {
+		return fmt.Errorf("lock revision inputs: %w", err)
+	}
 
 	if _, err := conn.Exec(ctx, `
 		DELETE FROM pipeline_revision_inputs

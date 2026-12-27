@@ -20,8 +20,12 @@ type Producer struct {
 
 func NewProducer(brokers []string, topic string) *Producer {
 	logger := slog.With("component", "kafka_producer", "topic", topic)
+	writer := kafka.NewWriter(brokers, topic)
+	// Status updates are on the submission/callback critical path. Keep
+	// synchronous acknowledgements, but do not wait a second for a full batch.
+	writer.BatchTimeout = 10 * time.Millisecond
 	return &Producer{
-		writer: kafka.NewWriter(brokers, topic),
+		writer: writer,
 		logger: logger,
 	}
 }
