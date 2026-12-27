@@ -2,10 +2,8 @@ import { resolveNodeType } from '../editor/nodePorts';
 import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
-  AppBar,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -14,23 +12,15 @@ import {
   IconButton,
   Snackbar,
   Stack,
-  Toolbar,
   Tooltip,
   Typography,
 } from '@mui/material';
-import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded';
-import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
-import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
-import SaveRoundedIcon from '@mui/icons-material/SaveRounded';
-import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import { GraphCanvas, type NodeFocusRequest } from '../editor/GraphCanvas';
-import { JsonPreviewDialog } from '../editor/JsonPreviewDialog';
+import { PipelineHeader } from './PipelineHeader';
 import { GraphIssuesPanel } from '../editor/GraphIssuesPanel';
 import { NodeInspector } from '../editor/NodeInspector';
 import { NodePalette } from '../editor/NodePalette';
-import { toBackendJson } from '../editor/serialization';
 import { useEditorStore } from '../editor/store';
 import { LocalPipelineRepository, localPipelineRepository } from '../repository/LocalPipelineRepository';
 import { httpPipelineRepository } from '../repository/HttpPipelineRepository';
@@ -88,7 +78,6 @@ interface WorkspaceProps {
 }
 
 function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: WorkspaceProps) {
-  const returnHref = draftSourceId ? `?pipelineId=${encodeURIComponent(draftSourceId)}` : '?';
   const hasDemoLogs = isMock && !draftSourceId;
   const repository = useMemo(() => {
     if (draftSourceId)
@@ -101,7 +90,6 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   const { runId, selectRun, logNodeIds, setLogNodeIds } = useRunSelection(pipelineId);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [logsOpen, setLogsOpen] = useState(false);
-  const [returnOpen, setReturnOpen] = useState(false);
   const [filePickerNodeId, setFilePickerNodeId] = useState<string | null>(null);
   const [filenames, setFilenames] = useState<Record<string, string>>({});
   const demoRun: Run = { runId: demoRunId, revision: 0, status: 'Succeeded' };
@@ -141,8 +129,6 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   const removeNode = useEditorStore((state) => state.removeNode);
   const selectNode = useEditorStore((state) => state.selectNode);
 
-  const [jsonOpen, setJsonOpen] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
   const [canvasVersion, setCanvasVersion] = useState(0);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('content');
@@ -150,18 +136,17 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
     null,
   );
 
-  const {
-    busy, dirty, loading, loadError, saveStatus, retry, save, validate, prepareRun, reset,
-  } = usePipelineDraft({
+  const draft = usePipelineDraft({
     pipelineId, repository, isMock, hasDemoLogs, setToast,
     onIssues: () => setWorkspaceMode('issues'),
     onReset: () => {
-      setResetOpen(false);
       setCanvasVersion((version) => version + 1);
       setWorkspaceMode('content');
       setFocusRequest(null);
     },
   });
+
+  const { busy, dirty, loading, loadError, retry, prepareRun } = draft;
 
   const openNodeSettings = useCallback((nodeId: string) => {
     selectNode(nodeId);
@@ -196,11 +181,6 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   const logsRunId = hasDemoLogs ? demoRunId : runId;
   const selectedIssues = issues.filter(
     (current) => current.location.nodeId === selectedNodeId,
-  );
-
-  const json = useMemo(
-    () => (jsonOpen && definition ? toBackendJson(definition) : ''),
-    [jsonOpen, definition],
   );
 
   const pipelineBrowser = (
@@ -289,129 +269,15 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
 
   return (
     <Box className="app-shell">
-      <AppBar
-        position="static"
-        color="transparent"
-        elevation={0}
-        sx={{
-          borderBottom: '1px solid',
-          borderColor: 'divider',
-          bgcolor: 'rgba(8, 11, 20, 0.92)',
-          backdropFilter: 'blur(16px)',
-        }}
-      >
-        <Toolbar
-          sx={{
-            minHeight: '64px !important',
-            gap: 1.5,
-            flexWrap: 'wrap',
-            py: 1,
-          }}
-        >
-          <Box
-            sx={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 36,
-              height: 36,
-              borderRadius: 1.5,
-              bgcolor: 'primary.main',
-              boxShadow: '0 8px 24px rgba(139, 92, 246, 0.35)',
-            }}
-          >
-            <AccountTreeRoundedIcon />
-          </Box>
-          <Box>
-            <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
-              p-graph
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {isMock ? 'Черновик' : 'Редактор pipeline'}
-            </Typography>
-          </Box>
-
-          <Box sx={{ flex: 1 }} />
-
-          {isMock ? (
-            <Button
-              component="a"
-              href={returnHref}
-              startIcon={<ArrowBackRoundedIcon />}
-              onClick={(event) => {
-                if (dirty && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                  event.preventDefault();
-                  setReturnOpen(true);
-                }
-              }}
-            >
-              Вернуться в pipeline
-            </Button>
-          ) : (
-            <Button
-              disabled={busy || runtimeBusy}
-              onClick={() => setPipelinesOpen(true)}
-            >
-              Pipeline
-            </Button>
-          )}
-
-          <Chip
-            size="small"
-            variant="outlined"
-            color={dirty ? 'warning' : 'success'}
-            icon={!dirty ? <CheckCircleOutlineRoundedIcon /> : undefined}
-            label={
-              saveStatus === 'saving'
-                ? 'Сохранение…'
-                : dirty
-                  ? 'Есть изменения'
-                  : saveStatus === 'saved'
-                    ? 'Сохранено'
-                    : 'Нет изменений'
-            }
-          />
-
-          <Tooltip
-            title={
-              hasDemoLogs
-                ? 'Вернуть исходный демонстрационный граф'
-                : 'Восстановить последнюю опубликованную ревизию'
-            }
-          >
-            <Button
-              color="inherit"
-              startIcon={<RestartAltRoundedIcon />}
-              disabled={busy || runtimeBusy}
-              onClick={() => setResetOpen(true)}
-            >
-              Сбросить
-            </Button>
-          </Tooltip>
-          <Button
-            color="inherit"
-            startIcon={<CodeRoundedIcon />}
-            onClick={() => setJsonOpen(true)}
-          >
-            JSON
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<CheckCircleOutlineRoundedIcon />}
-            disabled={busy || runtimeBusy}
-            onClick={() => void validate()}
-          >
-            Проверить
-          </Button>
-          <Button
-            variant="contained"
-            startIcon={<SaveRoundedIcon />}
-            disabled={!dirty || busy || runtimeBusy}
-            onClick={() => void save()}
-          >
-            Сохранить
-          </Button>
-        </Toolbar>
-      </AppBar>
+      <PipelineHeader
+        definition={definition}
+        draft={draft}
+        busy={busy || runtimeBusy}
+        isMock={isMock}
+        draftSourceId={draftSourceId}
+        onBrowse={() => setPipelinesOpen(true)}
+        onCopied={() => setToast({ message: 'JSON скопирован' })}
+      />
 
       <Box sx={{ position: 'relative' }}>
         <Snackbar
@@ -624,49 +490,6 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
           />
         )}
       </Box>
-
-      <Dialog open={returnOpen} onClose={() => setReturnOpen(false)}>
-        <DialogTitle>Вернуться в pipeline?</DialogTitle>
-        <DialogContent>В черновике есть несохранённые изменения.</DialogContent>
-        <DialogActions>
-          <Button onClick={() => setReturnOpen(false)}>Остаться</Button>
-          <Button component="a" href={returnHref} color="warning">
-            Выйти без сохранения
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      <JsonPreviewDialog
-        open={jsonOpen}
-        json={json}
-        onClose={() => setJsonOpen(false)}
-        onCopied={() => setToast({ message: 'JSON скопирован' })}
-      />
-
-      <Dialog open={resetOpen} onClose={() => setResetOpen(false)}>
-        <DialogTitle>
-          {isMock
-            ? 'Сбросить локальный черновик?'
-            : 'Сбросить черновик на сервере?'}
-        </DialogTitle>
-        <DialogContent>
-          {hasDemoLogs
-            ? 'Откроется исходный демонстрационный граф. Сохранённый черновик будет удалён.'
-            : draftSourceId
-              ? 'Локальные изменения будут удалены. Откроется последняя опубликованная ревизия или текущий граф, если публикаций ещё не было.'
-              : 'Откроется последняя опубликованная ревизия. Текущие изменения черновика будут удалены.'}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setResetOpen(false)}>Отмена</Button>
-          <Button
-            color="error"
-            disabled={busy || runtimeBusy}
-            onClick={() => void reset()}
-          >
-            Сбросить
-          </Button>
-        </DialogActions>
-      </Dialog>
     </Box>
   );
 }

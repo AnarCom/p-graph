@@ -145,7 +145,7 @@ export function usePipelineDraft({
   }
 
   async function reset() {
-    if (operationLock.current) return;
+    if (operationLock.current) return false;
     operationLock.current = true;
     setBusy(true);
     try {
@@ -161,6 +161,7 @@ export function usePipelineDraft({
             ? 'Открыт граф пайплайна'
             : `Открыта ревизия ${draft.baseRevision}`,
       });
+      return true;
     } catch (error) {
       setToast({
         message:
@@ -168,6 +169,7 @@ export function usePipelineDraft({
             ? error.message
             : 'Не удалось сбросить черновик',
       });
+      return false;
     } finally {
       operationLock.current = false;
       setBusy(false);
