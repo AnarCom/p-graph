@@ -43,7 +43,7 @@ interface EditorStore {
     sourcePort: string,
     targetNodeId: string,
     targetPort: string,
-  ) => void;
+  ) => boolean;
   removeEdge: (edgeId: string) => void;
   renameEdge: (edgeId: string, name: string) => boolean;
   updateViewport: (viewport: Viewport) => void;
@@ -240,30 +240,26 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
       };
     }, clearIssues)),
 
-  connect: (sourceNodeId, sourcePort, targetNodeId, targetPort) =>
-    set((state) => {
-      if (!state.definition || !state.catalog) return state;
-      const connection = prepareConnection(
-        state.definition, state.catalog, sourceNodeId, sourcePort, targetNodeId, targetPort,
-      );
-      if (!connection) return state;
+  connect: (sourceNodeId, sourcePort, targetNodeId, targetPort) => {
+    const { definition, catalog } = get();
+    if (!definition || !catalog) return false;
+    const connection = prepareConnection(
+      definition, catalog, sourceNodeId, sourcePort, targetNodeId, targetPort,
+    );
+    if (!connection) return false;
 
-      return {
-        definition: {
-          ...connection.definition,
-          edges: [
-            ...connection.definition.edges,
-            {
-              id: randomId('edge'),
-              source: { nodeId: sourceNodeId, port: connection.sourcePort },
-              target: { nodeId: targetNodeId, port: connection.targetPort },
-            },
-          ],
-        },
-        dirty: true,
-        issues: [],
-      };
-    }),
+    const edge = {
+      id: randomId('edge'),
+      source: { nodeId: sourceNodeId, port: connection.sourcePort },
+      target: { nodeId: targetNodeId, port: connection.targetPort },
+    };
+    set({
+      definition: { ...connection.definition, edges: [...connection.definition.edges, edge] },
+      dirty: true,
+      issues: [],
+    });
+    return true;
+  },
 
   removeEdge: (edgeId) =>
     set((state) => {

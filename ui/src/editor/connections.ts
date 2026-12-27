@@ -190,13 +190,6 @@ export function removeUnusedConnectionPorts(definition: PipelineDefinition): Pip
   };
 }
 
-export function connectionName(definition: PipelineDefinition, catalog: NodeCatalog, edge: PipelineEdge) {
-  const source = definition.nodes.find((node) => node.id === edge.source.nodeId);
-  return source && resolveNodeType(catalog, source)?.editablePorts
-    ? edge.source.port
-    : edge.target.port;
-}
-
 export function renameConnection(
   definition: PipelineDefinition,
   catalog: NodeCatalog,

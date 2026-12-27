@@ -189,9 +189,9 @@ describe('custom nodes and connections', () => {
     const python = mockNodeCatalog.nodeTypes.find((type) => type.type === 'builtin.python')!;
     store.addNode(python);
     const next = currentDefinition().nodes.at(-1)!;
-    store.connect('python-read', 'text', next.id, '+');
+    expect(store.connect('python-read', 'text', next.id, '+')).toBe(true);
     expect(currentDefinition().edges.some((edge) => edge.target.nodeId === next.id)).toBe(true);
-    store.connect(next.id, '+', 'python-read', '+');
+    expect(store.connect(next.id, '+', 'python-read', '+')).toBe(false);
     expect(currentDefinition().edges.some((edge) => edge.source.nodeId === next.id)).toBe(false);
   });
 

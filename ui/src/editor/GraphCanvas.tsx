@@ -8,149 +8,38 @@ import {
 } from 'react';
 import {
   Background,
-  BaseEdge,
   BackgroundVariant,
-  MarkerType,
   Panel,
   ReactFlow,
   type Connection,
   type Edge,
   type EdgeChange,
-  type EdgeProps,
   type IsValidConnection,
   type NodeChange,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Paper, Stack, TextField, Typography } from '@mui/material';
-import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import { EdgeProperties, edgeTypes, useGraphEdges, type RoutedEdge } from './GraphEdges';
+import type { NodeStatus } from '../runtime/types';
 import '@xyflow/react/dist/style.css';
 import { resolveNodeType } from './nodePorts';
-import { connectionName, prepareConnection } from './connections';
+import { prepareConnection } from './connections';
 import { useEditorStore } from './store';
 import { GraphControls } from './GraphControls';
 import { minZoom, viewportAbovePanel } from './panelViewport';
 import { PipelineNodeView, type PipelineFlowNode } from './PipelineNodeView';
-import type { NodeCatalog, PipelineDefinition, PipelineEdge } from '../domain/pipeline';
+import type { ValidationIssue } from '../domain/pipeline';
 import { decodeNodeTypeDrag, nodeTypeDragMime } from './paletteDrag';
 
 const nodeTypes = {
   pipeline: PipelineNodeView,
 };
 
-type RoutedEdge = Edge<{ exitOffset: number; entryOffset: number }, 'pipeline'>;
-
-function RoutedPipelineEdge({
-  id, sourceX, sourceY, targetX, targetY, markerEnd, style, interactionWidth, data,
-}: EdgeProps<RoutedEdge>) {
-  const reach = targetX > sourceX
-    ? Math.max(28, (targetX - sourceX) * 0.4)
-    : Math.max(65, Math.sqrt(sourceX - targetX) * 7);
-  const lift = targetX <= sourceX && Math.abs(targetY - sourceY) < 70 ? -110 : 0;
-  const exitY = sourceY + lift + (data?.exitOffset ?? 0);
-  const entryY = targetY + lift + (data?.entryOffset ?? 0);
-  const path = `M ${sourceX},${sourceY} C ${sourceX + reach},${exitY} ${targetX - reach},${entryY} ${targetX},${targetY}`;
-  return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={interactionWidth} />;
+function connectionPorts({ source, sourceHandle, target, targetHandle }: Connection | Edge) {
+  if (!sourceHandle?.startsWith('output:') || !targetHandle?.startsWith('input:')) return;
+  const output = sourceHandle.slice('output:'.length);
+  const input = targetHandle.slice('input:'.length);
+  if (output && input) return [source, output, target, input] as const;
 }
-
-const edgeTypes = { pipeline: RoutedPipelineEdge };
-
-function edgeOffsets(
-  edges: PipelineEdge[],
-  positions: Map<string, number>,
-  endpoint: 'source' | 'target',
-) {
-  const opposite = endpoint === 'source' ? 'target' : 'source';
-  const groups = new Map<string, PipelineEdge[]>();
-  for (const edge of edges) {
-    const { nodeId, port } = edge[endpoint];
-    const key = JSON.stringify([nodeId, port]);
-    const siblings = groups.get(key);
-    if (siblings) siblings.push(edge);
-    else groups.set(key, [edge]);
-  }
-  return new Map(
-    [...groups.values()].flatMap((siblings) => {
-      siblings.sort((a, b) =>
-        (positions.get(a[opposite].nodeId) ?? 0) - (positions.get(b[opposite].nodeId) ?? 0),
-      );
-      return siblings.map((edge, index) => [
-        edge.id,
-        (index - (siblings.length - 1) / 2) * Math.min(42, 166 / siblings.length),
-      ] as const);
-    }),
-  );
-}
-
-function EdgeProperties({
-  edge, definition, catalog, onDelete, onRename,
-}: {
-  edge: PipelineEdge;
-  definition: PipelineDefinition;
-  catalog: NodeCatalog;
-  onDelete: () => void;
-  onRename: (name: string) => boolean;
-}) {
-  const name = connectionName(definition, catalog, edge);
-  const [value, setValue] = useState(name);
-  const [error, setError] = useState(false);
-  const source = definition.nodes.find((node) => node.id === edge.source.nodeId);
-  const target = definition.nodes.find((node) => node.id === edge.target.nodeId);
-  const sourceType = source && resolveNodeType(catalog, source);
-  const targetType = target && resolveNodeType(catalog, target);
-  const editable = sourceType?.editablePorts || targetType?.editablePorts;
-  return (
-    <Paper
-      component="form"
-      className="nodrag nopan"
-      elevation={6}
-      sx={{ p: 1.5, maxWidth: 420 }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        setError(!onRename(value.trim()));
-      }}
-    >
-      <Stack spacing={1}>
-        <Typography variant="subtitle2" sx={{ overflowWrap: 'anywhere' }}>
-          {source?.title || sourceType?.title} → {target?.title || targetType?.title}
-        </Typography>
-        {editable ? (
-          <TextField
-            label="Имя связи"
-            value={value}
-            size="small"
-            error={error}
-            helperText={error
-              ? 'Имя занято или содержит недопустимые символы'
-              : (source?.type === 'builtin.python' || target?.type === 'builtin.python')
-                ? 'Имя определяет путь файла в Python-кубике'
-                : undefined}
-            onChange={(event) => {
-              setValue(event.target.value);
-              setError(false);
-            }}
-          />
-        ) : <Typography variant="body2">{name}</Typography>}
-        <Stack direction="row" spacing={1}>
-          {editable && <Button type="submit" disabled={!value.trim() || value.trim() === name}>Применить</Button>}
-          <Button
-            color="error"
-            startIcon={<DeleteOutlineRoundedIcon />}
-            onClick={onDelete}
-          >
-            Удалить стрелку
-          </Button>
-        </Stack>
-      </Stack>
-    </Paper>
-  );
-}
-
-function handlePort(handleId: string | null | undefined): string | null {
-  if (!handleId) return null;
-  return handleId.split(':').slice(1).join(':') || null;
-}
-
-import type { NodeStatus } from '../runtime/types';
 
 interface GraphCanvasProps {
   statuses?: NodeStatus[];
@@ -217,6 +106,22 @@ export function GraphCanvas({
     });
   }, [focusRequest, instance]);
 
+  const statusByNode = useMemo(
+    () => new Map(statuses?.map((status) => [status.nodeId, status])),
+    [statuses],
+  );
+  const issuesByNode = useMemo(() => {
+    const groups = new Map<string, ValidationIssue[]>();
+    for (const issue of issues) {
+      const id = issue.location.nodeId;
+      if (!id) continue;
+      const group = groups.get(id);
+      if (group) group.push(issue);
+      else groups.set(id, [issue]);
+    }
+    return groups;
+  }, [issues]);
+
   const nodes = useMemo<PipelineFlowNode[]>(
     () =>
       (definition?.nodes ?? []).map((node, index) => ({
@@ -227,23 +132,21 @@ export function GraphCanvas({
         data: {
           node,
           onOpenSettings,
-          status: statuses?.find((status) => status.nodeId === node.id),
+          status: statusByNode.get(node.id),
           onCancelNode,
           nodeCancellationDisabled,
           onChooseFile: node.type === 'builtin.file-input' ? onChooseFile : undefined,
           filename: filenames[node.id],
           nodeType: catalog ? resolveNodeType(catalog, node) : undefined,
-          issues: issues.filter(
-            (current) => current.location.nodeId === node.id,
-          ),
+          issues: issuesByNode.get(node.id) ?? [],
         },
       })),
     [
       catalog,
       definition?.nodes,
-      issues,
+      issuesByNode,
       selectedNodeId,
-      statuses,
+      statusByNode,
       onOpenSettings,
       onCancelNode,
       nodeCancellationDisabled,
@@ -252,70 +155,22 @@ export function GraphCanvas({
     ],
   );
 
-  const edges = useMemo<RoutedEdge[]>(() => {
-    const allEdges = definition?.edges ?? [];
-    const positions = new Map(definition?.nodes.map((node) => [node.id, node.ui?.position?.y ?? 0]));
-    const sourceOffsets = edgeOffsets(allEdges, positions, 'source');
-    const targetOffsets = edgeOffsets(allEdges, positions, 'target');
-    return allEdges.map((edge) => {
-      const selected = selectedEdgeId === edge.id;
-      const invalid = issues.some((current) => current.location.edgeId === edge.id);
-      const color = invalid ? '#fb7185' : selected ? '#ddd6fe' : '#8b5cf6';
-      return {
-        id: edge.id,
-        selected,
-        interactionWidth: 16,
-        ariaLabel: `Стрелка ${edge.source.port} → ${edge.target.port}`,
-        source: edge.source.nodeId,
-        sourceHandle: `output:${edge.source.port}`,
-        target: edge.target.nodeId,
-        targetHandle: `input:${edge.target.port}`,
-        type: 'pipeline',
-        zIndex: selected ? 2 : 0,
-        data: {
-          exitOffset: sourceOffsets.get(edge.id) ?? 0,
-          entryOffset: targetOffsets.get(edge.id) ?? 0,
-        },
-        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color },
-        style: { stroke: color, strokeWidth: selected ? 3 : 2 },
-      };
-    });
-  }, [definition?.edges, definition?.nodes, issues, selectedEdgeId]);
+  const edges = useGraphEdges(definition, issues, selectedEdgeId);
 
   const isValidConnection = useCallback<IsValidConnection>(
     (connection) => {
-      if (!definition || !catalog) return false;
-      if (
-        !connection.sourceHandle?.startsWith('output:') ||
-        !connection.targetHandle?.startsWith('input:')
-      )
-        return false;
-      return Boolean(prepareConnection(
-        definition,
-        catalog,
-        connection.source,
-        handlePort(connection.sourceHandle) ?? '',
-        connection.target,
-        handlePort(connection.targetHandle) ?? '',
-      ));
+      const ports = connectionPorts(connection);
+      return Boolean(definition && catalog && ports && prepareConnection(definition, catalog, ...ports));
     },
     [catalog, definition],
   );
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      if (!isValidConnection(connection)) {
-        onInvalidConnection();
-        return;
-      }
-
-      const sourcePort = handlePort(connection.sourceHandle);
-      const targetPort = handlePort(connection.targetHandle);
-      if (connection.source && connection.target && sourcePort && targetPort) {
-        connect(connection.source, sourcePort, connection.target, targetPort);
-      }
+      const ports = connectionPorts(connection);
+      if (!ports || !connect(...ports)) onInvalidConnection();
     },
-    [connect, isValidConnection, onInvalidConnection],
+    [connect, onInvalidConnection],
   );
 
   const onNodesChange = useCallback(
