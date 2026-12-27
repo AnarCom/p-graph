@@ -405,7 +405,7 @@ export function GraphCanvas({
         deleteKeyCode={['Backspace', 'Delete']}
         minZoom={0.25}
         maxZoom={1.8}
-        selectNodesOnDrag={false}
+        selectNodesOnDrag
         autoPanOnNodeDrag={false}
         colorMode="dark"
       >

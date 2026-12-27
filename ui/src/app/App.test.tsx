@@ -39,6 +39,32 @@ describe('App', () => {
 
   });
 
+  it('selects a node during a drag without waiting for a click', async () => {
+    render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    const node = await screen.findByTestId('rf__node-input-file');
+    const previous = screen.getByTestId('rf__node-return');
+    fireEvent.click(previous);
+    expect(previous).toHaveClass('selected');
+
+    // d3-drag uses event.view, but jsdom rejects Vitest's window in MouseEventInit.
+    const mouse = (type: string, clientX: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX, clientY: 165 });
+      return Object.defineProperty(event, 'view', { value: window });
+    };
+    fireEvent(node, mouse('mousedown', 90));
+    fireEvent(window, mouse('mousemove', 105));
+    expect(node).toHaveClass('dragging', 'selected');
+    expect(previous).not.toHaveClass('selected');
+    fireEvent(window, mouse('mousemove', 130));
+    fireEvent(window, mouse('mouseup', 130));
+    expect(node).toHaveClass('selected');
+    expect(node).not.toHaveClass('dragging');
+  });
+
   it('keeps HTTP API as the default mode after integration with main', async () => {
     window.history.replaceState(
       {},
