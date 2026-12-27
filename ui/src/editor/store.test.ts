@@ -48,6 +48,31 @@ describe('editor store', () => {
     },
   );
 
+  it('keeps unrelated nodes and issues when editing a single field', () => {
+    const store = useEditorStore.getState();
+    const other = store.definition!.nodes[1];
+    const field = {
+      code: 'INVALID_CONFIG', message: 'invalid',
+      location: { kind: 'config' as const, nodeId: 'input-file', configPath: '/inputName' },
+    };
+    const graph = { code: 'CYCLE_DETECTED', message: 'cycle', location: { kind: 'graph' as const } };
+    store.setIssues([field, graph]);
+    store.updateNodeTitle('input-file', 'Title');
+    expect(useEditorStore.getState().issues).toEqual([field, graph]);
+    store.updateNodeConfig('input-file', 'inputName', 'source');
+    expect(useEditorStore.getState().definition!.nodes[1]).toBe(other);
+    expect(useEditorStore.getState().issues).toEqual([graph]);
+    store.updateNodeCode('python-read', 'print(42)');
+    expect(useEditorStore.getState().issues).toEqual([]);
+  });
+
+  it('ignores edits to missing nodes and code edits to non-Python nodes', () => {
+    const store = useEditorStore.getState();
+    store.updateNodeTitle('missing', 'Title');
+    store.updateNodeCode('input-file', 'print(42)');
+    expect(useEditorStore.getState()).toBe(store);
+  });
+
   it('does not mark the draft dirty for an unchanged viewport', () => {
     const viewport = sampleDraft.definition.ui?.viewport;
     if (!viewport) throw new Error('Fixture has no viewport');

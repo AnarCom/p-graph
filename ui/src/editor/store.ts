@@ -5,6 +5,7 @@ import type {
   NodeCatalog,
   NodeTypeDefinition,
   PipelineDefinition,
+  PipelineNode,
   PythonImplementation,
   ValidationIssue,
   Viewport,
@@ -76,7 +77,32 @@ function initialConfig(
   return config;
 }
 
-export const useEditorStore = create<EditorStore>((set) => ({
+function updateNode(
+  nodeId: string,
+  edit: (node: PipelineNode) => PipelineNode,
+  updateIssues: (issues: ValidationIssue[]) => ValidationIssue[] = (issues) => issues,
+) {
+  return (state: EditorStore) => {
+    const { definition } = state;
+    if (!definition) return state;
+    const index = definition.nodes.findIndex((node) => node.id === nodeId);
+    if (index < 0) return state;
+    const node = definition.nodes[index]!;
+    const next = edit(node);
+    if (next === node) return state;
+    const nodes = definition.nodes.slice();
+    nodes[index] = next;
+    return {
+      definition: { ...definition, nodes },
+      dirty: true,
+      issues: updateIssues(state.issues),
+    };
+  };
+}
+
+const clearIssues = () => [];
+
+export const useEditorStore = create<EditorStore>((set, get) => ({
   definition: null,
   catalog: null,
   selectedNodeId: null,
@@ -174,123 +200,45 @@ export const useEditorStore = create<EditorStore>((set) => ({
   selectEdge: (edgeId) => set({ selectedEdgeId: edgeId, selectedNodeId: null }),
 
   updateNodePosition: (nodeId, position) =>
-    set((state) => {
-      if (!state.definition) return state;
-
-      return {
-        definition: {
-          ...state.definition,
-          nodes: state.definition.nodes.map((node) =>
-            node.id === nodeId
-              ? { ...node, ui: { ...node.ui, position } }
-              : node,
-          ),
-        },
-        dirty: true,
-      };
-    }),
+    set(updateNode(nodeId, (node) => ({ ...node, ui: { ...node.ui, position } }))),
 
   updateNodeTitle: (nodeId, title) =>
-    set((state) => {
-      if (!state.definition) return state;
-
-      return {
-        definition: {
-          ...state.definition,
-          nodes: state.definition.nodes.map((node) =>
-            node.id === nodeId ? { ...node, title } : node,
-          ),
-        },
-        dirty: true,
-      };
-    }),
+    set(updateNode(nodeId, (node) => ({ ...node, title }))),
 
   updateNodeConfig: (nodeId, name, value) =>
-    set((state) => {
-      if (!state.definition) return state;
-
-      return {
-        definition: {
-          ...state.definition,
-          nodes: state.definition.nodes.map((node) =>
-            node.id === nodeId
-              ? { ...node, config: { ...node.config, [name]: value } }
-              : node,
-          ),
-        },
-        dirty: true,
-        issues: state.issues.filter(
-          (current) =>
-            current.location.nodeId !== nodeId ||
-            current.location.configPath !== `/${name}`,
-        ),
-      };
-    }),
+    set(updateNode(
+      nodeId,
+      (node) => ({ ...node, config: { ...node.config, [name]: value } }),
+      (issues) => issues.filter(({ location }) =>
+        location.nodeId !== nodeId || location.configPath !== `/${name}`,
+      ),
+    )),
 
   updateNodeCode: (nodeId, code) =>
-    set((state) => {
-      if (!state.definition) return state;
-      return {
-        definition: {
-          ...state.definition,
-          nodes: state.definition.nodes.map((node) =>
-            node.id === nodeId && node.type === 'builtin.python'
-              ? {
-                  ...node,
-                  implementation: {
-                    ...node.implementation,
-                    language: 'python',
-                    code,
-                  },
-                }
-              : node,
-          ),
-        },
-        dirty: true,
-        issues: [],
-      };
-    }),
+    set(updateNode(nodeId, (node) => {
+      if (node.type !== 'builtin.python') return node;
+      return { ...node, implementation: { ...node.implementation, language: 'python', code } };
+    }, clearIssues)),
 
   updateNodeText: (nodeId, text) =>
-    set((state) => ({
-      definition: state.definition
-        ? {
-            ...state.definition,
-            nodes: state.definition.nodes.map((node) =>
-              node.id === nodeId
-                ? { ...node, ui: { ...node.ui, textContent: text } }
-                : node,
-            ),
-          }
-        : null,
-      dirty: true,
-      issues: [],
-    })),
+    set(updateNode(nodeId, (node) => ({
+      ...node,
+      ui: { ...node.ui, textContent: text },
+    }), clearIssues)),
 
   updateNodeEnvironment: (nodeId, patch) =>
-    set((state) => {
-      if (!state.definition) return state;
+    set(updateNode(nodeId, (node) => {
+      if (node.type !== 'builtin.python') return node;
       return {
-        definition: {
-          ...state.definition,
-          nodes: state.definition.nodes.map((node) =>
-            node.id === nodeId && node.type === 'builtin.python'
-              ? {
-                  ...node,
-                  implementation: {
-                    language: 'python',
-                    code: '',
-                    ...node.implementation,
-                    ...structuredClone(patch),
-                  },
-                }
-              : node,
-          ),
+        ...node,
+        implementation: {
+          language: 'python',
+          code: '',
+          ...node.implementation,
+          ...structuredClone(patch),
         },
-        dirty: true,
-        issues: [],
       };
-    }),
+    }, clearIssues)),
 
   connect: (sourceNodeId, sourcePort, targetNodeId, targetPort) =>
     set((state) => {
@@ -333,7 +281,7 @@ export const useEditorStore = create<EditorStore>((set) => ({
     }),
 
   renameEdge: (edgeId, name) => {
-    const { definition, catalog } = useEditorStore.getState();
+    const { definition, catalog } = get();
     const edge = definition?.edges.find((item) => item.id === edgeId);
     if (!definition || !catalog || !edge) return false;
     const next = renameConnection(definition, catalog, edge, name);
