@@ -38,7 +38,6 @@ export function usePipelineDraft({
 }: Options) {
   const hydrate = useEditorStore((state) => state.hydrate);
   const dirty = useEditorStore((state) => state.dirty);
-  const [loadedPipelineId, setLoadedPipelineId] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [baseRevision, setBaseRevision] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -62,7 +61,6 @@ export function usePipelineDraft({
         if (!active) return;
         hydrate(draft.definition, catalog);
         setBaseRevision(draft.baseRevision);
-        setLoadedPipelineId(pipelineId);
       })
       .catch((error: unknown) => {
         if (active) {
@@ -177,7 +175,7 @@ export function usePipelineDraft({
   }
 
   return {
-    busy, dirty, loading, loadError, loadedPipelineId, saveStatus, reset,
+    busy, dirty, loading, loadError, saveStatus, reset,
     retry: () => setReload((n) => n + 1),
     save: () => execute('save'),
     validate: () => execute('validate'),

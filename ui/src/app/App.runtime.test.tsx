@@ -600,6 +600,35 @@ describe('HTTP execution UI', () => {
     expect(window.location.search).toContain('pipelineId=pipeline-one');
   });
 
+  it('protects unsaved changes and resets panel state on pipeline switch', async () => {
+    const handler = backend();
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/pipelines'))
+        return Promise.resolve(json([{ pipelineId: 'pipeline-two', name: 'Other pipeline' }]));
+      return handler(url.replace('pipeline-two', 'pipeline-one'), init);
+    });
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    await screen.findByText('Редактор pipeline');
+    act(() => useEditorStore.getState().updateNodeTitle('python', 'Моя правка'));
+    fireEvent.click(screen.getByRole('button', { name: 'Логи запуска' }));
+    const switchPipeline = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Pipeline' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Открыть pipeline' }));
+    };
+    await switchPipeline();
+    fireEvent.click(await screen.findByRole('button', { name: 'Остаться' }));
+    expect(window.location.search).toContain('pipeline-one');
+    expect(useEditorStore.getState().dirty).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await switchPipeline();
+    fireEvent.click(await screen.findByRole('button', { name: 'Перейти без сохранения' }));
+    await screen.findByText('Редактор pipeline');
+    expect(window.location.search).toContain('pipeline-two');
+    expect(useEditorStore.getState().dirty).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Закрыть логи' })).not.toBeInTheDocument();
+  });
+
   it('replaces an edited server draft with the published graph returned by reset', async () => {
     const handler = backend();
     const latest: PipelineDefinition = structuredClone(definition);

@@ -33,6 +33,5 @@ export function useRunSelection(pipelineId: string) {
     ...selection,
     selectRun,
     setLogNodeIds: (logNodeIds: string[]) => setSelection((previous) => ({ ...previous, logNodeIds })),
-    resetSelection: () => setSelection({ runId: null, logNodeIds: [] }),
   };
 }

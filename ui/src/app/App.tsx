@@ -1,5 +1,5 @@
 import { resolveNodeType } from '../editor/nodePorts';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   AppBar,
@@ -43,7 +43,8 @@ import { demoRunId } from '../mocks/nodeLogs';
 import { BackendPanel } from '../runtime/BackendPanel';
 import { ResourceBrowser } from '../runtime/ResourceBrowser';
 import { usePipelineDraft } from './usePipelineDraft';
-import { terminalStatus, type RunStatus } from '../runtime/types';
+import { useRunCancellation } from '../runtime/useRunCancellation';
+import { terminalStatus } from '../runtime/types';
 import { useRunSelection } from '../runtime/useRunSelection';
 import { useRunStatus } from '../runtime/useRunStatus';
 
@@ -54,29 +55,50 @@ interface ToastState {
 }
 
 export function App() {
-  const isMock =
-    new URLSearchParams(window.location.search).get('mock') === 'true';
-  const returnPipelineId = new URLSearchParams(window.location.search).get('returnPipelineId');
-  const returnHref = returnPipelineId ? `?pipelineId=${encodeURIComponent(returnPipelineId)}` : '?';
-  const draftSourceId = isMock ? returnPipelineId : null;
+  const [params] = useState(() => new URLSearchParams(window.location.search));
+  const isMock = params.get('mock') === 'true';
+  const draftSourceId = isMock ? params.get('returnPipelineId') : null;
+  const [pipelineId, setPipelineId] = useState(
+    isMock ? draftSourceId ?? 'pipeline-print-file' : params.get('pipelineId') ?? '',
+  );
+
+  function openPipeline(id: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('pipelineId', id);
+    window.history.replaceState({}, '', url);
+    setPipelineId(id);
+  }
+
+  return (
+    <PipelineWorkspace
+      key={pipelineId}
+      pipelineId={pipelineId}
+      isMock={isMock}
+      draftSourceId={draftSourceId}
+      openPipeline={openPipeline}
+    />
+  );
+}
+
+interface WorkspaceProps {
+  pipelineId: string;
+  isMock: boolean;
+  draftSourceId: string | null;
+  openPipeline: (id: string) => void;
+}
+
+function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: WorkspaceProps) {
+  const returnHref = draftSourceId ? `?pipelineId=${encodeURIComponent(draftSourceId)}` : '?';
   const hasDemoLogs = isMock && !draftSourceId;
   const repository = useMemo(() => {
     if (draftSourceId)
       return new LocalPipelineRepository({ pipelineId: draftSourceId, repository: httpPipelineRepository });
     return isMock ? localPipelineRepository : httpPipelineRepository;
   }, [draftSourceId, isMock]);
-  const [httpPipelineId, setHttpPipelineId] = useState(
-    () => new URLSearchParams(window.location.search).get('pipelineId') ?? '',
-  );
-  const pipelineId = isMock ? draftSourceId ?? 'pipeline-print-file' : httpPipelineId;
   const [pipelinesOpen, setPipelinesOpen] = useState(!isMock && !pipelineId);
   const [pendingPipeline, setPendingPipeline] = useState<string | null>(null);
   const [runtimeBusy, setRuntimeBusy] = useState(false);
-  const { runId, selectRun, logNodeIds, setLogNodeIds, resetSelection } = useRunSelection(pipelineId);
-  const [cancellationRequests, setCancellationRequests] = useState(
-    () => new Set<string>(),
-  );
-  const pendingNodeCancellations = useRef(new Set<string>());
+  const { runId, selectRun, logNodeIds, setLogNodeIds } = useRunSelection(pipelineId);
   const [knownRuns, setKnownRuns] = useState<Run[]>([]);
   const [logsOpen, setLogsOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -96,43 +118,14 @@ export function App() {
     httpPipelineRepository,
     isMock ? null : runId,
   );
-  const snapshot = useMemo(() => {
-    if (!runId || !liveSnapshot || !cancellationRequests.size) return liveSnapshot;
-    const statusWithCancellation = (key: string, status: RunStatus) =>
-      cancellationRequests.has(key) && !terminalStatus(status)
-        ? 'Cancelling'
-        : status;
-    return {
-      ...liveSnapshot,
-      status: statusWithCancellation(runId, liveSnapshot.status),
-      nodes: liveSnapshot.nodes.map((node) => ({
-        ...node,
-        status: statusWithCancellation(`${runId}/${node.nodeId}`, node.status),
-      })),
-    };
-  }, [cancellationRequests, liveSnapshot, runId]);
   const changePipeline = (id: string) => {
     setPipelinesOpen(false);
     if (id === pipelineId) return;
-    if (loadedPipelineId === pipelineId && useEditorStore.getState().dirty) {
+    if (pipelineId && !loading && !loadError && dirty) {
       setPendingPipeline(id);
       return;
     }
     openPipeline(id);
-  };
-  const openPipeline = (id: string) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('pipelineId', id);
-    window.history.replaceState({}, '', url);
-    resetSelection();
-    setFocusRequest(null);
-    setWorkspaceMode('content');
-    setKnownRuns([]);
-    setFilenames({});
-    setFilePickerNodeId(null);
-    setLogsOpen(false);
-    setHttpPipelineId(id);
-    setPendingPipeline(null);
   };
   const definition = useEditorStore((state) => state.definition);
   const catalog = useEditorStore((state) => state.catalog);
@@ -158,7 +151,7 @@ export function App() {
   );
 
   const {
-    busy, dirty, loading, loadError, loadedPipelineId, saveStatus, retry, save, validate, prepareRun, reset,
+    busy, dirty, loading, loadError, saveStatus, retry, save, validate, prepareRun, reset,
   } = usePipelineDraft({
     pipelineId, repository, isMock, hasDemoLogs, setToast,
     onIssues: () => setWorkspaceMode('issues'),
@@ -176,42 +169,8 @@ export function App() {
     setLogsOpen(false);
   }, [selectNode]);
 
-  const markCancelling = useCallback((key: string) => {
-    setCancellationRequests((previous) => new Set(previous).add(key));
-  }, []);
-
-  const nodeCancellationDisabled = busy || runtimeBusy || snapshot?.status === 'Cancelling';
-  const cancelNode = useCallback(
-    async (nodeId: string) => {
-      if (!runId || !snapshot || terminalStatus(snapshot.status) || nodeCancellationDisabled)
-        return;
-      const node = snapshot.nodes.find((entry) => entry.nodeId === nodeId);
-      if (!node || terminalStatus(node.status) || node.status === 'Cancelling') return;
-
-      const key = `${runId}/${nodeId}`;
-      if (pendingNodeCancellations.current.has(key)) return;
-
-      pendingNodeCancellations.current.add(key);
-      markCancelling(key);
-      let message: string;
-      try {
-        const result = await httpPipelineRepository.cancelNode(runId, nodeId);
-        if (result.accepted === true) return;
-        message = 'Сервер отклонил запрос на отмену задачи';
-      } catch {
-        message = 'Не удалось отменить задачу';
-      } finally {
-        pendingNodeCancellations.current.delete(key);
-      }
-      setCancellationRequests((previous) => {
-        const next = new Set(previous);
-        next.delete(key);
-        return next;
-      });
-      setToast({ message });
-    },
-    [markCancelling, nodeCancellationDisabled, runId, snapshot],
-  );
+  const { snapshot, markCancelling, nodeCancellationDisabled, cancelNode } =
+    useRunCancellation(runId, liveSnapshot, busy || runtimeBusy, setToast);
 
   const selectedNode = definition?.nodes.find(
     (node) => node.id === selectedNodeId,
@@ -292,7 +251,7 @@ export function App() {
       </Box>
     );
 
-  if (loading || (loadedPipelineId !== pipelineId && !loadError)) {
+  if (loading) {
     return (
       <Box className="center-screen">
         <Stack spacing={2} sx={{ alignItems: 'center' }}>
