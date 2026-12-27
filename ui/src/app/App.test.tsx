@@ -119,14 +119,18 @@ describe('App', () => {
         expect.anything(),
       );
       const header = within(screen.getByRole('banner'));
+      expect(header.getByText('Нет изменений')).toBeVisible();
       expect(header.getByRole('button', { name: 'Pipeline' })).toBeVisible();
       expect(header.queryByRole('link', { name: 'Черновик' })).not.toBeInTheDocument();
       expect(header.queryByRole('button', { name: /Импорт/ })).not.toBeInTheDocument();
       act(() =>
         useEditorStore.getState().updateNodeTitle('python-read', 'HTTP edit'),
       );
+      expect(header.getByText('Есть изменения')).toBeVisible();
       fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+      expect(header.getByText('Сохранение…')).toBeVisible();
       await screen.findByText('Черновик сохранён на сервере');
+      expect(header.getByText('Сохранено')).toBeVisible();
       expect(fetchMock).toHaveBeenCalledWith(
         'http://apiserver.local/api/v1/pipelines/20000000-0000-4000-8000-000000000000/draft',
         expect.objectContaining({ method: 'PUT' }),
@@ -267,6 +271,7 @@ describe('App', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Сохранить' }));
     await screen.findByText('Черновик сохранён в localStorage');
+    expect(within(screen.getByRole('banner')).getByText('Сохранено')).toBeVisible();
     const draft = await new LocalPipelineRepository().getDraft(
       'pipeline-print-file',
     );
