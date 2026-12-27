@@ -55,7 +55,7 @@ export function PipelineHeader({
         <Toolbar
           sx={{
             minHeight: '64px !important',
-            gap: { xs: 0.75, md: 1.5 },
+            gap: onOpenPalette ? 0.75 : 1.5,
             '@media (max-width: 639px)': {
               px: 1,
               '& .MuiButton-startIcon': { display: 'none' },
@@ -65,27 +65,19 @@ export function PipelineHeader({
             py: 1,
           }}
         >
-          {onOpenPalette ? (
-            <Tooltip title="Каталог кубиков">
-              <IconButton aria-label="Каталог кубиков" onClick={onOpenPalette} disabled={busy}>
-                <WidgetsRoundedIcon />
-              </IconButton>
-            </Tooltip>
-          ) : (
-            <Box
-              sx={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 36,
-                height: 36,
-                borderRadius: 1.5,
-                bgcolor: 'primary.main',
-                boxShadow: '0 8px 24px rgba(139, 92, 246, 0.35)',
-              }}
-            >
-              <AccountTreeRoundedIcon />
-            </Box>
-          )}
+          <Box
+            sx={{
+              display: 'grid',
+              placeItems: 'center',
+              width: 36,
+              height: 36,
+              borderRadius: 1.5,
+              bgcolor: 'primary.main',
+              boxShadow: '0 8px 24px rgba(139, 92, 246, 0.35)',
+            }}
+          >
+            <AccountTreeRoundedIcon />
+          </Box>
           <Box>
             <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
               p-graph
@@ -95,7 +87,21 @@ export function PipelineHeader({
             </Typography>
           </Box>
 
-          <Box sx={{ flex: 1 }} />
+          {onOpenPalette ? (
+            <Tooltip title="Каталог кубиков">
+              <IconButton
+                size="small"
+                aria-label="Каталог кубиков"
+                onClick={onOpenPalette}
+                disabled={busy}
+                sx={{ mr: 'auto' }}
+              >
+                <WidgetsRoundedIcon />
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <Box sx={{ flex: 1 }} />
+          )}
 
           {isMock ? (
             <Button
