@@ -304,7 +304,7 @@ export function GraphCanvas({
         colorMode="dark"
       >
         {selectedEdge && catalog && (
-          <Panel position="top-center">
+          <Panel position="top-center" className="edge-properties">
             <EdgeProperties
               key={JSON.stringify([selectedEdge.id, selectedEdge.source.port, selectedEdge.target.port])}
               definition={definition}

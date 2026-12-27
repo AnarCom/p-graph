@@ -300,3 +300,19 @@ input {
     gap: 1px;
   }
 }
+
+.react-flow__panel.edge-properties {
+  width: max-content;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  border-radius: 12px;
+}
+
+/* Leave the top row to the run controls when both panels cannot fit. */
+@container canvas (max-width: 1240px) {
+  .canvas-wrap:has(.run-toolbar) .react-flow__panel.edge-properties {
+    top: 66px;
+    max-height: calc(100% - 96px);
+  }
+}
