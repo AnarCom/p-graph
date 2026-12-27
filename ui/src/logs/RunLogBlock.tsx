@@ -1,5 +1,5 @@
 import {
-  Accordion, AccordionDetails, AccordionSummary, Alert, CircularProgress, Tooltip, Typography,
+  Accordion, AccordionDetails, AccordionSummary, Alert, CircularProgress, Typography,
 } from '@mui/material';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { statusLabel, terminalStatus, type RunStatus } from '../runtime/types';
@@ -54,11 +54,9 @@ export function RunLogBlock({
           },
         }}
       >
-        <Tooltip title={node.id}>
-          <Typography variant="body2" noWrap sx={{ flex: 1 }}>
-            {node.title}
-          </Typography>
-        </Tooltip>
+        <Typography variant="body2" noWrap sx={{ flex: 1 }}>
+          {node.title}
+        </Typography>
         {record?.loading && <CircularProgress size={14} />}
         {node.status && <StatusChip status={node.status} />}
         {node.attempt !== undefined && (
