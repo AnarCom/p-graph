@@ -72,6 +72,25 @@ describe('run WebSocket lifecycle', () => {
     unmount();
   });
 
+  it('recovers when a later status request gets no reply', () => {
+    const { result, unmount } = renderHook(() => useRunStatus(repo, 'run-one'));
+    const first = FakeWebSocket.instances[0]!;
+    act(() => first.open());
+    act(() => vi.advanceTimersByTime(500));
+    act(() => first.emit(snapshot));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(first.sent).toEqual(['status', 'status']);
+    act(() => vi.advanceTimersByTime(11000));
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const second = FakeWebSocket.instances[1]!;
+    act(() => {
+      second.open();
+      second.emit(succeededSnapshot);
+    });
+    expect(result.current.snapshot?.status).toBe('Succeeded');
+    unmount();
+  });
+
   it('reconnects if the first snapshot never arrives', () => {
     const { unmount } = renderHook(() => useRunStatus(repo, 'run-one'));
     act(() => FakeWebSocket.instances[0]!.open());

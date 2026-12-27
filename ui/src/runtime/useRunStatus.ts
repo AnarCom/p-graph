@@ -68,6 +68,8 @@ export function useRunStatus(
         if (disposed || finished || socket !== current || current.readyState !== WebSocket.OPEN)
           return;
         requested = true;
+        // The first request already has a deadline from onopen.
+        watchdog ??= setTimeout(() => current.close(), 10000);
         current.send('status');
       };
       watchdog = setTimeout(() => current.close(), 10000);
@@ -106,6 +108,7 @@ export function useRunStatus(
           const snapshot = parseSnapshot(String(event.data));
           retries = 0;
           clearTimeout(watchdog);
+          watchdog = undefined;
           clearTimeout(poll);
           setState({ runId, snapshot, connection: 'Подключено' });
           if (
