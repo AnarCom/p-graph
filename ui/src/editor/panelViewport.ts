@@ -28,3 +28,23 @@ export function viewportAbovePanel(
     zoom: view.zoom * scale,
   };
 }
+
+export function viewportBesidePanel(
+  view: Viewport,
+  node: DOMRect,
+  canvas: DOMRect,
+  widthBefore: number,
+): Viewport | null {
+  if (canvas.width <= 0 || canvas.width >= widthBefore || node.right <= canvas.right) {
+    return null;
+  }
+
+  const scale = Math.max(minZoom / view.zoom, Math.min(1, canvas.width / node.width));
+  const padding = Math.max(0, Math.min(gap, (canvas.width - node.width * scale) / 2));
+  const centerY = node.top - canvas.top + node.height / 2;
+  return {
+    x: canvas.width - padding - (node.right - canvas.left - view.x) * scale,
+    y: centerY + (view.y - centerY) * scale,
+    zoom: view.zoom * scale,
+  };
+}

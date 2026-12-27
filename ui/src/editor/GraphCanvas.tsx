@@ -25,7 +25,7 @@ import { resolveNodeType } from './nodePorts';
 import { prepareConnection } from './connections';
 import { useEditorStore } from './store';
 import { GraphControls } from './GraphControls';
-import { minZoom, viewportAbovePanel } from './panelViewport';
+import { minZoom, viewportAbovePanel, viewportBesidePanel } from './panelViewport';
 import { PipelineNodeView, type PipelineFlowNode } from './PipelineNodeView';
 import type { ValidationIssue } from '../domain/pipeline';
 import { decodeNodeTypeDrag, nodeTypeDragMime } from './paletteDrag';
@@ -122,6 +122,22 @@ export function GraphCanvas({
     return groups;
   }, [issues]);
 
+  const openSettings = useCallback((id: string, button: HTMLElement) => {
+    const canvas = canvasRef.current;
+    const element = button.closest('.pipeline-node');
+    const widthBefore = canvas?.clientWidth;
+    onOpenSettings(id);
+    if (!canvas || !instance || !element || !widthBefore) return;
+
+    requestAnimationFrame(() => {
+      if (!element.isConnected || useEditorStore.getState().selectedNodeId !== id) return;
+      const next = viewportBesidePanel(
+        instance.getViewport(), element.getBoundingClientRect(), canvas.getBoundingClientRect(), widthBefore,
+      );
+      if (next) void instance.setViewport(next);
+    });
+  }, [instance, onOpenSettings]);
+
   const nodes = useMemo<PipelineFlowNode[]>(
     () =>
       (definition?.nodes ?? []).map((node, index) => ({
@@ -131,7 +147,7 @@ export function GraphCanvas({
         selected: selectedNodeId === node.id,
         data: {
           node,
-          onOpenSettings,
+          onOpenSettings: openSettings,
           status: statusByNode.get(node.id),
           onCancelNode,
           nodeCancellationDisabled,
@@ -147,7 +163,7 @@ export function GraphCanvas({
       issuesByNode,
       selectedNodeId,
       statusByNode,
-      onOpenSettings,
+      openSettings,
       onCancelNode,
       nodeCancellationDisabled,
       filenames,

@@ -36,7 +36,7 @@ import { newPortHandle } from './connections';
 
 interface PipelineNodeData extends Record<string, unknown> {
   node: PipelineNode;
-  onOpenSettings: (nodeId: string) => void;
+  onOpenSettings: (nodeId: string, button: HTMLElement) => void;
   status?: NodeStatus;
   onCancelNode?: (nodeId: string) => Promise<void>;
   nodeCancellationDisabled?: boolean;
@@ -132,7 +132,7 @@ export function PipelineNodeView({
             aria-label={`Настройки кубика · ${title}`}
             onClick={(event) => {
               event.stopPropagation();
-              data.onOpenSettings(node.id);
+              data.onOpenSettings(node.id, event.currentTarget);
             }}
             sx={{ color: 'text.secondary', '&:hover': { color: 'text.primary' } }}
           >

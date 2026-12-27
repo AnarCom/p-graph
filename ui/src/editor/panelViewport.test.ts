@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { minZoom, viewportAbovePanel } from './panelViewport';
+import { minZoom, viewportAbovePanel, viewportBesidePanel } from './panelViewport';
 
 describe('viewport when opening a node panel', () => {
   const view = { x: 40, y: -70, zoom: 1.5 };
   const canvas = new DOMRect(260, 64, 900, 400);
   const lowNode = new DOMRect(510, 420, 300, 180);
+
+  it('moves a node left only when opening settings would hide it', () => {
+    const right = new DOMRect(1050, 180, 200, 85);
+    const next = viewportBesidePanel(view, right, canvas, 1220)!;
+    expect(right.right + next.x - view.x).toBe(canvas.right - 16);
+    expect(next.zoom).toBe(view.zoom);
+    expect(next.y).toBe(view.y);
+    expect(viewportBesidePanel(view, lowNode, canvas, 1220)).toBeNull();
+    expect(viewportBesidePanel(view, right, canvas, 900)).toBeNull();
+  });
+
+  it('fits a wide node on a narrow canvas', () => {
+    const wide = new DOMRect(510, 180, 1200, 300);
+    const next = viewportBesidePanel(view, wide, canvas, 1220)!;
+    expect(next.zoom * wide.width / view.zoom).toBeCloseTo(canvas.width);
+    expect((wide.left - canvas.left - view.x) * next.zoom / view.zoom + next.x).toBeCloseTo(0);
+  });
 
   it('only pans up by the overlap and a small gap', () => {
     const next = viewportAbovePanel(view, lowNode, canvas, 740)!;
