@@ -18,6 +18,7 @@ import { PanelCloseButton, PanelExpandButton, ResizableBottomPanel } from '../ed
 import type { PipelineDefinition } from '../domain/pipeline';
 import type { PipelineRepository } from '../repository/PipelineRepository';
 import type { Run, RunSnapshot } from '../runtime/types';
+import { useRunDefinition, type LoadRevision } from '../runtime/useRunDefinition';
 import { RunSelect } from '../runtime/RunSelect';
 import { collectLogNodes, exportLogs, logSearch } from './runLogs';
 import { RunLogBlock } from './RunLogBlock';
@@ -53,10 +54,7 @@ export function RunLogsPanel({
   mock?: boolean;
   nodeIds: string[];
   onNodeIds: (ids: string[]) => void;
-  loadRevisionDefinition?: (
-    revision: number,
-    signal: AbortSignal,
-  ) => Promise<PipelineDefinition>;
+  loadRevisionDefinition?: LoadRevision;
 }) {
   const [maximized, setMaximized] = useState(false);
   const [query, setQuery] = useState('');
@@ -64,12 +62,9 @@ export function RunLogsPanel({
   const [graphRefresh, setGraphRefresh] = useState(0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const scopeKey = `${pipelineId}:${runId ?? 'none'}:${run?.revision ?? 'unknown'}`;
-  const [scope, setScope] = useState<{
-    key: string;
-    definition: PipelineDefinition | null;
-    ready: boolean;
-    error: string;
-  }>({ key: '', definition: null, ready: false, error: '' });
+  const scope = useRunDefinition(
+    pipelineId, open && !mock && runId ? run?.revision : undefined, loadRevisionDefinition, graphRefresh,
+  );
   useEffect(() => {
     setQuery('');
     setCollapsed(new Set());
@@ -80,52 +75,13 @@ export function RunLogsPanel({
   useEffect(() => {
     if (!open) setMaximized(false);
   }, [open]);
-  useEffect(() => {
-    if (!open || mock || !runId || !run || !loadRevisionDefinition) return;
-    let active = true;
-    const controller = new AbortController();
-    setScope({ key: scopeKey, definition: null, ready: false, error: '' });
-    loadRevisionDefinition(run.revision, controller.signal)
-      .then((definition) => {
-        if (active)
-          setScope({ key: scopeKey, definition, ready: true, error: '' });
-      })
-      .catch((error: unknown) => {
-        if (active)
-          setScope({
-            key: scopeKey,
-            definition: null,
-            ready: true,
-            error:
-              error instanceof Error
-                ? error.message
-                : 'Не удалось загрузить ревизию запуска',
-          });
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [
-    open,
-    mock,
-    runId,
-    run?.revision,
-    loadRevisionDefinition,
-    scopeKey,
-    graphRefresh,
-  ]);
   const runStatus = snapshot?.status ?? run?.status;
-  const scopedDefinition = mock
-    ? definition
-    : scope.key === scopeKey
-      ? scope.definition
-      : null;
+  const scopedDefinition = mock ? definition : scope?.definition ?? null;
   const nodes = useMemo(
     () => collectLogNodes(scopedDefinition, snapshot, mock),
     [scopedDefinition, snapshot, mock],
   );
-  const scopeReady = mock || (scope.key === scopeKey && scope.ready);
+  const scopeReady = mock || Boolean(scope);
   const selected = useMemo(
     () => nodeIds.length ? nodes.filter((node) => nodeIds.includes(node.id)) : nodes,
     [nodes, nodeIds],
@@ -208,7 +164,7 @@ export function RunLogsPanel({
               disabled={!runId || loading}
               onClick={() => {
                 setRefresh((value) => value + 1);
-                if (scope.error) setGraphRefresh((value) => value + 1);
+                if (scope?.error) setGraphRefresh((value) => value + 1);
               }}
             >
               {loading ? (
@@ -261,7 +217,7 @@ export function RunLogsPanel({
           </Stack>
         ) : (
           <>
-            {scope.key === scopeKey && scope.error && (
+            {scope?.error && (
               <Alert severity="warning" sx={{ mb: 1 }}>
                 Не удалось загрузить состав запуска: {scope.error}. Показаны
                 кубики из доступного статуса.

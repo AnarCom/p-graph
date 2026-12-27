@@ -99,7 +99,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
   const [filePickerNodeId, setFilePickerNodeId] = useState<string | null>(null);
   const [filenames, setFilenames] = useState<Record<string, string>>({});
   const demoRun: Run = { runId: demoRunId, revision: 0, status: 'Succeeded' };
-  const loadLogDefinition = useCallback(
+  const loadRevisionDefinition = useCallback(
     (revision: number, signal: AbortSignal) =>
       httpPipelineRepository.getRevisionDefinition(
         pipelineId,
@@ -368,6 +368,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
                 disabled={busy}
                 onBusyChange={setRuntimeBusy}
                 prepareRun={prepareRun}
+                loadRevisionDefinition={loadRevisionDefinition}
                 runId={runId}
                 onRun={selectRun}
                 runs={runs}
@@ -468,7 +469,7 @@ function PipelineWorkspace({ pipelineId, isMock, draftSourceId, openPipeline }: 
             mock={hasDemoLogs}
             nodeIds={logNodeIds}
             onNodeIds={setLogNodeIds}
-            loadRevisionDefinition={isMock ? undefined : loadLogDefinition}
+            loadRevisionDefinition={isMock ? undefined : loadRevisionDefinition}
           />
         </Box>
 

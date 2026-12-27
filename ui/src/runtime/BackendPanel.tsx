@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -17,6 +17,7 @@ import type { PipelineDefinition } from '../domain/pipeline';
 import type { HttpPipelineRepository } from '../repository/HttpPipelineRepository';
 import type { Artifact, Run, RunSnapshot } from './types';
 import { terminalStatus } from './types';
+import { useRunDefinition, type LoadRevision } from './useRunDefinition';
 import { useRunHistory } from './useRunHistory';
 import { useRunOutputs } from './useRunOutputs';
 import { inputName, useFileAssignments } from './useFileAssignments';
@@ -39,6 +40,7 @@ export function BackendPanel({
   definition,
   disabled,
   prepareRun,
+  loadRevisionDefinition,
   runId,
   onRun: selectRun,
   snapshot,
@@ -58,6 +60,7 @@ export function BackendPanel({
   pipelineId: string;
   definition: PipelineDefinition;
   disabled: boolean;
+  loadRevisionDefinition: LoadRevision;
   prepareRun: () => Promise<number | null>;
   runId: string | null;
   onRun: (id: string | null) => void;
@@ -100,6 +103,13 @@ export function BackendPanel({
     });
   const { fileNodes, assignments, metadata, missing, assignFile, clearMetadata, runInputs } =
     useFileAssignments(repository, pipelineId, definition, refresh, onArtifactsChange, setError);
+  const revision = useRunDefinition(
+    pipelineId, panel === 'runs' ? currentRun?.revision : undefined, loadRevisionDefinition, refresh,
+  );
+  const titles = useMemo(
+    () => new Map(revision?.definition?.nodes.map((node) => [node.id, node.title])),
+    [revision],
+  );
   const stopping = activeRun?.status === 'Cancelling';
   const outputsReady = Boolean(selectedStatus && terminalStatus(selectedStatus));
   const { outputs, outputError, loadingOutputs } = useRunOutputs(
@@ -472,10 +482,11 @@ export function BackendPanel({
                       !['Подключено', 'Завершён'].includes(connection) && (
                         <Alert severity="info">{connection}</Alert>
                       )}
+                    {revision?.error && (
+                      <Alert severity="warning">Не удалось загрузить названия кубиков. Показаны идентификаторы.</Alert>
+                    )}
                     {snapshot?.nodes.map((node) => {
-                      const title = definition.nodes.find(
-                        (current) => current.id === node.nodeId,
-                      )?.title ?? node.nodeId;
+                      const title = titles.get(node.nodeId) || node.nodeId;
                       const status = node.status;
                       const showCancel =
                         !terminalStatus(status) &&

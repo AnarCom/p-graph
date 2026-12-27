@@ -20,6 +20,7 @@ export function RunSelect({ runs, runId, status, compact, disabled, onChange }: 
       value={runId ?? ''}
       disabled={disabled}
       fullWidth={!compact}
+      slotProps={{ select: { sx: { fontSize: 14 } } }}
       sx={compact ? { flex: 1, minWidth: 150, maxWidth: 340 } : undefined}
       onChange={(event) => onChange(event.target.value || null)}
     >

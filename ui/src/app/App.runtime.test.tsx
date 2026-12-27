@@ -719,6 +719,34 @@ describe('HTTP execution UI', () => {
       ),
     ).toBe(false);
   });
+  it('uses the same historical node title in run history and logs after a rename', async () => {
+    const handler = backend(false, [{ ...activeRun, revision: 75, status: 'Succeeded' }]);
+    const historical = structuredClone(definition) as PipelineDefinition;
+    historical.nodes[1]!.title = 'До переименования';
+    const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith('/revisions/75')
+        ? Promise.resolve(json({ revision: 75, definition: historical }))
+        : handler(url, init),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+    act(() => {
+      useEditorStore.getState().updateNodeTitle('python', 'Новое название');
+      const socket = FakeWebSocket.instances[0]!;
+      socket.open();
+      socket.emit({
+        type: 'run_status', status: 'Succeeded', updatedAt: '2026-12-04T10:00:00Z',
+        nodes: [{ nodeId: 'python', status: 'Succeeded', attempt: 1 }],
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Запуски и результаты' }));
+    expect(await screen.findByText('До переименования')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Логи запуска' }));
+    expect(await screen.findByRole('log', { name: 'Вывод До переименования' })).toBeVisible();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/revisions/75'))).toHaveLength(1);
+  });
+
   it('restores a run selected in the logs after reopening the pipeline', async () => {
     vi.stubGlobal('fetch', backend(false, [
       { ...activeRun, status: 'Succeeded' },
