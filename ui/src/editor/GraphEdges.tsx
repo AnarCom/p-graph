@@ -144,7 +144,10 @@ export function useGraphEdges(
           entryOffset: targetOffsets.get(edge.id) ?? 0,
         },
         markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color },
-        style: { stroke: color, strokeWidth: selected ? 3 : 2 },
+        style: {
+          stroke: invalid ? color : `var(--edge-highlight, ${color})`,
+          strokeWidth: `var(--edge-width, ${selected ? 3 : 2})`,
+        },
       };
     });
   }, [definition?.edges, definition?.nodes, invalidEdges, selectedEdgeId]);

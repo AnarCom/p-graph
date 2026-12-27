@@ -115,11 +115,6 @@ input {
   }
 }
 
-.react-flow__edge.selected .react-flow__edge-path {
-  stroke: #c4b5fd;
-  stroke-width: 3;
-}
-
 .react-flow__controls {
   overflow: hidden;
   border: 1px solid rgba(148, 163, 184, 0.16);
@@ -229,10 +224,18 @@ input {
   background: rgba(251, 191, 36, 0.3);
 }
 
-.react-flow__edge:hover .react-flow__edge-path,
+.react-flow__edge:hover {
+  --edge-highlight: #ddd6fe;
+  --edge-width: 3;
+}
+
+.react-flow__edge:focus-visible {
+  --edge-highlight: #ede9fe;
+  --edge-width: 4;
+}
+
 .react-flow__edge:focus-visible .react-flow__edge-path {
-  stroke: #ddd6fe;
-  stroke-width: 3;
+  filter: drop-shadow(0 0 3px #a78bfa);
 }
 
 .show-issues .issue-count {
