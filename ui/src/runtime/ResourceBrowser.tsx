@@ -106,12 +106,15 @@ export function ResourceBrowser({
         fullWidth
         maxWidth="md"
       >
-        <DialogTitle>
+        <DialogTitle sx={{ overflowWrap: 'anywhere' }}>
           {title ?? (mode === 'files' ? 'Файлы и папки' : 'Выбрать pipeline')}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
-            <Breadcrumbs aria-label="Путь папки">
+            <Breadcrumbs
+              aria-label="Путь папки"
+              sx={{ '& li': { maxWidth: '100%' }, '& button': { overflowWrap: 'anywhere' } }}
+            >
               <Link
                 component="button"
                 disabled={busy}
@@ -173,7 +176,17 @@ export function ResourceBrowser({
               <CircularProgress size={24} aria-label="Загрузка каталога" />
             )}
             {!loading && (
-              <List>
+              <List
+                sx={{
+                  '& .MuiListItemText-root': { minWidth: 0, overflowWrap: 'anywhere' },
+                  '& .MuiButton-root': { flexShrink: 0 },
+                  '& .MuiListItem-root:not(.MuiListItem-disablePadding)': {
+                    flexWrap: 'wrap',
+                    gap: 1,
+                    '& .MuiListItemText-root': { flexBasis: { xs: '100%', sm: 0 } },
+                  },
+                }}
+              >
                 {folders.map((folder) => (
                   <ListItem key={folder.folderId} disablePadding>
                     <ListItemButton
@@ -271,7 +284,7 @@ export function ResourceBrowser({
               });
             }}
           >
-            <DialogTitle>{create === 'folder' ? 'Новая папка' : 'Новый pipeline'}</DialogTitle>
+            <DialogTitle sx={{ overflowWrap: 'anywhere' }}>{create === 'folder' ? 'Новая папка' : 'Новый pipeline'}</DialogTitle>
             <DialogContent>
               <Stack spacing={2} sx={{ pt: 1 }}>
                 <TextField
