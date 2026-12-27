@@ -1,5 +1,11 @@
 import { alpha, createTheme } from '@mui/material/styles';
 
+const primary = {
+  main: '#8b5cf6',
+  light: '#a78bfa',
+  dark: '#7c3aed',
+};
+
 const dropdownPaper = {
   elevation: 8,
   sx: {
@@ -14,10 +20,7 @@ export const appTheme = createTheme({
   focusVisible: true,
   palette: {
     mode: 'dark',
-    primary: {
-      main: '#8b5cf6',
-      light: '#a78bfa',
-    },
+    primary,
     secondary: {
       main: '#22d3ee',
     },
@@ -58,7 +61,7 @@ export const appTheme = createTheme({
           minWidth: 320,
         },
         '::selection': {
-          background: alpha('#8b5cf6', 0.45),
+          background: alpha(primary.main, 0.45),
         },
       },
     },
@@ -79,7 +82,36 @@ export const appTheme = createTheme({
         slotProps: { paper: dropdownPaper },
       },
     },
+    MuiLink: {
+      styleOverrides: { root: { color: primary.light } },
+    },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: { '&.Mui-focused:not(.Mui-error)': { color: primary.light } },
+      },
+    },
     MuiButton: {
+      styleOverrides: {
+        root: {
+          variants: [
+            {
+              props: { color: 'primary', variant: 'text' },
+              style: { color: primary.light },
+            },
+            {
+              props: { color: 'primary', variant: 'outlined' },
+              style: { color: primary.light },
+            },
+            {
+              props: { color: 'primary', variant: 'contained' },
+              style: {
+                backgroundColor: primary.dark,
+                '&:hover': { backgroundColor: '#6d28d9' },
+              },
+            },
+          ],
+        },
+      },
       defaultProps: {
         disableElevation: true,
         disableFocusRipple: true,
