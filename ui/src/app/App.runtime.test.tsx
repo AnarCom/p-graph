@@ -170,9 +170,9 @@ async function selectRunFromHistory(label: string) {
     await screen.findByRole('button', { name: 'Запуски и результаты' }),
   );
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Запуск' }));
-  fireEvent.click(
-    await screen.findByRole('option', { name: label }),
-  );
+  const option = await screen.findByRole('option', { name: label });
+  expect(screen.queryByRole('option', { name: 'Выберите запуск' })).not.toBeInTheDocument();
+  fireEvent.click(option);
 }
 
 describe('HTTP execution UI', () => {
@@ -791,6 +791,7 @@ describe('HTTP execution UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Логи запуска' }));
     await waitFor(() => expect(screen.getAllByRole('combobox', { name: 'Запуск' })).toHaveLength(1));
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Запуск' }));
+    expect(screen.queryByRole('option', { name: 'Выберите запуск' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('option', { name: /Ревизия 83/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть логи' }));
     expect(await screen.findByLabelText('input.txt')).toBeDisabled();

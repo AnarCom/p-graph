@@ -14,7 +14,7 @@ interface Props {
   status?: RunStatus;
   compact?: boolean;
   disabled?: boolean;
-  onChange: (runId: string | null) => void;
+  onChange: (runId: string) => void;
 }
 
 export function RunSelect({ runs, runId, status, compact, disabled, onChange }: Props) {
@@ -39,9 +39,8 @@ export function RunSelect({ runs, runId, status, compact, disabled, onChange }: 
         },
       }}
       sx={compact ? { flex: 1, minWidth: 150, maxWidth: 340 } : undefined}
-      onChange={(event) => onChange(event.target.value || null)}
+      onChange={(event) => onChange(event.target.value)}
     >
-      <MenuItem value="">Выберите запуск</MenuItem>
       {runId && !runs.some((run) => run.runId === runId) && (
         <MenuItem value={runId}>Загрузка запуска…</MenuItem>
       )}
