@@ -314,6 +314,35 @@ describe('HTTP execution UI', () => {
     });
   });
 
+  it('edits Python resources in settings and saves only the supplied fields', async () => {
+    const fetchMock = backend();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ThemeProvider theme={appTheme}><App /></ThemeProvider>);
+    fireEvent.click(await screen.findByLabelText('Настройки кубика · Python'));
+    expect(screen.getByLabelText('RAM')).toHaveValue('');
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Тип нагрузки' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'gpu' }));
+    fireEvent.change(screen.getByLabelText('CPU (vCPU)'), { target: { value: '0.5' } });
+    fireEvent.change(screen.getByLabelText('RAM'), { target: { value: '256Mi' } });
+    fireEvent.change(screen.getByLabelText('VRAM'), { target: { value: '8Gi' } });
+    fireEvent.change(screen.getByLabelText('Временный диск'), { target: { value: '1Gi' } });
+    fireEvent.change(screen.getByLabelText('RAM'), { target: { value: '' } });
+    expect(useEditorStore.getState().definition?.nodes.find(({ id }) => id === 'python')?.config)
+      .not.toHaveProperty('ram');
+    expect(screen.queryByRole('textbox', { name: 'Python-код' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => {
+      const request = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(request).toBeDefined();
+      const draft = JSON.parse(String(request?.[1]?.body));
+      const python = draft.definition.nodes.find(({ id }: { id: string }) => id === 'python');
+      expect(python.config).toMatchObject({
+        pythonVersion: '3.12', requirements: [], bound: 'gpu', cpu: 0.5, vram: '8Gi', diskSpace: '1Gi',
+      });
+      expect(python.config).not.toHaveProperty('ram');
+    });
+  });
+
   it('assigns a file, saves, validates, publishes, runs and shows real statuses, logs and downloads', async () => {
     const fetchMock = backend();
     vi.stubGlobal('fetch', fetchMock);

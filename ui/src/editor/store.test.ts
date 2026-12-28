@@ -153,3 +153,43 @@ describe('editor store', () => {
     expect(useEditorStore.getState().selectedEdgeId).toBeNull();
   });
 });
+
+describe('updateNodeConfig for python resources', () => {
+  beforeEach(() => {
+    useEditorStore.getState().hydrate(sampleDraft.definition, mockNodeCatalog);
+  });
+
+  it('sets a resource field and marks the draft dirty', () => {
+    useEditorStore.getState().updateNodeConfig('python-read', 'cpu', 0.5);
+
+    const node = useEditorStore
+      .getState()
+      .definition?.nodes.find((candidate) => candidate.id === 'python-read');
+    expect(node?.config.cpu).toBe(0.5);
+    expect(useEditorStore.getState().dirty).toBe(true);
+  });
+
+  it('removes the field when the value is undefined', () => {
+    useEditorStore.getState().updateNodeConfig('python-read', 'ram', '256Mi');
+    useEditorStore.getState().updateNodeConfig('python-read', 'ram', undefined);
+
+    const config = useEditorStore
+      .getState()
+      .definition?.nodes.find((candidate) => candidate.id === 'python-read')
+      ?.config;
+    expect(config).not.toHaveProperty('ram');
+  });
+
+  it('keeps sibling config fields when removing one', () => {
+    useEditorStore.getState().updateNodeConfig('python-read', 'cpu', 1);
+    useEditorStore.getState().updateNodeConfig('python-read', 'ram', '256Mi');
+    useEditorStore.getState().updateNodeConfig('python-read', 'ram', undefined);
+
+    const config = useEditorStore
+      .getState()
+      .definition?.nodes.find((candidate) => candidate.id === 'python-read')
+      ?.config;
+    expect(config).toHaveProperty('cpu', 1);
+    expect(config).not.toHaveProperty('ram');
+  });
+});

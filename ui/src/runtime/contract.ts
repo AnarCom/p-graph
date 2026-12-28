@@ -8,6 +8,7 @@ import type {
 } from '../domain/pipeline';
 import { defaultPythonCode } from '../domain/pipeline';
 import { pythonEnvironmentIssues } from '../editor/pythonEnvironment';
+import { pythonResourcesIssues } from '../editor/pythonResources';
 import { resolveNodeType, validPortDefinitions } from '../editor/nodePorts';
 import { portDataTypes } from '../editor/portCompatibility';
 
@@ -189,6 +190,13 @@ export function runtimeIssues(
     )
       add('Проверьте имена и типы портов', node);
     if (node.type === 'builtin.python') {
+      for (const issue of pythonResourcesIssues(node.config)) {
+        issues.push({
+          code: issue.code,
+          message: issue.message,
+          location: { kind: 'config', nodeId: node.id, configPath: `/${issue.field}` },
+        });
+      }
       if (!node.implementation?.code.trim()) add('Добавьте Python-код', node);
       for (const issue of pythonEnvironmentIssues(node.implementation))
         add(issue.message, node);

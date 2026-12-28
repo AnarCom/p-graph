@@ -212,7 +212,12 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
   updateNodeConfig: (nodeId, name, value) =>
     set(updateNode(
       nodeId,
-      (node) => ({ ...node, config: { ...node.config, [name]: value } }),
+      (node) => {
+        const config = { ...node.config };
+        if (value === undefined) delete config[name];
+        else config[name] = value;
+        return { ...node, config };
+      },
       (issues) => issues.filter(({ location }) =>
         location.nodeId !== nodeId || location.configPath !== `/${name}`,
       ),

@@ -2,6 +2,7 @@ import type { NodeStatus } from '../runtime/types';
 import { StatusChip } from '../runtime/RunStatusLabel';
 import { EditorSidePanel } from './EditorSidePanel';
 import { PythonEnvironmentEditor } from './PythonEnvironmentEditor';
+import { PythonResourcesEditor } from './PythonResourcesEditor';
 import { PortsEditor } from './PortsEditor';
 import {
   Alert,
@@ -179,6 +180,12 @@ export function NodeInspector({
               key={node.id}
               implementation={node.implementation}
               onChange={onEnvironmentChange}
+            />
+          )}
+          {node.type === 'builtin.python' && (
+            <PythonResourcesEditor
+              node={node}
+              onChange={onConfigChange}
             />
           )}
           {nodeType && node.type !== 'builtin.value-input' &&

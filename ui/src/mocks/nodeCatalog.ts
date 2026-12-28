@@ -62,7 +62,17 @@ export const mockNodeCatalog: NodeCatalog = {
       configSchema: {
         $schema: schema,
         type: 'object',
-        properties: {},
+        properties: {
+          bound: {
+            type: 'string',
+            title: 'Тип нагрузки',
+            enum: ['cpu', 'gpu'],
+          },
+          cpu: { type: 'number', title: 'CPU (vCPU)' },
+          ram: { type: 'string', title: 'RAM' },
+          vram: { type: 'string', title: 'VRAM' },
+          diskSpace: { type: 'string', title: 'Временный диск' },
+        },
         additionalProperties: false,
       },
     },

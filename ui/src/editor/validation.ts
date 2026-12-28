@@ -1,5 +1,6 @@
 import { indexGraph, reachable } from './graphIndex';
 import { pythonEnvironmentIssues } from './pythonEnvironment';
+import { pythonResourcesIssues } from './pythonResources';
 import type {
   ConfigPropertySchema,
   NodeCatalog,
@@ -157,6 +158,15 @@ export function validateDefinition(
       );
     }
     if (node.type === 'builtin.python') {
+      issues.push(
+        ...pythonResourcesIssues(node.config).map((current) =>
+          issue(current.code, current.message, {
+            kind: 'config',
+            nodeId: node.id,
+            configPath: `/${current.field}`,
+          }),
+        ),
+      );
       issues.push(
         ...pythonEnvironmentIssues(node.implementation).map((current) =>
           issue(current.code, current.message, {
