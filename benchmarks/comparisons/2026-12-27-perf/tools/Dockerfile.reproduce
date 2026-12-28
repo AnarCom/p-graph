@@ -1,0 +1,21 @@
+FROM golang:1.26-alpine AS deps
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+FROM deps AS builder
+COPY internal/ internal/
+COPY cmd/ cmd/
+COPY api/ api/
+COPY migrations/ migrations/
+RUN rm -rf internal/api/gen && mkdir -p internal/api/gen/apiserver internal/api/gen/scheduler internal/api/gen/nodeserver && go tool oapi-codegen -package genapi -generate types,client,std-http,strict-server,spec -response-type-suffix ClientResponse -o internal/api/gen/apiserver/apiserver.gen.go api/openapi-apiserver.yaml && go tool oapi-codegen -package genapi -generate types,client,std-http,strict-server,spec -response-type-suffix ClientResponse -o internal/api/gen/scheduler/scheduler.gen.go api/openapi-scheduler.yaml && go tool oapi-codegen -package genapi -generate types,client,std-http,strict-server -o internal/api/gen/nodeserver/nodeserver.gen.go api/openapi-nodeserver.yaml
+COPY test/ test/
+RUN for service in apiserver scheduler migrator nodeserver; do CGO_ENABLED=0 go build -o /out/$service ./cmd/$service; done
+FROM builder AS tests
+RUN apk add --no-cache gcc musl-dev
+RUN go test ./internal/...
+
+FROM alpine:3.20
+WORKDIR /app
+COPY --from=builder /out/ /app/
+LABEL pgraph.baseline.commit="a3dad1a87606ace6251a36a4c5284a595ddecb78"
+CMD ["/app/apiserver"]

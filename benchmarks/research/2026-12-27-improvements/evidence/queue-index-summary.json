@@ -1,0 +1,24 @@
+{
+  "current_index": {
+    "warm_execution_ms": [
+      23.584,
+      20.838,
+      21.223,
+      21.002,
+      20.465
+    ],
+    "median_ms": 21.002,
+    "shared_hit_blocks": 5853
+  },
+  "ordered_partial_index": {
+    "warm_execution_ms": [
+      0.346,
+      0.346,
+      0.334,
+      0.303,
+      0.371
+    ],
+    "median_ms": 0.346,
+    "shared_hit_blocks": 129
+  }
+}

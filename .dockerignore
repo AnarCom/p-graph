@@ -4,6 +4,7 @@ ui
 typespec
 docs
 coverage
+benchmarks
 minio-data
 deploy
 Makefile

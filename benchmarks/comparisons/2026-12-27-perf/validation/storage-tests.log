@@ -1,0 +1,16 @@
+=== RUN   TestConcurrentRunsPreserveInputSnapshotsAndAtomicDefaults
+--- PASS: TestConcurrentRunsPreserveInputSnapshotsAndAtomicDefaults (0.18s)
+=== RUN   TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks
+=== RUN   TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Succeeded
+=== RUN   TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Failed
+=== RUN   TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Error
+=== RUN   TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Cancelled
+=== RUN   TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Omitted
+--- PASS: TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks (0.12s)
+    --- PASS: TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Succeeded (0.01s)
+    --- PASS: TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Failed (0.01s)
+    --- PASS: TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Error (0.00s)
+    --- PASS: TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Cancelled (0.01s)
+    --- PASS: TestTerminalDatabaseStatesIgnoreLateAndDuplicateCallbacks/Omitted (0.00s)
+PASS
+ok  	github.com/AnarCom/p-graph/test/storage	1.310s

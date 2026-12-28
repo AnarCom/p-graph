@@ -1,0 +1,60 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "v1",
+            "kind": "Namespace",
+            "metadata": {
+                "annotations": {
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Namespace\",\"metadata\":{\"annotations\":{},\"labels\":{\"pgraph-baseline\":\"919b1b8\"},\"name\":\"pgraph-ab-improved\"}}\n"
+                },
+                "creationTimestamp": "2026-12-27T20:34:19Z",
+                "labels": {
+                    "kubernetes.io/metadata.name": "pgraph-ab-improved",
+                    "pgraph-baseline": "919b1b8"
+                },
+                "name": "pgraph-ab-improved",
+                "resourceVersion": "215863",
+                "uid": "acd74083-351d-4e05-bb67-709ca399a34d"
+            },
+            "spec": {
+                "finalizers": [
+                    "kubernetes"
+                ]
+            },
+            "status": {
+                "phase": "Active"
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Namespace",
+            "metadata": {
+                "annotations": {
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Namespace\",\"metadata\":{\"annotations\":{},\"labels\":{\"app.kubernetes.io/managed-by\":\"Helm\",\"pgraph-baseline\":\"919b1b8\"},\"name\":\"workflow-ab-improved\"}}\n"
+                },
+                "creationTimestamp": "2026-12-27T20:34:19Z",
+                "labels": {
+                    "app.kubernetes.io/managed-by": "Helm",
+                    "kubernetes.io/metadata.name": "workflow-ab-improved",
+                    "pgraph-baseline": "919b1b8"
+                },
+                "name": "workflow-ab-improved",
+                "resourceVersion": "215864",
+                "uid": "052237af-e184-42fb-a1ae-9e7bfb4725bf"
+            },
+            "spec": {
+                "finalizers": [
+                    "kubernetes"
+                ]
+            },
+            "status": {
+                "phase": "Active"
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

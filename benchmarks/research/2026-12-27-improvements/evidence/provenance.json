@@ -1,0 +1,26 @@
+{
+  "current_commit": "919b1b8fbbd6596b71611b0870cf45a116f34fb0",
+  "previous_research_commit": "5d419cdc31d98792620947632000e8e479a568ca",
+  "comparison_paths": [
+    "internal",
+    "cmd",
+    "migrations",
+    "deploy/docker/python",
+    "go.mod",
+    "go.sum"
+  ],
+  "backend_diff_empty": true,
+  "previous_microbenchmark_limitations": {
+    "worker": "Production Worker/Writer/StatusUpdateService; fake immediate Kafka transport, DB and Argo; three repetitions",
+    "sql": "Separate PG container; synthetic 50k pending rows; warm tmpfs; five repetitions",
+    "components": "Go microbenchmarks, 2 CPU / 1536 MiB, 200ms per sample, three repetitions"
+  },
+  "files": {
+    "worker-summary.json": "872e53dbcc97abe76a64fe64e241770f71642a84cbd8e4c68ad4d563cf1ecb02",
+    "queue-index-summary.json": "242fb8db1ce3a04e14d8b16d60e7d9ba7362db9d3b4474acd70d1abec9cba9da",
+    "components.txt": "62daac23ff11426fcb3ed5815ab148878cf445f2e736e14d4bfc9f0b0791fa6c",
+    "frontend-research-tests.json": "71734f9f0ac4fe0a00f292ceec3ee4a60ba6b6bde3d8236ca7a532baeab5bb8b",
+    "worker-research-test.go.txt": "9ff7f247185f5bc8e3f08f28aa3093d221d3b79795761844275368f6f878b13b"
+  },
+  "packaging_note": "The worker fixture is stored as .go.txt to keep archived research out of go test ./...; bytes and digest are unchanged."
+}

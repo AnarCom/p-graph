@@ -1,0 +1,3 @@
+=== RUN   TestPipelineArtifactPythonEndToEnd
+--- PASS: TestPipelineArtifactPythonEndToEnd (7.87s)
+PASS

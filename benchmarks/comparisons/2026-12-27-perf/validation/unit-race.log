@@ -1,0 +1,50 @@
+?   	github.com/AnarCom/p-graph/internal/api	[no test files]
+?   	github.com/AnarCom/p-graph/internal/api/docs	[no test files]
+?   	github.com/AnarCom/p-graph/internal/api/gen/apiserver	[no test files]
+?   	github.com/AnarCom/p-graph/internal/api/gen/nodeserver	[no test files]
+?   	github.com/AnarCom/p-graph/internal/api/gen/scheduler	[no test files]
+?   	github.com/AnarCom/p-graph/internal/api/handler/artifact	[no test files]
+?   	github.com/AnarCom/p-graph/internal/api/handler/folder	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/api/handler/lines	1.336s
+?   	github.com/AnarCom/p-graph/internal/api/handler/logs	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/api/handler/nodeserver	1.025s
+ok  	github.com/AnarCom/p-graph/internal/api/handler/outputs	1.059s
+?   	github.com/AnarCom/p-graph/internal/api/handler/pipeline	[no test files]
+?   	github.com/AnarCom/p-graph/internal/api/handler/run	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/api/handler/scheduler	1.033s
+ok  	github.com/AnarCom/p-graph/internal/api/handler/status	1.131s
+ok  	github.com/AnarCom/p-graph/internal/broadcast	1.010s
+?   	github.com/AnarCom/p-graph/internal/client/argo	[no test files]
+?   	github.com/AnarCom/p-graph/internal/client/runner	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/client/scheduler	1.038s
+ok  	github.com/AnarCom/p-graph/internal/config	1.030s
+ok  	github.com/AnarCom/p-graph/internal/kafka	2.020s
+ok  	github.com/AnarCom/p-graph/internal/kafka/lines	1.024s
+?   	github.com/AnarCom/p-graph/internal/kafka/run	[no test files]
+?   	github.com/AnarCom/p-graph/internal/logging	[no test files]
+?   	github.com/AnarCom/p-graph/internal/middleware	[no test files]
+?   	github.com/AnarCom/p-graph/internal/migrator	[no test files]
+?   	github.com/AnarCom/p-graph/internal/model	[no test files]
+?   	github.com/AnarCom/p-graph/internal/service/artifact	[no test files]
+?   	github.com/AnarCom/p-graph/internal/service/folder	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/service/lines	1.017s
+?   	github.com/AnarCom/p-graph/internal/service/logs	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/service/nodeserver	1.012s
+ok  	github.com/AnarCom/p-graph/internal/service/outputs	5.989s
+?   	github.com/AnarCom/p-graph/internal/service/pipeline	[no test files]
+?   	github.com/AnarCom/p-graph/internal/service/run	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/service/status	1.016s
+ok  	github.com/AnarCom/p-graph/internal/service/statusupdate	1.010s
+?   	github.com/AnarCom/p-graph/internal/storage	[no test files]
+?   	github.com/AnarCom/p-graph/internal/storage/artifact	[no test files]
+?   	github.com/AnarCom/p-graph/internal/storage/folder	[no test files]
+ok  	github.com/AnarCom/p-graph/internal/storage/inmemory	1.010s
+?   	github.com/AnarCom/p-graph/internal/storage/operation	[no test files]
+?   	github.com/AnarCom/p-graph/internal/storage/pipeline	[no test files]
+?   	github.com/AnarCom/p-graph/internal/storage/run	[no test files]
+?   	github.com/AnarCom/p-graph/internal/storage/s3	[no test files]
+?   	github.com/AnarCom/p-graph/internal/types	[no test files]
+?   	github.com/AnarCom/p-graph/internal/websocket	[no test files]
+?   	github.com/AnarCom/p-graph/internal/worker/cancellation	[no test files]
+?   	github.com/AnarCom/p-graph/internal/worker/runs	[no test files]
+ok  	github.com/AnarCom/p-graph/test/storage	1.244s

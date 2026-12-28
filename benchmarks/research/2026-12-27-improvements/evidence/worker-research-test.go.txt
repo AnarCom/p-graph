@@ -1,0 +1,101 @@
+package runs
+
+import (
+ "context"
+ "encoding/json"
+ "fmt"
+ "io"
+ "log/slog"
+ "net"
+ "sync"
+ "testing"
+ "time"
+
+ "github.com/google/uuid"
+ kg "github.com/segmentio/kafka-go"
+ "github.com/segmentio/kafka-go/protocol"
+ "github.com/segmentio/kafka-go/protocol/metadata"
+ "github.com/segmentio/kafka-go/protocol/produce"
+ pk "github.com/AnarCom/p-graph/internal/kafka"
+ "github.com/AnarCom/p-graph/internal/model"
+ "github.com/AnarCom/p-graph/internal/service/statusupdate"
+ "github.com/AnarCom/p-graph/internal/types"
+)
+
+// Only transport is fake: the production Writer, Worker, workflow builder and
+// StatusUpdateService are used unchanged. No broker, DB or Kubernetes is used.
+type immediateTransport struct{}
+func (immediateTransport) RoundTrip(_ context.Context, _ net.Addr, req protocol.Message) (protocol.Message,error) {
+ switch r:=req.(type) {
+ case *metadata.Request:
+  out:=&metadata.Response{}
+  for _,topic:=range r.TopicNames { out.Topics=append(out.Topics,metadata.ResponseTopic{Name:topic,Partitions:[]metadata.ResponsePartition{{PartitionIndex:0}}}) }
+  return out,nil
+ case *produce.Request:
+  out:=&produce.Response{}
+  for _,topic:=range r.Topics {
+   t:=produce.ResponseTopic{Topic:topic.Topic}
+   for _,p:=range topic.Partitions {t.Partitions=append(t.Partitions,produce.ResponsePartition{Partition:p.Partition})}
+   out.Topics=append(out.Topics,t)
+  }
+  return out,nil
+ default:return nil,fmt.Errorf("unexpected protocol request %T",req)
+ }
+}
+type researchPublisher struct{ w *kg.Writer }
+func(p researchPublisher) PublishRunStatus(c context.Context,id string,s model.RunStatus)error{return p.w.WriteMessages(c,kg.Message{Key:[]byte(id),Value:[]byte(s)})}
+func(p researchPublisher) PublishNodeStatus(c context.Context,id,node string,s model.RunStatus)error{return p.w.WriteMessages(c,kg.Message{Key:[]byte(id+node),Value:[]byte(s)})}
+type researchTx struct{}
+func(researchTx) Do(c context.Context,f func(context.Context)error)error{return f(c)}
+type researchStore struct{nodes int;pending []model.PendingRun;mu sync.Mutex;submits []time.Time}
+func(s *researchStore) ClaimScheduled(context.Context,int)([]model.PendingRun,error){p:=s.pending;s.pending=nil;return p,nil}
+func(s *researchStore) LockForSubmission(context.Context,uuid.UUID)(bool,error){return true,nil}
+func(s *researchStore) AttachWorkflow(context.Context,uuid.UUID,string)error{return nil}
+func(s *researchStore) GetRevision(context.Context,uuid.UUID,int32)(model.PipelineDraft,bool,error){
+ d:=model.PipelineDraft{}
+ for i:=0;i<s.nodes;i++ {d.Definition.Nodes=append(d.Definition.Nodes,model.PipelineNode{ID:fmt.Sprintf("n%d",i),Type:types.Python})}
+ return d,true,nil
+}
+func(s *researchStore) GetRevisionInputs(context.Context,uuid.UUID,int32)(map[string]string,error){return nil,nil}
+func(s *researchStore) SetRevisionInputs(context.Context,uuid.UUID,int32,map[string]string)error{return nil}
+func(s *researchStore) GetNodeContent(context.Context,uuid.UUID,string)(model.NodeContent,bool,error){return model.NodeContent{S3Key:"code.py"},true,nil}
+func(s *researchStore) GetArtifact(context.Context,uuid.UUID)(model.Artifact,bool,error){return model.Artifact{},true,nil}
+func(s *researchStore) UpdateStatus(context.Context,uuid.UUID,model.RunStatus)error{return nil}
+func(s *researchStore) SubmitWorkflow(context.Context,json.RawMessage)(string,error){s.mu.Lock();defer s.mu.Unlock();s.submits=append(s.submits,time.Now());return "workflow",nil}
+type researchOps struct{}
+func(researchOps) Create(context.Context,uuid.UUID,string,model.RunStatus)error{return nil}
+func(researchOps) UpdateStatus(context.Context,uuid.UUID,string,model.RunStatus)error{return nil}
+
+func TestResearchWorkerBatch(t *testing.T){
+ slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard,nil)))
+ for _,cfg:=range []struct{name string;size,nodes int;timeout time.Duration}{{"default",0,2,0},{"batch_timeout_10ms",0,2,10*time.Millisecond},{"batch_size_1",1,2,0},{"default_20nodes",0,20,0},{"batch_timeout_10ms_20nodes",0,20,10*time.Millisecond},{"batch_size_1_20nodes",1,20,0}} {
+  t.Run(cfg.name,func(t *testing.T){
+   writer:=pk.NewWriter([]string{"fake:9092"},"research")
+   writer.Transport=immediateTransport{};writer.BatchSize=cfg.size;writer.BatchTimeout=cfg.timeout
+   defer writer.Close()
+   store:=&researchStore{nodes:cfg.nodes}
+   for i:=0;i<10;i++{store.pending=append(store.pending,model.PendingRun{RunID:uuid.New(),PipelineID:uuid.New(),Revision:1})}
+   tx:=researchTx{}
+   service:=statusupdate.NewStatusUpdateService(store,researchOps{},tx,researchPublisher{writer})
+   worker:=NewWorker(store,store,store,service,tx,store,S3Sources{},WorkerConfig{PollInterval:5*time.Second,BatchSize:10,Concurrency:4})
+   start:=time.Now();worker.tick(context.Background());duration:=time.Since(start)
+   if len(store.submits)!=10 {t.Fatalf("submitted %d",len(store.submits))}
+   offsets:=make([]float64,0,10);for _,v:=range store.submits{offsets=append(offsets,v.Sub(start).Seconds())}
+   b,_:=json.Marshal(map[string]any{"case":cfg.name,"runs":10,"nodes_per_run":cfg.nodes,"duration_s":duration.Seconds(),"first_submit_s":offsets[0],"submit_offsets_s":offsets})
+   t.Log(string(b))
+  })
+ }
+}
+
+func BenchmarkResearchBuildWorkflow(b *testing.B){
+ for _,n:=range []int{10,100,1000,5000}{b.Run(fmt.Sprint(n),func(b *testing.B){
+  def:=model.PipelineDefinition{};contents:=map[string]model.NodeContent{}
+  for i:=0;i<n;i++{
+   id:=fmt.Sprintf("n%d",i);node:=model.PipelineNode{ID:id,Type:types.Python,Outputs:[]model.OutputPortDefinition{{Name:"out"}}}
+   if i>0 {node.Inputs=[]model.InputPortDefinition{{Name:"in"}};def.Edges=append(def.Edges,model.PipelineEdge{ID:id,Source:model.EdgeEndpoint{NodeID:fmt.Sprintf("n%d",i-1),Port:"out"},Target:model.EdgeEndpoint{NodeID:id,Port:"in"}})}
+   def.Nodes=append(def.Nodes,node);contents[id]=model.NodeContent{S3Key:id}
+  }
+  b.ReportAllocs();b.ResetTimer()
+  for i:=0;i<b.N;i++{raw,err:=buildWorkflow(def,"pipeline",1,"run",nil,contents,S3Sources{});if err!=nil{b.Fatal(err)};b.ReportMetric(float64(len(raw)),"workflow_bytes")}
+ })}
+}

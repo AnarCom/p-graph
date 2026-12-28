@@ -1,0 +1,14 @@
+api_read_100rps complete
+api_read_1000rps complete
+{"phase": "short", "runs": 12, "terminal": 12, "statuses": {"Succeeded": 12}}
+{"phase": "long_matched", "runs": 6, "terminal": 6, "statuses": {"Succeeded": 6}}
+{"phase": "mixed_matched", "runs": 18, "terminal": 18, "statuses": {"Succeeded": 18}}
+{"phase": "chain4", "runs": 3, "terminal": 3, "statuses": {"Succeeded": 3}}
+{"phase": "wide4", "runs": 3, "terminal": 3, "statuses": {"Succeeded": 3}}
+{"phase": "cpu_trace", "runs": 4, "terminal": 4, "statuses": {"Succeeded": 4}}
+{"phase": "burst", "runs": 20, "terminal": 20, "statuses": {"Succeeded": 20}}
+{"phase": "cancel_run", "runs": 1, "terminal": 1, "statuses": {"Cancelled": 1}}
+{"phase": "cancel_node", "runs": 1, "terminal": 1, "statuses": {"Failed": 1}}
+{"phase": "controlled_failure", "runs": 2, "terminal": 2, "statuses": {"Failed": 2}}
+{"phase": "artifact64", "runs": 1, "terminal": 1, "statuses": {"Succeeded": 1}}
+A/B load complete

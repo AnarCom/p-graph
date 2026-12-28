@@ -1,0 +1,47 @@
+{
+  "default": {
+    "samples_s": [
+      16.014691588,
+      16.011209544,
+      16.014237809
+    ],
+    "median_s": 16.014237809,
+    "first_submit_median_s": 12.009776031
+  },
+  "batch_timeout_10ms": {
+    "samples_s": [
+      0.178381153,
+      0.166975948,
+      0.172133348
+    ],
+    "median_s": 0.172133348,
+    "first_submit_median_s": 0.127724833
+  },
+  "batch_size_1": {
+    "samples_s": [
+      0.002174655,
+      0.000472048,
+      0.000692761
+    ],
+    "median_s": 0.000692761,
+    "first_submit_median_s": 0.000347172
+  },
+  "batch_timeout_10ms_20nodes": {
+    "samples_s": [
+      0.751037944,
+      0.737940789,
+      0.761458894
+    ],
+    "median_s": 0.751037944,
+    "first_submit_median_s": 0.328139158
+  },
+  "batch_size_1_20nodes": {
+    "samples_s": [
+      0.005309408,
+      0.001880986,
+      0.006657227
+    ],
+    "median_s": 0.005309408,
+    "first_submit_median_s": 0.001577899
+  }
+}

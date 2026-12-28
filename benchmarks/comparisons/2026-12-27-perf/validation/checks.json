@@ -1,0 +1,50 @@
+{
+  "original": {
+    "summary_regenerated_from_packaged_gzip": true,
+    "workload_scripts_match_executed": true
+  },
+  "improved": {
+    "summary_regenerated_from_packaged_gzip": true,
+    "workload_scripts_match_executed": true
+  },
+  "generated_credentials_excluded": true,
+  "original_baseline_checksums_unchanged": 48,
+  "profile_comparison_warnings": [],
+  "temporary_namespaces_removed": [
+    "pgraph-ab-original",
+    "workflow-ab-original",
+    "pgraph-ab-improved",
+    "workflow-ab-improved"
+  ],
+  "original_deployments": [
+    {
+      "name": "apiserver",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "argo-server",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "frontend",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "scheduler",
+      "ready": 1,
+      "desired": 1
+    },
+    {
+      "name": "workflow-controller",
+      "ready": 1,
+      "desired": 1
+    }
+  ],
+  "unit_race_and_storage_tests": "passed (real PostgreSQL; exit 0)",
+  "integration_e2e": "passed (real isolated cluster; exit 0)",
+  "application_commit": "a3dad1a87606ace6251a36a4c5284a595ddecb78",
+  "modified_application_files_match_verified_build_image": 13
+}

@@ -1,0 +1,6 @@
+{
+  "arm": "improved",
+  "base_commit": "919b1b8fbbd6596b71611b0870cf45a116f34fb0",
+  "protocol": "pgraph-fresh-ab-v1",
+  "commit": "a3dad1a87606ace6251a36a4c5284a595ddecb78"
+}
