@@ -1,0 +1,13 @@
+# Kafka settings used by the local Colima deployment.
+# For an existing broker, retain its dataPath to keep its stored messages.
+kafka:
+  initImage: alpine:3.20
+  dataPath: /var/lib/pgraph-kafka
+  heapOpts: "-Xmx512m -Xms512m"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 1024Mi

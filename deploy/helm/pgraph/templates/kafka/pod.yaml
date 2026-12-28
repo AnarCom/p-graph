@@ -8,14 +8,20 @@ metadata:
 spec:
   initContainers:
   - name: chown-data
-    image: busybox:1.36
+    image: {{ .Values.kafka.initImage | quote }}
+    imagePullPolicy: {{ .Values.kafka.imagePullPolicy }}
     command: ["sh", "-c", "chown -R 1001:1001 /bitnami/kafka"]
     volumeMounts:
     - mountPath: /bitnami/kafka
       name: kafka-data
   containers:
   - name: kafka
-    image: bitnamilegacy/kafka:3.9
+    image: {{ .Values.kafka.image | quote }}
+    imagePullPolicy: {{ .Values.kafka.imagePullPolicy }}
+    {{- with .Values.kafka.resources }}
+    resources:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     env:
       - name: KAFKA_CFG_NODE_ID
         value: "0"
@@ -41,6 +47,10 @@ spec:
         value: "1"
       - name: ALLOW_PLAINTEXT_LISTENER
         value: "yes"
+      {{- with .Values.kafka.heapOpts }}
+      - name: KAFKA_HEAP_OPTS
+        value: {{ . | quote }}
+      {{- end }}
     ports:
       - containerPort: 9092
       - containerPort: 9093
@@ -55,5 +65,5 @@ spec:
   volumes:
   - name: kafka-data
     hostPath:
-      path: /var/lib/kafka
+      path: {{ .Values.kafka.dataPath | quote }}
       type: DirectoryOrCreate

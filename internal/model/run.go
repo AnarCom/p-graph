@@ -8,6 +8,15 @@ import (
 
 type RunStatus string
 
+func (s RunStatus) IsTerminal() bool {
+	switch s {
+	case RunStatusSucceeded, RunStatusFailed, RunStatusError, RunStatusCancelled, RunStatusOmitted:
+		return true
+	default:
+		return false
+	}
+}
+
 const (
 	RunStatusCreated    RunStatus = "Created"
 	RunStatusPending    RunStatus = "Pending"
