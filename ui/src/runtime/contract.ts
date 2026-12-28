@@ -6,6 +6,7 @@ import type {
   PortDefinition,
   ValidationIssue,
 } from '../domain/pipeline';
+import { defaultPythonCode } from '../domain/pipeline';
 import { pythonEnvironmentIssues } from '../editor/pythonEnvironment';
 import { resolveNodeType, validPortDefinitions } from '../editor/nodePorts';
 import { portDataTypes } from '../editor/portCompatibility';
@@ -29,7 +30,7 @@ export function editorCatalog(catalog: NodeCatalog): NodeCatalog {
               editablePorts: true,
               implementation: {
                 language: 'python' as const,
-                code: 'print("Привет из Python")\n',
+                code: defaultPythonCode,
               },
             }
           : {}),
@@ -191,6 +192,24 @@ export function runtimeIssues(
       if (!node.implementation?.code.trim()) add('Добавьте Python-код', node);
       for (const issue of pythonEnvironmentIssues(node.implementation))
         add(issue.message, node);
+      for (const port of outputs) {
+        if (
+          ![
+            'artifact.file',
+            'text',
+            'integer',
+            'float',
+            'boolean',
+            'json',
+            'multipart',
+          ].includes(port.dataType)
+        )
+          add(
+            `Тип выхода «${port.title}» не поддержан исполнителем`,
+            node,
+            port.name,
+          );
+      }
     }
     if (node.type === 'builtin.file-input') {
       const name = node.config.inputName;
@@ -237,12 +256,15 @@ export function runtimeIssues(
       add('Исходящие связи из return запрещены', src);
     if (
       dst?.type === 'builtin.return' &&
-      !['builtin.python', 'builtin.file-input', 'builtin.text-input'].includes(
-        src?.type ?? '',
-      )
+      ![
+        'builtin.python',
+        'builtin.file-input',
+        'builtin.text-input',
+        'builtin.value-input',
+      ].includes(src?.type ?? '')
     )
       add(
-        'В return можно передавать только результаты Python, файл или текст',
+        'В return можно передавать результаты Python, файлы и значения',
         dst,
       );
   }

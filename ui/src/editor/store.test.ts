@@ -39,12 +39,29 @@ describe('editor store', () => {
       legacy.nodes[3]!.inputs![0]!.dataType = 'any';
       legacy.nodes[3]!.outputs![0]!.dataType = 'any';
       legacy.nodes.reverse();
-      useEditorStore.getState().hydrate(legacy, { ...mockNodeCatalog, runtime: true });
+      useEditorStore.getState().hydrate(legacy, mockNodeCatalog);
       const draft = useEditorStore.getState().definition!;
       expect(draft.nodes[2]!.outputs![0]!.dataType).toBe('text');
       expect(draft.nodes[0]!.inputs![0]!.dataType).toBe('text');
       expect(draft.nodes[0]!.outputs![0]!.dataType).toBe('text');
       expect(draft.edges).toEqual(legacy.edges);
+    },
+  );
+
+  it.each(['integer', 'float', 'boolean', 'json', 'multipart'])(
+    'preserves runtime %s ports and infers matching return ports',
+    (dataType) => {
+      const definition = structuredClone(sampleDraft.definition);
+      definition.nodes[1]!.outputs![0]!.dataType = dataType;
+      definition.nodes[3]!.inputs![0]!.dataType = 'any';
+      definition.nodes[3]!.outputs![0]!.dataType = 'any';
+      definition.nodes.reverse();
+      useEditorStore.getState().hydrate(definition, { ...mockNodeCatalog, runtime: true });
+      const draft = useEditorStore.getState().definition!;
+      expect(draft.nodes[2]!.outputs![0]!.dataType).toBe(dataType);
+      expect(draft.nodes[0]!.inputs![0]!.dataType).toBe(dataType);
+      expect(draft.nodes[0]!.outputs![0]!.dataType).toBe(dataType);
+      expect(definition.nodes[0]!.inputs![0]!.dataType).toBe('any');
     },
   );
 

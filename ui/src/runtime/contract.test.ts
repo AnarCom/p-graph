@@ -26,7 +26,7 @@ describe('backend execution contract', () => {
     expect(runtimeIssues(example(), catalog)).toEqual([]);
   });
 
-  it.each(['number', 'integer', 'boolean', 'json', 'any', 'control'])(
+  it.each(['number', 'any', 'control'])(
     'rejects %s on a Python output before execution',
     (dataType) => {
       const def = example();
@@ -36,6 +36,21 @@ describe('backend execution contract', () => {
           location: expect.objectContaining({ nodeId: 'python-read' }),
         }),
       );
+    },
+  );
+
+  it.each(['text', 'artifact.file', 'integer', 'float', 'boolean', 'json', 'multipart'])(
+    'preserves supported %s ports from the API catalog through execution validation',
+    (dataType) => {
+      const api = structuredClone(mockNodeCatalog);
+      const python = api.nodeTypes.find((type) => type.type === 'builtin.python')!;
+      python.outputs = [{ name: 'value', title: 'Значение', dataType }];
+      const catalog = editorCatalog(api);
+      expect(catalog.nodeTypes.find((type) => type.type === python.type)?.outputs)
+        .toEqual(python.outputs);
+      const def = example();
+      def.nodes[1]!.outputs!.push(...python.outputs);
+      expect(runtimeIssues(def, catalog)).toEqual([]);
     },
   );
 

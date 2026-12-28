@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { migratePortTypes } from './nodePorts';
+import { defaultPythonCode } from '../domain/pipeline';
 import { prepareConnection, removeUnusedConnectionPorts, renameConnection } from './connections';
 import type {
   NodeCatalog,
@@ -140,7 +141,10 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
               type: nodeType.type,
               typeVersion: nodeType.version,
               title: nodeType.title,
-              config: initialConfig(nodeType, state.definition, state.catalog?.runtime),
+              config:
+                nodeType.type === 'builtin.value-input'
+                  ? { values: [{ name: 'value', title: 'Значение', dataType: 'text', value: '' }] }
+                  : initialConfig(nodeType, state.definition, state.catalog?.runtime),
               ...(nodeType.editablePorts
                 ? {
                     inputs: [],
@@ -150,7 +154,7 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
               ...(nodeType.implementation
                 ? { implementation: {
                     ...structuredClone(nodeType.implementation),
-                    code: 'print("Привет из Python")\n',
+                    code: defaultPythonCode,
                   } }
                 : {}),
               ui: {

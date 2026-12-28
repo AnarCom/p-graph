@@ -1,4 +1,6 @@
-export const portDataTypes = ['artifact.file', 'text'];
+export const portDataTypes = [
+  'artifact.file', 'text', 'integer', 'float', 'boolean', 'json', 'multipart',
+];
 
 export function arePortTypesCompatible(
   sourceDataType: string,

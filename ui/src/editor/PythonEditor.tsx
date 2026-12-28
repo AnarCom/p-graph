@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  Typography,
 } from '@mui/material';
 import CodeIcon from '@mui/icons-material/Code';
 import KeyboardOutlinedIcon from '@mui/icons-material/KeyboardOutlined';
@@ -132,6 +133,9 @@ export function PythonEditor({
       <Button size="small" onClick={() => setOpen(true)}>
         Развернуть редактор
       </Button>
+      <Typography variant="caption" color="text.secondary">
+        Python · {code.split('\n').length} строк
+      </Typography>
       <Dialog open={open} onClose={() => setOpen(false)} fullScreen>
         <Box
           component="header"

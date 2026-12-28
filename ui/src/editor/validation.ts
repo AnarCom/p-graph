@@ -21,6 +21,8 @@ function issue(
 }
 
 function valueMatches(value: unknown, property: ConfigPropertySchema): boolean {
+  if (property.type === 'object')
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
   if (property.type === 'array')
     return (
       Array.isArray(value) &&

@@ -45,6 +45,11 @@ export function canConnect(
   )
     return false;
   if (
+    source.type === 'builtin.value-input' &&
+    definition.edges.some(({ source }) => source.nodeId === sourceId)
+  )
+    return false;
+  if (
     definition.edges.some(
       (edge) =>
         edge.source.nodeId === sourceId &&
@@ -114,7 +119,7 @@ export function prepareConnection(
   if ((autoSource && !sourceType.editablePorts) || (autoTarget && !targetType.editablePorts)) return;
   if (
     catalog.runtime && target.type === 'builtin.return' &&
-    !['builtin.python', 'builtin.file-input', 'builtin.text-input'].includes(source.type)
+    !['builtin.python', 'builtin.file-input', 'builtin.text-input', 'builtin.value-input'].includes(source.type)
   ) return;
 
   let output = sourceType.outputs.find((port) => port.name === sourceName);

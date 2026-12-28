@@ -6,6 +6,18 @@ import type {
 } from '../domain/pipeline';
 import { portDataTypes } from './portCompatibility';
 
+export function portTypeLabel(dataType: string) {
+  return dataType === 'artifact.file' ? 'file' : dataType;
+}
+
+export function valueOutputDataType(fields: unknown) {
+  if (Array.isArray(fields) && fields.length === 1) {
+    const dataType: unknown = fields[0]?.dataType;
+    if (typeof dataType === 'string') return dataType;
+  }
+  return 'multipart';
+}
+
 // One resolver for canvas, inspector, validation and connection commands.
 export function resolveNodeType(catalog: NodeCatalog, node: PipelineNode) {
   const type = catalog.nodeTypes.find(
@@ -13,10 +25,25 @@ export function resolveNodeType(catalog: NodeCatalog, node: PipelineNode) {
       candidate.type === node.type && candidate.version === node.typeVersion,
   );
   if (!type) return undefined;
+  const outputs = type.editablePorts
+    ? (node.outputs ?? type.outputs)
+    : type.outputs;
+  const fields = node.config.values;
+  const valueTitle: unknown =
+    Array.isArray(fields) && fields.length === 1 ? fields[0]?.title : undefined;
   return {
     ...type,
     inputs: type.editablePorts ? (node.inputs ?? type.inputs) : type.inputs,
-    outputs: type.editablePorts ? (node.outputs ?? type.outputs) : type.outputs,
+    outputs:
+      node.type === 'builtin.value-input'
+        ? outputs.map((port) => ({
+            ...port,
+            title: typeof valueTitle === 'string' && valueTitle.trim()
+              ? valueTitle
+              : port.title,
+            dataType: valueOutputDataType(fields),
+          }))
+        : outputs,
   };
 }
 
@@ -46,7 +73,7 @@ export function migratePortTypes(definition: PipelineDefinition, catalog: NodeCa
   const fallback = catalog.runtime ? 'artifact.file' : 'text';
   for (const node of definition.nodes) {
     for (const port of [...(node.inputs ?? []), ...(node.outputs ?? [])]) {
-      if (['number', 'integer', 'boolean', 'json'].includes(port.dataType))
+      if ((catalog.runtime ? ['number'] : ['number', 'integer', 'boolean', 'json']).includes(port.dataType))
         port.dataType = 'text';
     }
   }

@@ -71,8 +71,8 @@ export interface PortDefinition {
   maxConnections?: number | null;
 }
 
-type ConfigValueType =
-  'string' | 'number' | 'integer' | 'boolean' | 'array';
+export type ConfigValueType =
+  'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object';
 
 export interface ConfigPropertySchema {
   type: ConfigValueType;
@@ -139,6 +139,9 @@ export interface PythonImplementation {
   pythonVersion?: string;
   requirements?: string[];
 }
+
+export const defaultPythonCode =
+  'from node_io import get_input_file, get_output_file, read_value, write_value\n';
 
 export interface NodeLogs {
   runId: string;

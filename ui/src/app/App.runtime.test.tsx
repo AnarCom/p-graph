@@ -88,6 +88,19 @@ const catalog = {
       configSchema: { type: 'object', properties: {} },
     },
     {
+      type: 'builtin.value-input',
+      version: 1,
+      title: 'Ввод значений',
+      category: 'text',
+      status: 'active',
+      inputs: [],
+      outputs: [{ name: 'value', title: 'Выход', dataType: 'text' }],
+      configSchema: {
+        type: 'object',
+        properties: { values: { type: 'array', items: { type: 'object' } } },
+      },
+    },
+    {
       type: 'builtin.end',
       version: 1,
       title: 'Конец',
@@ -213,6 +226,92 @@ describe('HTTP execution UI', () => {
     expect(panel).toHaveAccessibleName('Файлы для запуска');
     expect(panel).not.toHaveTextContent('Запуски и результаты');
     await waitFor(() => expect(panel).not.toBeInTheDocument());
+  });
+
+  it('switches a single value to multipart and preserves the file wire type', async () => {
+    const fetchMock = backend();
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(
+      <ThemeProvider theme={appTheme}>
+        <App />
+      </ThemeProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ввод значений' }));
+    const valueNodeId = useEditorStore.getState().selectedNodeId!;
+    const valueNode = container.querySelector(`.react-flow__node[data-id="${valueNodeId}"]`);
+    const output = () => valueNode?.querySelector('[data-handleid="output:value"]');
+    expect(output()).toHaveAttribute('title', 'text');
+    expect(output()).toHaveStyle({ background: '#fbbf24' });
+    expect(valueNode).toHaveTextContent('Значениеtext');
+    act(() => {
+      const editor = useEditorStore.getState();
+      expect(editor.connect(valueNodeId, 'value', 'python', 'file')).toBe(false);
+      expect(editor.connect(valueNodeId, 'value', 'python', '+')).toBe(true);
+      const single = useEditorStore.getState().definition!.edges.at(-1)!;
+      expect(editor.renameEdge(single.id, 'single')).toBe(true);
+      expect(editor.connect(valueNodeId, 'value', 'python', '+')).toBe(false);
+      editor.removeEdge(single.id);
+    });
+    fireEvent.click(screen.getByLabelText('Настройки кубика · Ввод значений'));
+    fireEvent.click(screen.getByRole('button', { name: 'Редактировать значения (1)' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Значения' }));
+    fireEvent.change(dialog.getByLabelText('Имя поля 1'), { target: { value: 'message' } });
+    fireEvent.change(dialog.getByLabelText('Значение 1'), { target: { value: 'Привет\nмир' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Добавить значение' }));
+    fireEvent.change(dialog.getByLabelText('Имя поля 2'), { target: { value: 'count' } });
+    fireEvent.mouseDown(dialog.getAllByRole('combobox', { name: 'Тип данных' })[1]!);
+    fireEvent.click(await screen.findByRole('option', { name: 'integer' }));
+    fireEvent.change(dialog.getByLabelText('Значение 2'), { target: { value: '9007199254740993' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Применить' }));
+    expect(output()).toHaveAttribute('title', 'multipart');
+    expect(output()).toHaveStyle({ background: '#fbbf24' });
+    expect(valueNode).toHaveTextContent('Выходmultipart');
+
+    act(() => {
+      const editor = useEditorStore.getState();
+      expect(editor.connect(valueNodeId, 'value', 'python', 'file')).toBe(false);
+      expect(editor.connect(valueNodeId, 'value', 'python', '+')).toBe(true);
+      const settings = useEditorStore.getState().definition!.edges.at(-1)!;
+      expect(editor.renameEdge(settings.id, 'settings')).toBe(true);
+      expect(editor.connect(valueNodeId, 'value', 'python', '+')).toBe(false);
+      expect(useEditorStore.getState().definition?.edges.filter(
+        ({ source }) => source.nodeId === valueNodeId,
+      )).toHaveLength(1);
+    });
+    expect(valueNode?.querySelectorAll('[data-handleid^="output:"]')).toHaveLength(1);
+    expect(valueNode).not.toHaveTextContent('Все значения');
+    const pythonNode = container.querySelector('.react-flow__node[data-id="python"]');
+    expect(pythonNode).toHaveTextContent('Файлfile');
+    expect(pythonNode).not.toHaveTextContent('artifact.file');
+    expect(pythonNode).toHaveTextContent('settingsmultipart');
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => {
+      const request = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+      expect(request).toBeDefined();
+      const draft = JSON.parse(String(request?.[1]?.body));
+      expect(draft.definition.nodes).toContainEqual(expect.objectContaining({
+        id: 'python',
+        inputs: expect.arrayContaining([port]),
+      }));
+      expect(draft.definition.nodes).toContainEqual(expect.objectContaining({
+        type: 'builtin.value-input',
+        config: {
+          values: [
+            { name: 'message', title: 'Значение', dataType: 'text', value: 'Привет\nмир' },
+            { name: 'count', title: 'Параметр 2', dataType: 'integer', value: '9007199254740993' },
+          ],
+        },
+      }));
+      expect(draft.definition.edges.filter(
+        ({ source }: { source: { nodeId: string } }) => source.nodeId === valueNodeId,
+      )).toEqual([
+        expect.objectContaining({
+          source: { nodeId: valueNodeId, port: 'value' },
+          target: { nodeId: 'python', port: 'settings' },
+        }),
+      ]);
+    });
   });
 
   it('assigns a file, saves, validates, publishes, runs and shows real statuses, logs and downloads', async () => {

@@ -1,4 +1,5 @@
 import type { NodeCatalog } from '../domain/pipeline';
+import { defaultPythonCode } from '../domain/pipeline';
 
 const schema = 'https://json-schema.org/draft/2020-12/schema';
 
@@ -56,7 +57,7 @@ export const mockNodeCatalog: NodeCatalog = {
         language: 'python',
         pythonVersion: '3.12',
         requirements: [],
-        code: 'from pathlib import Path\n\ntext = Path("/inputs/text").read_text(encoding="utf-8")\nprint(text)\nPath("/outputs/result").write_text(text, encoding="utf-8")\n',
+        code: defaultPythonCode,
       },
       configSchema: {
         $schema: schema,

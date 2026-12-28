@@ -30,6 +30,7 @@ import type {
 
 import type { NodeStatus } from '../runtime/types';
 import { terminalStatus } from '../runtime/types';
+import { portTypeLabel } from './nodePorts';
 
 import { StatusChip } from '../runtime/RunStatusLabel';
 import { newPortHandle } from './connections';
@@ -57,11 +58,6 @@ const categoryColors: Record<string, string> = {
   output: '#34d399',
 };
 
-function dataTypeLabel(dataType: string) {
-  if (dataType === 'artifact.file') return 'file';
-  return dataType;
-}
-
 export function PipelineNodeView({
   data,
   selected,
@@ -82,6 +78,7 @@ export function PipelineNodeView({
   const color = categoryColors[nodeType?.category ?? ''] ?? '#94a3b8';
   const hasError = issues.length > 0;
   const running = status?.status === 'Running';
+  const isValueInput = node.type === 'builtin.value-input';
 
   return (
     <Paper
@@ -225,7 +222,7 @@ export function PipelineNodeView({
                 <Typography variant="caption" color="text.secondary">
                   {port.title}
                   <Box component="span" sx={{ ml: 0.5, opacity: 0.6 }}>
-                    {dataTypeLabel(port.dataType)}
+                    {portTypeLabel(port.dataType)}
                   </Box>
                 </Typography>
               </Box>
@@ -239,6 +236,7 @@ export function PipelineNodeView({
                 <Handle
                   id={`output:${port.name}`}
                   type="source"
+                  title={portTypeLabel(port.dataType)}
                   isConnectable={node.type !== 'builtin.return'}
                   position={HandlePosition.Right}
                   style={{
@@ -247,14 +245,22 @@ export function PipelineNodeView({
                     width: 10,
                     height: 10,
                     border: '2px solid #0b1020',
-                    background: color,
+                    background: isValueInput ? categoryColors.code : color,
                   }}
                 />
-                <Typography variant="caption" color="text.secondary">
-                  <Box component="span" sx={{ mr: 0.5, opacity: 0.6 }}>
-                    {dataTypeLabel(port.dataType)}
-                  </Box>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{
+                    display: 'inline-flex',
+                    flexDirection: isValueInput ? 'row' : 'row-reverse',
+                    gap: 0.5,
+                  }}
+                >
                   {port.title}
+                  <Box component="span" sx={{ opacity: 0.6 }}>
+                    {portTypeLabel(port.dataType)}
+                  </Box>
                 </Typography>
               </Box>
             ))}

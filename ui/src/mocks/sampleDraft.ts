@@ -46,7 +46,7 @@ export const sampleDraft: PipelineDraft = {
           language: 'python',
           pythonVersion: '3.12',
           requirements: [],
-          code: 'from pathlib import Path\n\ntext = Path("/inputs/file").read_text(encoding="utf-8")\nprint(f"Прочитано символов: {len(text)}")\nPath("/outputs/text").write_text(text, encoding="utf-8")\n',
+          code: 'from node_io import get_input_file, get_output_file\n\ntext = get_input_file("file").read_text(encoding="utf-8")\nprint(f"Прочитано символов: {len(text)}")\nget_output_file("text").write_text(text, encoding="utf-8")\n',
         },
         ui: {
           position: { x: 380, y: 180 },

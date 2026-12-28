@@ -2,6 +2,7 @@ import type { NodeStatus } from '../runtime/types';
 import { StatusChip } from '../runtime/RunStatusLabel';
 import { EditorSidePanel } from './EditorSidePanel';
 import { PythonEnvironmentEditor } from './PythonEnvironmentEditor';
+import { PortsEditor } from './PortsEditor';
 import {
   Alert,
   Button,
@@ -17,6 +18,7 @@ import type {
   ConfigPropertySchema,
   NodeTypeDefinition,
   PipelineNode,
+  PortDefinition,
   PythonImplementation,
   ValidationIssue,
 } from '../domain/pipeline';
@@ -34,6 +36,8 @@ interface NodeInspectorProps {
   onDelete: () => void;
   onClose: () => void;
 }
+
+type ValueField = Pick<PortDefinition, 'name' | 'title' | 'dataType'> & { value: string };
 
 function fieldValue(value: unknown): string | number {
   if (typeof value === 'number' || typeof value === 'string') return value;
@@ -134,6 +138,10 @@ export function NodeInspector({
   onEnvironmentChange,
   nodeStatus,
 }: NodeInspectorProps) {
+  const valueFields = Array.isArray(node?.config.values)
+    ? (node.config.values as ValueField[])
+    : [];
+
   return (
     <EditorSidePanel title="Настройки кубика" onClose={onClose}>
       {!node ? (
@@ -151,6 +159,21 @@ export function NodeInspector({
           />
 
           {nodeStatus && <StatusChip status={nodeStatus.status} />}
+          {node.type === 'builtin.value-input' && nodeType && (
+            <PortsEditor
+              key={node.id}
+              direction="outputs"
+              ports={valueFields}
+              values={Object.fromEntries(
+                valueFields.map(({ name, value }) => [name, value]),
+              )}
+              onSave={(ports, _renamed, values) =>
+                onConfigChange('values', ports.map(({ name, title, dataType }) => ({
+                  name, title, dataType, value: values?.[name] ?? '',
+                })))
+              }
+            />
+          )}
           {node.type === 'builtin.python' && (
             <PythonEnvironmentEditor
               key={node.id}
@@ -158,11 +181,11 @@ export function NodeInspector({
               onChange={onEnvironmentChange}
             />
           )}
-          {nodeType &&
+          {nodeType && node.type !== 'builtin.value-input' &&
             Object.entries(nodeType.configSchema.properties)
               .filter(([name]) => {
                 if (node.type === 'builtin.file-input') return name !== 'inputName';
-                if (node.type === 'builtin.python') return !['pythonVersion', 'requirements'].includes(name);
+                if (node.type === 'builtin.python') return !['pythonVersion', 'requirements', 'bound', 'cpu', 'ram', 'vram', 'diskSpace'].includes(name);
                 return true;
               })
               .map(([name, schema]) => {
