@@ -10,3 +10,12 @@ argo:
 migrator:
   image: pgraph-migrator
   kubectlImage: alpine/k8s:1.37.0
+
+kafka:
+  image: bitnamilegacy/kafka:3.9
+  initImage: busybox:1.36
+  imagePullPolicy: IfNotPresent
+  # Keep the existing default path when upgrading an existing deployment.
+  dataPath: /var/lib/kafka
+  heapOpts: ""
+  resources: {}

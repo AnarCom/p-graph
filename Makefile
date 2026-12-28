@@ -1,4 +1,4 @@
-.PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load helm-install test lint db-reset
+.PHONY: spec-gen api-gen api docker-build minikube-start minikube-images-load helm-install test lint db-reset colima-forward
 
 spec-gen:
 	npm --prefix typespec ci
@@ -35,6 +35,10 @@ minikube-images-load: docker-build
 helm-install: minikube-start minikube-images-load
 	sleep 10
 	helm upgrade --install pgraph deploy/helm/pgraph -n pgraph --create-namespace
+
+# The local frontend service proxies both HTTP and WebSocket API requests.
+colima-forward:
+	kubectl --context colima -n pgraph port-forward --address 127.0.0.1 service/frontend 5173:8080
 
 db-reset:
 	kubectl scale -n pgraph statefulset postgres --replicas=0

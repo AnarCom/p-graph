@@ -169,6 +169,23 @@ echo "127.0.0.1 apiserver.local" | sudo tee -a /etc/hosts > /dev/null
 http://apiserver.local/docs
 ```
 
+## Обновление существующего локального стенда
+
+Для старой БД версии 2 нужен заново собранный образ **migrator**, а не только API и scheduler. Миграция 3 добавляет статусы `Created`, `Omitted`, `Cancelling`; миграция 4 добавляет поля runner/cancellation, defaults и индекс очереди. Enum изменяется отдельно: PostgreSQL должен зафиксировать новые значения до их использования. Миграции сохраняют существующие строки и поддерживают БД, в которой эти поля уже добавлены вручную. Сбрасывать БД через `make db-reset` для обновления не требуется.
+
+Настройки Kafka, логирования и `websocket.max_connection_seconds` уже входят в ConfigMap-шаблоны chart. При обновлении должны применяться новые ConfigMap и новый образ migrator; init-контейнеры API и scheduler ждут завершения migration job текущей Helm revision. Используйте новые теги образов, чтобы `IfNotPresent` не оставил старый migrator в кеше.
+
+Профиль Kafka для Colima сохранён в `deploy/helm/pgraph/values-local.yaml`: heap 512 МиБ, лимиты 1 CPU / 1024 МиБ, init image `alpine:3.20`, данные в `/var/lib/pgraph-kafka`. Подключайте этот файл через `-f` при обновлении Helm. Для уже работающего брокера сохраняйте его фактический `kafka.dataPath`: смена каталога не переносит существующие сообщения. Обычный chart сохраняет прежний путь `/var/lib/kafka`.
+
+Проверить итоговые манифесты без изменения кластера:
+
+```bash
+helm template pgraph deploy/helm/pgraph -n pgraph \
+  -f deploy/helm/pgraph/values-local.yaml
+```
+
+Если в локальном кластере уже развёрнут Service `frontend` с проксированием `/api/v1` и WebSocket к API, `make colima-forward` открывает интерфейс на **http://localhost:5173**. Команда явно использует context `colima` и слушает только loopback; сам frontend этот target не устанавливает. Запущенный port-forward — локальный процесс, его PID и runtime-конфиги в git не сохраняются.
+
 ## Swagger UI
 
 Ручное тестирование API без фронтенда: [apiserver.local/docs](http://apiserver.local/docs).
